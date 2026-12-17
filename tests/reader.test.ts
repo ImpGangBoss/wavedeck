@@ -2,7 +2,7 @@ import { expect, test } from 'claude-code/testing'
 
 import type { Snap } from '../types'
 import {
-  AGAIN_MS, FRESH, LATE, MAX_FAILS, NO_PYTHON, SILENT, isWindowsRoot, mergeSnap, namesFor, outcomeOf, readOnce, shownOf,
+  AGAIN_MS, FRESH, LATE, MAX_FAILS, NO_PYTHON, PYTHON_FLAGS, SILENT, isWindowsRoot, mergeSnap, namesFor, outcomeOf, readOnce, shownOf,
 } from '../hooks/reader'
 import type { Ran, Run } from '../hooks/reader'
 
@@ -18,14 +18,16 @@ const NIX = '/home/me/.claude/mods/wavedeck'
 /** A run that answers per program name: a Ran, or null for a program that is missing or too slow. */
 const runs = (answers: Record<string, Ran | null>) => {
   const asked: string[] = []
+  const flags: string[][] = []
   const run: Run = async command => {
-    const program = command.slice(0, -1).join(' ')
+    const program = command.slice(0, -1 - PYTHON_FLAGS.length).join(' ')
+    flags.push(command.slice(-1 - PYTHON_FLAGS.length, -1))
     asked.push(program)
     const answer = answers[program]
     if (answer === undefined || answer === null) throw new Error('no program')
     return answer
   }
-  return { run, asked }
+  return { run, asked, flags }
 }
 
 test('the platform is read from the plugin root, because hookEnv holds only CLAUDE_ names', () => {
@@ -52,6 +54,12 @@ test('the first name that works is kept, and later readings ask no other', async
   asked.length = 0
   const again = await readOnce(run, NIX, first.reader, 3000, parse)
   expect([again.outcome?.kind, asked]).toEqual(['ok', ['python']])
+})
+
+test('the reader runs without site, before the script', async () => {
+  const { run, flags } = runs({ python: ok })
+  await readOnce(run, ROOT, FRESH, 0, parse)
+  expect(flags).toEqual([['-S']])
 })
 
 test('one slow reading keeps the reader and the snap; only the third failure in a row says so', async () => {

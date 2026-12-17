@@ -41,8 +41,11 @@ export const outcomeOf = (ran: Ran | null, isKnown: boolean, parse: Parse): Outc
   return { kind: 'crash', message: ran.stderr.trim().split('\n').pop() || 'The computer reader failed' }
 }
 
+/** `-S` skips `site`: the readers need the standard library alone, and a site-packages `.pth` (pywin32's, for one) costs ms of every reading. */
+export const PYTHON_FLAGS = ['-S']
+
 const runOnce = async (run: Run, name: string[], script: string, isKnown: boolean, parse: Parse) =>
-  outcomeOf(await run([...name, script]).catch(() => null), isKnown, parse)
+  outcomeOf(await run([...name, ...PYTHON_FLAGS, script]).catch(() => null), isKnown, parse)
 
 type Reading = { reader: Reader; outcome: Outcome | null }
 

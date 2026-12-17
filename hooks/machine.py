@@ -1,17 +1,19 @@
 """Prints one reading of the computer and the project as JSON."""
-import argparse
 import json
 import os
 import subprocess
 import sys
 import time
+from types import SimpleNamespace
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import codex  # noqa: E402
 import computer as pc  # noqa: E402
-import unity  # noqa: E402
 
 TOP_PROGRAMS = 6
+# NVML loads the driver on every reading (~22 MB and ~30 ms on Windows), so the card is read once in this many seconds
+# and the reading is held in between: every third reading at one each 3 s, at least one in each 12 s cell of the chart.
+GPU_KEEP = 8
 
 
 def git(*args):
@@ -78,13 +80,26 @@ def place(state, keep=15):
     return found
 
 
+def gpu(state, keep=GPU_KEEP):
+    """The card's last reading while it is fresh; none (no NVIDIA card) is held as well, so NVML is not tried every time."""
+    known = state.get("gpu")
+    if isinstance(known, dict) and 0 <= time.time() - known.get("at", 0) < keep:
+        return known.get("gpu")
+    found = pc.attempt(pc.gpu)
+    state["gpu"] = {"at": time.time(), "gpu": found}
+    return found
+
+
 def collect(options):
     state = pc.load_state()
     memory = pc.attempt(pc.memory) or {}
     cpu = pc.attempt(pc.cpu_percent, state)
-    gpu = pc.attempt(pc.gpu)
+    card = gpu(state)
     where = pc.attempt(place, state)
-    editor = pc.attempt(unity.reading, where["root"], state) if where and options.unity else None
+    editor = None
+    if where and options.unity:
+        import unity  # only when asked for: its imports cost a few ms of every reading
+        editor = pc.attempt(unity.reading, where["root"], state)
     programs = pc.attempt(pc.programs) or []
     is_codex_running = any(program[0].lower().startswith("codex") for program in programs)
     helper = where and pc.attempt(codex.reading, where["root"], state, is_codex_running, options.codex_logs)
@@ -97,7 +112,7 @@ def collect(options):
         "commit": commit,
         "cpu": cpu,
         "threads": os.cpu_count(),
-        "gpu": gpu,
+        "gpu": card,
         "disks": [{"letter": letter, "free": free, "total": total} for letter, free, total in pc.attempt(pc.disks) or []],
         "top": [{"name": pc.friendly(name), "count": count, "bytes": size} for name, count, size in top[:TOP_PROGRAMS]],
         "place": where,
@@ -108,10 +123,17 @@ def collect(options):
 
 
 def options_of(arguments):
-    parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--unity", action="store_true", help="read the Unity editor of this project too")
-    parser.add_argument("--codex-logs", default="", help="the folder of this project where a launcher of `codex exec` keeps its output")
-    return parser.parse_args(arguments)
+    """`--unity` and `--codex-logs DIR` (or `--codex-logs=DIR`). By hand, as argparse alone costs ~8 ms of a reading every 3 s."""
+    options = SimpleNamespace(unity=False, codex_logs="")
+    items = iter(arguments)
+    for item in items:
+        if item == "--unity":
+            options.unity = True
+        elif item == "--codex-logs":
+            options.codex_logs = next(items, "")
+        elif item.startswith("--codex-logs="):
+            options.codex_logs = item.split("=", 1)[1]
+    return options
 
 
 def main():

@@ -8,6 +8,7 @@ The first release as Wavedeck, a fork of [Flightdeck](https://github.com/scasell
 - New sections: git, the last `dotnet test` run, the computer, and Codex where it is in use. Unity can be turned on with `unity`.
 - A press on a row unfolds what stands behind it. Rows that already say everything are not buttons.
 - `icons` chooses between plain signs and a Nerd Font, and `/wavedeck font` helps to get one; `palette` between dark and light.
+- A reading of the computer costs less. The graphics card is read every 9 seconds and its reading is held in between, as loading the NVIDIA driver alone takes about 22 MB and 30 ms. Python starts without `site`, and the reader parses its two options by hand. On Windows two readings in three now peak at about 19 MB instead of 41, and a reading takes 64 ms of processor time instead of 88.
 - Claude Code 2.1.331 or later is needed.
 - Flightdeck's collection of session events is kept, with its masking of credentials.
 

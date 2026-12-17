@@ -219,6 +219,39 @@ class WholeScript(unittest.TestCase):
             self.assertIsNone(machine(tmp)["unity"])
             self.assertEqual(machine(tmp, options=["--unity"])["unity"]["version"], "6000.0.1f1")
 
+    def test_options_by_hand(self):
+        import machine
+        got = machine.options_of(["--codex-logs", "Logs/Codex", "--unity"])
+        self.assertEqual((got.unity, got.codex_logs), (True, "Logs/Codex"))
+        got = machine.options_of(["--codex-logs=a b"])
+        self.assertEqual((got.unity, got.codex_logs), (False, "a b"))
+        got = machine.options_of([])
+        self.assertEqual((got.unity, got.codex_logs), (False, ""))
+
+    def test_the_card_is_read_once_while_its_reading_is_fresh(self):
+        import machine
+        reads, was = [], computer.gpu
+        computer.gpu = lambda: reads.append(1) or {"pct": len(reads), "temp": 40, "watts": 0, "vram": (1, 2)}
+        try:
+            state = {}
+            first = machine.gpu(state)
+            self.assertEqual((machine.gpu(state), len(reads)), (first, 1))
+            state["gpu"]["at"] -= machine.GPU_KEEP
+            self.assertEqual((machine.gpu(state)["pct"], len(reads)), (2, 2))
+            state["gpu"]["at"] += 3600  # a clock set back: the held reading is not trusted
+            self.assertEqual((machine.gpu(state)["pct"], len(reads)), (3, 3))
+            computer.gpu = lambda: reads.append(1) or 1 / 0
+            state["gpu"]["at"] -= machine.GPU_KEEP
+            self.assertIsNone(machine.gpu(state))
+            self.assertEqual((machine.gpu(state), len(reads)), (None, 4))  # no card is held too
+        finally:
+            computer.gpu = was
+
+    def test_runs_without_site(self):
+        done = subprocess.run([sys.executable, "-S", os.path.join(HOOKS, "machine.py")], capture_output=True, text=True, timeout=60)
+        self.assertEqual(done.returncode, 0, done.stderr)
+        self.assertIsNone(json.loads(done.stdout)["error"])
+
     def test_a_crash_still_prints_json_with_error(self):
         code = ("import sys, json; sys.path.insert(0, sys.argv[1]); import machine; "
                 "sys.argv[1:] = []; machine.collect = lambda options: 1 / 0; machine.main()")
