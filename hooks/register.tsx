@@ -50,7 +50,8 @@ export const register: Register = (on, options) => {
     return { text: 'Wavedeck opened. Press a row for its details, or focus the pane with ctrl+x tab.' }
   })
 
-  on('tool.call', { tool: ['Bash', 'PowerShell'] }, async ($, e, next) => {
+  // The API types are written per system, and only those of Windows know PowerShell.
+  on('tool.call', { tool: ['Bash', 'PowerShell' as 'Bash'] }, async ($, e, next) => {
     const ran = await next(e)
     const command = String((e as { command?: unknown }).command ?? '')
     if (/\bdotnet\b[^|;&]*\btest\b/.test(command)) {
