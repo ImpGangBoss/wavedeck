@@ -213,4 +213,8 @@ export const setLook = (next: Partial<Look>) => {
 
 export const lookOf = (): Look => ({ ...look })
 
+/** Nerd Font icons only on the terminal, whose font the person chooses: the editor, the desktop app and the phones draw in
+ * their own face, which has none of them. */
+export const iconsFor = (surface: string, wanted: Look['icons']): Look['icons'] => (surface === 'terminal' ? wanted : 'plain')
+
 export const moon = (percent: number) => GLYPH.moon[Math.round((Math.min(100, Math.max(0, percent)) / 100) * 14)] ?? ''

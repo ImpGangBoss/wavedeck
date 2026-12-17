@@ -1,10 +1,11 @@
 import type { Snap, LogTrend, Trend } from '../types'
 import type { Line } from './deck'
 import { TEXT, LABEL, QUIET, TRACK, CLAUDE, COMPUTER, ICON, COLORS } from './look'
-import { skyline } from './bars'
+import { barsOf, skyline } from './bars'
+import type { BarCell } from './bars'
 import type { Grid } from './grid'
 import { count, fact, LEAD_WIDTH, lengthOf, merged, mix, rowsOrNull, seg, shade } from './row'
-import type { Columns, Ink, Item, Row, Seg } from './row'
+import type { Columns, Ink, Item, Live, Row, Seg } from './row'
 
 const READINGS_KEPT = 240
 const READINGS_PER_CELL = 4
@@ -50,7 +51,7 @@ const topOf = (values: (number | null)[]) =>
 
 const loadInk = (value: number) => mix(TRACK, value >= 90 ? COLORS.bad : COMPUTER, 0.7)
 
-export const chart = (values: number[], readingCount: number, width: number): Seg[] => {
+export const chart = (values: number[], readingCount: number, width: number): Row => {
   const cells = cellsOver(values, readingCount, width, READINGS_PER_CELL)
   return skyline(
     cells.map(value => (value === null ? 0 : Math.max(value, 1))),
@@ -85,6 +86,29 @@ const tallHeads = (icon: string, name: string, note: Row, now: number, highest: 
   ]
 }
 
+/** A tall chart where the face is proportional: its words on one row, then the history as one picture `height - 1` rows tall,
+ * whose columns rise as high as their load (a chart drawn in rows of blocks falls apart there between the rows). */
+export const pictureChart = (icon: string, name: string, note: Row, values: number[], readingCount: number, width: number, height: number): Row[] => {
+  const room = Math.max(1, width - 2)
+  const cells = historyOver(values, readingCount, room)
+  const top = topOf(cells)
+  const highest = Math.round(Math.max(0, ...cells.map(value => value ?? 0)))
+  const now = Math.round(values[values.length - 1] ?? 0)
+  const span = durationWord(values.length * READING_MS)
+  const words: Row = [
+    seg(`${icon} `, shade(now, COMPUTER)),
+    seg(`${name} `, LABEL),
+    seg(`${now}%`, shade(now, TEXT), true),
+    ...(note.length > 0 ? [seg('  '), ...note] : []),
+    seg(`  peak ${highest}%`, QUIET),
+    seg(` · ${span}`, QUIET),
+  ]
+  const picture = cells.map((value): [Seg, BarCell] =>
+    value === null ? [seg('▁', TRACK), { fill: 0.02, color: TRACK }] : [seg('▇', loadInk(value)), { fill: Math.max(0.02, value / top), color: loadInk(value) }],
+  )
+  return [words, [seg('  '), barsOf(`${name}-picture`, picture.map(([, cell]) => cell), picture.map(([still]) => still), height - 1)]]
+}
+
 export const tallChart = (icon: string, name: string, note: Row, values: number[], readingCount: number, width: number, height: number): Row[] => {
   const room = Math.max(1, width - LEAD_WIDTH)
   const cells = historyOver(values, readingCount, room)
@@ -94,15 +118,17 @@ export const tallChart = (icon: string, name: string, note: Row, values: number[
   const heads = tallHeads(icon, name, note, Math.round(values[values.length - 1] ?? 0), highest, span, height)
   return Array.from({ length: height }, (_, index): Row => {
     const below = height - 1 - index
-    const line = cells.map(value => {
-      if (value === null) return seg(below === 0 ? '▁' : ' ', TRACK)
+    const line = cells.map((value): [Seg, BarCell] => {
+      if (value === null) return [seg(below === 0 ? '▁' : ' ', TRACK), { fill: below === 0 ? 1 / 8 : 0, color: TRACK }]
       const eighths = Math.round((value / top) * height * 8) - below * 8
       const least = below === 0 ? 1 : 0
       // The crest is bright, what is under it only carries it.
       const color = eighths > 8 ? mix(TRACK, value >= 90 ? COLORS.bad : COMPUTER, 0.4) : loadInk(value)
-      return seg(EIGHTHS[Math.max(least, Math.min(8, eighths))] ?? ' ', color)
+      const level = Math.max(least, Math.min(8, eighths))
+      return [seg(EIGHTHS[level] ?? ' ', color), { fill: level / 8, color }]
     })
-    return [...(heads[index] ?? [seg(' '.repeat(LEAD_WIDTH))]), ...merged(line)]
+    const bars = barsOf(`${name}-${index}`, line.map(([, cell]) => cell), line.map(([still]) => still))
+    return [...(heads[index] ?? [seg(' '.repeat(LEAD_WIDTH))]), bars]
   })
 }
 
@@ -135,16 +161,18 @@ export const gpuMore = (snap: Snap, shown: { temp: boolean; power: boolean }): R
   ]
 }
 
-export const chartRows = (snap: Snap, grid: Grid, height: number): Columns => {
+export const chartRows = (snap: Snap, grid: Grid, height: number, asPicture = false): Columns => {
   const { trend, gpu } = snap
   if (!trend) return { left: [], right: [] }
-  const items = (icon: string, name: string, note: Row, values: number[], lines: Row[]): Item[] =>
-    tallChart(icon, name, note, values, trend.n, grid.half, height).map((row, index) => ({
+  const items = (icon: string, name: string, note: Row, values: number[], lines: Row[]): Item[] => {
+    const rows = (asPicture ? pictureChart : tallChart)(icon, name, note, values, trend.n, grid.half, height)
+    return rows.map((row, index) => ({
       key: `chart-${name}-${index}`,
       row,
       more: rowsOrNull(lines),
-      block: { id: name, isFirst: index === 0, isLast: index === height - 1 },
+      block: { id: name, isFirst: index === 0, isLast: index === rows.length - 1 },
     }))
+  }
   const gpuNote = gpu ? [seg(`${gpu.temp}°`, heatOf(gpu.temp)), ...(gpu.watts > 0 ? [seg(` ${Math.round(gpu.watts)} W`, QUIET)] : [])] : []
   return {
     left: snap.cpu === null ? [] : items(ICON.cpu, 'CPU', [], trend.cpu, cpuMore(snap)),
@@ -173,7 +201,7 @@ export const logTrend = (old: LogTrend | undefined, log: Line[], now: number): L
   return { since: was.since, last, ticks: [...ticks.values()].filter(tick => tick.i > end - TICKS_KEPT) }
 }
 
-export const activity = (trend: LogTrend, now: number, width = 15): Seg[] => {
+export const activity = (trend: LogTrend, now: number, width = 15): Row => {
   const minutes = [5, 10, 15].find(candidate => now - trend.since <= candidate * 60_000) ?? 30
   const per = (minutes * 60_000) / TICK_MS / width
   const newest = Math.floor(now / TICK_MS / per)
@@ -182,8 +210,9 @@ export const activity = (trend: LogTrend, now: number, width = 15): Seg[] => {
   )
   const counts = cells.map(ticks => ticks.reduce((sum, tick) => sum + tick.n, 0))
   const top = Math.max(4, ...counts)
-  const bars = cells.flatMap((ticks, index) =>
-    skyline([counts[index] ?? 0], top, () => (ticks.some(tick => tick.bad > 0) ? COLORS.bad : mix(TRACK, CLAUDE, 0.8))),
+  const parts = cells.map(
+    (ticks, index) => skyline([counts[index] ?? 0], top, () => (ticks.some(tick => tick.bad > 0) ? COLORS.bad : mix(TRACK, CLAUDE, 0.8)))[0] as Live,
   )
-  return [...merged(bars), seg(` ${counts.reduce((sum, amount) => sum + amount, 0)}`, LABEL), seg(` in ${minutes} min`, QUIET)]
+  const bars = barsOf('activity', parts.flatMap(part => part.props.cells as BarCell[]), parts.flatMap(part => part.still))
+  return [bars, seg(` ${counts.reduce((sum, amount) => sum + amount, 0)}`, LABEL), seg(` in ${minutes} min`, QUIET)]
 }

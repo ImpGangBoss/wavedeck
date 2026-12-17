@@ -8,8 +8,10 @@ import type { Grid } from './grid'
 import { EDGE, CLAUDE, ICON, QUIET } from './look'
 import { lineOf, waveOf } from './live'
 import type { Corner, Ring } from './live'
-import { fitRow, isLive, lengthOf, seg } from './row'
-import type { Item, Live, Row, Seg } from './row'
+import { barsPicture } from './bars'
+import type { BarCell } from './bars'
+import { fitRow, isLive, lengthOf, seg, shortenRow } from './row'
+import type { Ink, Item, Live, Row, Seg } from './row'
 
 export const TITLE = 'Wavedeck'
 export const LEGEND = 'legend'
@@ -24,6 +26,8 @@ export type Render = {
 
 export type Env = {
   isStill: boolean
+  /** The icons asked for in the options; a surface may draw plain signs instead (`iconsFor`). */
+  icons?: 'plain' | 'nerd'
   /** `surface:module` of the moving parts that faulted. */
   faulted: ReadonlySet<string>
   press: (row: string) => unknown
@@ -64,7 +68,8 @@ export type Panel = {
   hasLegend: boolean
   /** Inline above the prompt the engine's own frame is the pane's: no sides, no bottom. */
   isBare: boolean
-  headings: Set<unknown>
+  /** Each heading row, with the colour of its section. */
+  headings: Map<unknown, Ink>
   /** The most rows an open row may unfold into while a section is built. */
   mostDetails: number
   /** Whether the rows built last held the open one. */
@@ -76,7 +81,7 @@ export type Built = {
   crest: (ring: Ring, offset: number) => unknown
   bottomOf: (ring: Ring | null, offset: number) => unknown
   inside: (content: unknown) => unknown
-  headings: Set<unknown>
+  headings: Map<unknown, Ink>
   width: number
 }
 
@@ -87,13 +92,14 @@ const MODULES: Record<Live['live'], string> = {
   wave: './wave.tsx',
   surge: './surge.tsx',
   sign: './sign.tsx',
+  bars: '',
 }
 
 export const isLoose = (drawing: Drawing, module: string) =>
   !('Client' in drawing.elements) || drawing.env.isStill || drawing.env.faulted.has(faultKey(drawing.render.surface, module))
 
 const moving = (drawing: Drawing, part: Live, row: string) => {
-  if (isLoose(drawing, MODULES[part.live]) || !('Client' in drawing.elements)) return null
+  if (part.live === 'bars' || isLoose(drawing, MODULES[part.live]) || !('Client' in drawing.elements)) return null
   const { Client } = drawing.elements
   const used = drawing.keys.get(part.key) ?? 0
   drawing.keys.set(part.key, used + 1)
@@ -115,18 +121,152 @@ const moving = (drawing: Drawing, part: Live, row: string) => {
   }
 }
 
-export const pieces = (drawing: Drawing, row: Row, key = '', id = key) => {
+/** VS Code and the phones draw a Button's label alone: there a row is drawn as text, and its name is the button, with
+ * chrome, as Flightdeck's filters are. Nor do they run surface modules: `ui.resolve` still answers a `Client`
+ * there, which draws as an empty Box, so the moving parts, the details that unfold among them, would leave blank rows. */
+const LABEL_ONLY = new Set(['vscode', 'mobile'])
+export const isLabelOnly = (drawing: Drawing) => LABEL_ONLY.has(drawing.render.surface)
+
+/** Where the face is proportional (VS Code draws no `mono`), no frame drawn in characters lines up: there every section is a
+ * Box the surface frames itself, as Flightdeck draws its panels. Not inline, where the engine's frame is the pane's. */
+export const isFramedBySurface = (drawing: Drawing) => isLabelOnly(drawing) && !drawing.isWave
+
+/** The elements a surface really draws: without `Client` where it runs no surface module, so every part is drawn still. */
+export const drawnElements = (surface: string, elements: Elements): Elements => {
+  if (!LABEL_ONLY.has(surface) || !('Client' in elements)) return elements
+  const { Client: _, ...rest } = elements
+  return rest as Elements
+}
+
+/** A piece of a row off the terminal, where the face is proportional and its signs come from wider faces: words stay one
+ * text, which the fixed width of their column holds; a piece without a letter or a digit (an icon and its space, a bar, a
+ * chart, a lane) is art drawn in cells, one Box each, so that it keeps its length. A sign is clipped to its cell only where
+ * another sign follows it (a bar, a chart); before a space or at the end it may reach into the next cell. */
+export const gridParts = (text: string): { text: string; isCell: boolean; isClipped?: boolean }[] => {
+  if (/[\p{L}\p{N}]/u.test(text)) return [{ text, isCell: false }]
+  const chars = [...text]
+  return chars.map((char, index) => ({ text: char, isCell: true, isClipped: char !== ' ' && (chars[index + 1] ?? ' ') !== ' ' }))
+}
+
+/** Off the grid (VS Code draws no `mono`: its face is proportional) a line counted in cells is not the room it was counted
+ * for: there it grows to fill what its row leaves, cut where the room ends. */
+export const stretch = (drawing: Drawing, color: string = EDGE) => {
+  const { Box, Text } = drawing.elements
+  return (
+    <Box flexGrow={1} flexShrink={1} minWidth={0} overflow="hidden">
+      <Text color={color} wrap="clip">
+        {'─'.repeat(drawing.width)}
+      </Text>
+    </Box>
+  )
+}
+
+/** A row's height in CSS pixels where the face is proportional: a chart's rows meet without the gap its blocks leave. */
+const ROW_PIXELS = 18
+
+const barsBox = (drawing: Drawing, part: Live) => {
+  const { Box, Svg } = drawing.elements as Extract<Elements, { Svg: unknown }>
+  const cells = (part.props.cells ?? []) as BarCell[]
+  const peak = Math.round(Math.max(0, ...cells.map(cell => cell.fill)) * 100)
+  return (
+    <Box width={part.width} flexShrink={0} overflow="hidden">
+      <Svg
+        source={barsPicture(cells)}
+        alt={`a chart of ${cells.length} readings, the highest at ${peak}% of its height`}
+        height={ROW_PIXELS * Number(part.props.rows ?? 1)}
+      />
+    </Box>
+  )
+}
+
+/** The cells a button's chrome takes around its label where the row's name is a button (`isLabelOnly`): about two on
+ * VS Code, and two more to keep it off what follows. */
+const CHROME = 4
+
+/** Off the terminal the face is proportional: a piece of text stands in a Box at least as wide as its cells, so that the
+ * columns of a section line up as they do on the terminal. A number after spaces stands flush right, as its column reads. */
+const span = (drawing: Drawing, text: string, draw: (core: string) => unknown) => {
+  const { Box } = drawing.elements
+  return (text.match(/ *[^ ]+(?: [^ ]+)* */g) ?? [text]).map(chunk => {
+    const cells = [...chunk].length
+    const lead = /^ */.exec(chunk)?.[0].length ?? 0
+    const core = chunk.trim()
+    const tail = cells - lead - [...core].length
+    if (core === '') return <Box width={cells} flexShrink={0} />
+    if (lead > 0 && /^[\p{N}+\-−$]/u.test(core))
+      return (
+        <Box minWidth={cells} flexShrink={0} justifyContent="flex-end">
+          {draw(core) as never}
+          {tail > 0 ? <Box width={tail} flexShrink={0} /> : null}
+        </Box>
+      )
+    return (
+      <Box minWidth={cells} flexShrink={0}>
+        {lead > 0 ? <Box width={lead} flexShrink={0} /> : null}
+        {draw(core) as never}
+      </Box>
+    )
+  })
+}
+
+export const pieces = (drawing: Drawing, given: Row, key = '', id = key) => {
   const { Box, Text, Button } = drawing.elements
+  const isLabels = isLabelOnly(drawing)
+  // Where the name becomes a button with chrome, the row gives up the cells the chrome takes, so that it still fits.
+  const name = key !== '' && isLabels ? given.findIndex(piece => !isLive(piece) && /[\p{L}]/u.test(piece.text)) : -1
+  const named = name >= 0 ? given[name] : undefined
+  const nameText = named && !isLive(named) ? named.text : ''
+  // The cells the chip needs past its piece of the row, which the row gives up at its end: the same on every row whose name
+  // leaves a space in its piece (a padded column), so that the next column still starts at one place.
+  const nameCells = [...nameText.replace(/^[^\p{L}\p{N}]*/u, '')].length
+  const need = name < 0 ? 0 : Math.max(CHROME - 1, [...nameText.trim().replace(/^[^\p{L}\p{N}]*/u, '')].length + CHROME - nameCells)
+  const row = need > 0 ? shortenRow(given, need, name, true) : given
+  const isPressed = key !== '' && !isLabels
   const out: unknown[] = []
   let buttonCount = 0
   let run: Seg[] = []
+  const textOf = (piece: Seg, text: string) => (
+    <Text color={piece.color} {...(piece.bold ? { bold: true } : {})} {...(piece.back ? { backgroundColor: piece.back } : {})}>
+      {text}
+    </Text>
+  )
+  // Off the terminal a sign the face lacks (a bar's square, a chart's eighth, an icon) is drawn from another, wider face and
+  // pushes the rest of its row off: each sign of a piece of art stands in a cell of its own, as the engine advises.
+  const textsOf = (piece: Seg) =>
+    isLabels
+      ? gridParts(piece.text).flatMap(part =>
+          part.isCell
+            ? [
+                <Box width={1} flexShrink={0} {...(part.isClipped ? { overflow: 'hidden' as const } : {})}>
+                  {textOf(piece, part.text)}
+                </Box>,
+              ]
+            : span(drawing, part.text, core => textOf(piece, core)),
+        )
+      : [textOf(piece, piece.text)]
+  let hasNameButton = false
+  /** The row's name (its first piece with a word) as the chip that takes the row's press; what stands before its first word
+   * (a branch of the agents' tree) and the spaces after it stay text. */
+  const nameButton = (piece: Seg) => {
+    hasNameButton = true
+    const before = /^[^\p{L}\p{N}]*/u.exec(piece.text)?.[0] ?? ''
+    const name = piece.text.slice(before.length).trimEnd()
+    // The chip stands in the cells of the name and the spaces after it, and those the row gave up: the next column
+    // starts where it does on the other rows.
+    const cells = [...piece.text].length - [...before].length + need
+    return [
+      ...(before ? textsOf({ ...piece, text: before }) : []),
+      <Box minWidth={cells} flexShrink={0}>
+        {/* Not `plain`: with chrome, as a button looks at once (a plain one VS Code draws as a link). */}
+        <Button key={key} label={name} onPress={() => drawing.env.press(id)} />
+      </Box>,
+    ]
+  }
   const flush = () => {
     if (run.length === 0) return
-    const texts = run.map(piece => (
-      <Text color={piece.color} {...(piece.bold ? { bold: true } : {})} {...(piece.back ? { backgroundColor: piece.back } : {})}>
-        {piece.text}
-      </Text>
-    ))
+    const isNamed = key !== '' && isLabels && !hasNameButton
+    const named = isNamed ? run.findIndex(piece => /[\p{L}]/u.test(piece.text)) : -1
+    const texts = run.flatMap((piece, index) => (index === named ? nameButton(piece) : textsOf(piece)))
     buttonCount += 1
     const label =
       run
@@ -134,17 +274,24 @@ export const pieces = (drawing: Drawing, row: Row, key = '', id = key) => {
         .join('')
         .trim() || key
     out.push(
-      key ? (
+      isPressed ? (
         <Button key={buttonCount === 1 ? key : `${key}:${buttonCount}`} plain label={label} onPress={() => drawing.env.press(id)}>
           {texts}
         </Button>
       ) : (
-        <Box flexShrink={0}>{texts}</Box>
+        <Box flexShrink={0} {...(isLabels ? { flexWrap: 'nowrap' as const } : {})}>
+          {texts}
+        </Box>
       ),
     )
     run = []
   }
   for (const piece of row) {
+    if (isLabels && isLive(piece) && piece.live === 'bars') {
+      flush()
+      out.push(barsBox(drawing, piece))
+      continue
+    }
     const part = isLive(piece) ? moving(drawing, piece, id) : null
     if (part) {
       flush()
@@ -162,6 +309,19 @@ export const inside = (panel: Panel, content: unknown, mark: unknown = null) => 
   const { Box, Text } = panel.drawing.elements
   const { width, padding, innerWidth } = panel
   if (panel.isBare) return <Box width={width}>{content as never}</Box>
+  // Framed by the surface (`isFramedBySurface`): the Box's border stands where the sides were, two cells narrower.
+  if (isFramedBySurface(panel.drawing))
+    return (
+      <Box width={width - 2} flexWrap="nowrap">
+        <Box width={padding} flexShrink={0}>
+          {mark as never}
+        </Box>
+        <Box width={innerWidth} flexShrink={0} overflow="hidden">
+          {content as never}
+        </Box>
+        <Box width={padding} flexShrink={0} />
+      </Box>
+    )
   const side = sideOf(panel)
   return (
     <Box width={panel.drawing.isWave ? width - 2 : width}>
@@ -202,6 +362,20 @@ export const heading = (panel: Panel, { title, icon, color, right }: Head, isFir
   const rightWidth = right.length > 0 ? lengthOf(right) + 1 : 0
   const fill = Math.max(0, width - 2 * padding - title.length - 5 - rightWidth)
   const [start, end] = headingCorners(isWave, isFirst)
+  const tail = [...(right.length > 0 ? [seg(' '), ...right, seg(' ')] : [seg('─', EDGE)]), seg(ending(panel, end), EDGE)]
+  if (isFramedBySurface(panel.drawing)) {
+    // The first row of the section's own box: the name at the left, what it sums up at the right. No wrap: off the
+    // terminal a row of Boxes wraps.
+    const row = (
+      <Box width={width - 2} flexWrap="nowrap">
+        {pieces(panel.drawing, [seg(' '.repeat(padding), EDGE), seg(`${icon} `, color), seg(`${title} `, color, true)])}
+        <Box flexGrow={1} />
+        {pieces(panel.drawing, right.length > 0 ? [...right, seg(' '.repeat(padding))] : [])}
+      </Box>
+    )
+    panel.headings.set(row, color)
+    return row
+  }
   const row = (
     <Box width={isWave ? width - 2 : width}>
       {pieces(panel.drawing, [
@@ -209,12 +383,11 @@ export const heading = (panel: Panel, { title, icon, color, right }: Head, isFir
         seg(`${icon} `, color),
         seg(`${title} `, color, true),
         seg('─'.repeat(fill), EDGE),
-        ...(right.length > 0 ? [seg(' '), ...right, seg(' ')] : [seg('─', EDGE)]),
-        seg(ending(panel, end), EDGE),
+        ...tail,
       ])}
     </Box>
   )
-  panel.headings.add(row)
+  panel.headings.set(row, color)
   return row
 }
 
@@ -245,6 +418,17 @@ const waveBit = (panel: Panel, ring: Ring | null, start: number, length: number,
 export const bottomOf = (panel: Panel, ring: Ring | null, offset: number) => {
   const { Box, Text, Button } = panel.drawing.elements
   const { width, padding } = panel
+  if (isFramedBySurface(panel.drawing)) {
+    if (!panel.hasLegend) return null
+    const hint = panel.drawing.unfolded === LEGEND ? ' hide legend' : ' legend'
+    return (
+      <Box width={width} justifyContent="flex-end" paddingRight={padding}>
+        <Button key={LEGEND} plain label="legend" onPress={() => panel.drawing.env.press(LEGEND)}>
+          <Text color={QUIET}>{`${ICON.legend}${hint}`}</Text>
+        </Button>
+      </Box>
+    )
+  }
   if (panel.hasLegend) {
     const hint = panel.drawing.unfolded === LEGEND ? ' hide legend' : ' legend'
     const rule = Math.max(0, width - padding - hint.length - 4)
@@ -290,6 +474,24 @@ export const drawn = (drawing: Drawing, built: Built, height = 0, offset = 0, fr
   const { Box, Text } = drawing.elements
   const { width, headings } = built
   const rows = [...built.body, ...Array.from({ length: Math.max(0, height - built.body.length) }, () => built.inside(<Text> </Text>))]
+  if (isFramedBySurface(drawing)) {
+    // Each section in a box the surface frames, as its face would never line up a frame drawn in characters.
+    const sections = rows.reduce<unknown[][]>((out, row) => {
+      if (headings.has(row) || out.length === 0) out.push([row])
+      else out[out.length - 1]?.push(row)
+      return out
+    }, [])
+    return (
+      <Box flexDirection="column" rowGap="xs" width={width} flexShrink={0} mono>
+        {sections.map(section => (
+          <Box flexDirection="column" borderStyle="round" borderColor={headings.get(section[0]) ?? EDGE} width={width} flexShrink={0}>
+            {section as never}
+          </Box>
+        ))}
+        {built.bottomOf(null, offset) as never}
+      </Box>
+    )
+  }
   if (!drawing.isWave) {
     return (
       <Box flexDirection="column" width={width} flexShrink={0} mono>

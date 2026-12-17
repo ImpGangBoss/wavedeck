@@ -87,7 +87,7 @@ export const register: Register = (on, options) => {
     const els = $.ui.resolve(e)
     try {
       noteDrawn(await $.clock.now())
-      const env: Env = { isStill, faulted, advisorLabel: cfg.architectLabel, press: row => toggle($, row) }
+      const env: Env = { isStill, faulted, icons: cfg.icons, advisorLabel: cfg.architectLabel, press: row => toggle($, row) }
       return await paint($, e, els, env)
     } catch (error) {
       const reason = error instanceof Error ? error.message : String(error)

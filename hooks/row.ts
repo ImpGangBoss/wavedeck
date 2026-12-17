@@ -6,7 +6,7 @@ export type Seg = { text: string; color: Ink; bold?: boolean; back?: Ink }
 
 /** A part that moves by itself on the terminal's clock; `still` is the same part where nothing may move. */
 export type Live = {
-  live: 'gauge' | 'lane' | 'clock' | 'sign' | 'surge' | 'wave'
+  live: 'gauge' | 'lane' | 'clock' | 'sign' | 'surge' | 'wave' | 'bars'
   key: string
   width: number
   props: Record<string, unknown>
@@ -99,11 +99,47 @@ export const lead = (icon: string, name: string, color: Ink = QUIET): Seg[] => [
 
 export const fact = (name: string, value: string, color: Ink = TEXT): Row => [seg(name.padEnd(FACT_NAME_WIDTH), QUIET), seg(value, color)]
 
+/** The row `cells` shorter where its name (the piece at `name`) becomes a button with chrome: first the spaces after the
+ * name, then the spaces at the row's end, then its end is cut; only where it ends in a moving part, which keeps its width
+ * (an agent's clock), the name itself is cut, never to nothing. */
+export const shortenRow = (row: Row, cells: number, name: number, isNameKept = false): Row => {
+  let left = cells
+  const out = [...row]
+  const trim = (index: number) => {
+    const piece = out[index]
+    if (!piece || isLive(piece) || left <= 0) return false
+    const kept = piece.text.replace(/ +$/, match => match.slice(Math.min(left, match.length)))
+    left -= [...piece.text].length - [...kept].length
+    out[index] = { ...piece, text: kept }
+    return kept.length === 0
+  }
+  if (!isNameKept) trim(name)
+  for (let index = out.length - 1; index > name && trim(index); index -= 1);
+  const last = out[out.length - 1]
+  if (left > 0 && last && !isLive(last) && out.length - 1 > name) return fitRow(out, Math.max(0, lengthOf(out) - left))
+  const named = out[name]
+  if (left > 0 && named && !isLive(named)) out[name] = { ...named, text: cut(named.text, Math.max(1, [...named.text].length - left)) }
+  return out
+}
+
+/** Cut where the row passes `width`: the piece that crosses it ends in `…` and what follows is left out, so a row is never
+ * wider than its place, also where no moving part clips it (VS Code). A live last piece draws at its own width and is kept. */
 export const fitRow = (row: Row, width: number): Row => {
   const last = row[row.length - 1]
   if (!last || isLive(last) || lengthOf(row) <= width) return row
-  const before = row.slice(0, -1)
-  return [...before, { ...last, text: cut(last.text, Math.max(0, width - lengthOf(before))) }]
+  const out: Row = []
+  let used = 0
+  for (const piece of row) {
+    const size = lengthOf([piece])
+    if (used + size <= width) {
+      out.push(piece)
+      used += size
+      continue
+    }
+    if (!isLive(piece) && width - used > 0) out.push({ ...piece, text: cut(piece.text, width - used) })
+    break
+  }
+  return out
 }
 
 const plainOf = (row: Row) => row.map(piece => (isLive(piece) ? piece.still.map(cell => cell.text).join('') : piece.text)).join('')

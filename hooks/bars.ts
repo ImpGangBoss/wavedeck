@@ -52,14 +52,40 @@ export const barOf = (
   still: cellsOf(glyph, percent, width, own, 0, mark, warn, bad),
 })
 
-export const skyline = (values: number[], top: number, color: (value: number) => Ink): Seg[] =>
-  merged(
-    values.map(value => {
-      if (value <= 0) return seg('▁', TRACK)
-      const level = Math.min(LEVELS.length - 1, Math.floor((value / Math.max(top, 1)) * LEVELS.length))
-      return seg(LEVELS[level] ?? '▇', color(value))
-    }),
-  )
+/** One cell of a chart drawn as a picture: how full it is, 0 to 1 of its row, and its colour. */
+export type BarCell = { fill: number; color: Ink }
+
+/** A chart in a row: eighth blocks on the terminal; where the face is proportional and its blocks come from another face that
+ * leaves gaps between rows, the same cells drawn as a picture (`barsPicture`). Never a moving part. */
+export const barsOf = (key: string, cells: BarCell[], still: Seg[], rows = 1): Live => ({
+  live: 'bars',
+  key: `bars-${key}`,
+  width: cells.length,
+  props: { cells, rows },
+  still: merged(still),
+})
+
+/** The cells as an SVG as wide as the row's slot and as tall as `rows` rows: each cell a column filled from the bottom. */
+export const barsPicture = (cells: BarCell[]) => {
+  const columns = cells
+    .map((cell, index) =>
+      cell.fill > 0
+        ? `<rect x="${index + 0.08}" y="${((1 - cell.fill) * 8).toFixed(2)}" width="0.84" height="${(cell.fill * 8).toFixed(2)}" fill="${cell.color}"/>`
+        : '',
+    )
+    .join('')
+  // A width far past any slot: the drawing takes the slot's width and the given height, stretched to them.
+  return `<svg xmlns="http://www.w3.org/2000/svg" width="${cells.length * 100}" height="8" viewBox="0 0 ${cells.length} 8" preserveAspectRatio="none">${columns}</svg>`
+}
+
+export const skyline = (values: number[], top: number, color: (value: number) => Ink): Row => {
+  const cells = values.map((value): [Seg, BarCell] => {
+    if (value <= 0) return [seg('▁', TRACK), { fill: 1 / 8, color: TRACK }]
+    const level = Math.min(LEVELS.length - 1, Math.floor((value / Math.max(top, 1)) * LEVELS.length))
+    return [seg(LEVELS[level] ?? '▇', color(value)), { fill: (level + 1) / 8, color: color(value) }]
+  })
+  return [barsOf(values.join(','), cells.map(([, cell]) => cell), cells.map(([still]) => still))]
+}
 
 type Bar = {
   key: string

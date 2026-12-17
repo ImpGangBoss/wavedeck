@@ -9,6 +9,7 @@ The first release as Wavedeck, a fork of [Flightdeck](https://github.com/scasell
 - A press on a row unfolds what stands behind it. Rows that already say everything are not buttons.
 - `icons` chooses between plain signs and a Nerd Font, and `/wavedeck font` helps to get one; `palette` between dark and light.
 - The pane opens in the VS Code extension too, where the session runs through the SDK with nobody at a prompt: `/wavedeck` is listed there, and the pane waits for the editor to attach.
+- In VS Code, whose face is proportional, the pane is drawn for it: each section stands in a box the editor frames, in the section's colour; the columns line up as on the terminal; the name of a row is a button; charts are pictures; icons are plain signs there whatever `icons` says.
 - A reading of the computer costs less. The graphics card is read every 9 seconds and its reading is held in between, as loading the NVIDIA driver alone takes about 22 MB and 30 ms. Python starts without `site`, and the reader parses its two options by hand. On Windows two readings in three now peak at about 19 MB instead of 41, and a reading takes 64 ms of processor time instead of 88.
 - Claude Code 2.1.331 or later is needed.
 - Flightdeck's collection of session events is kept, with its masking of credentials.

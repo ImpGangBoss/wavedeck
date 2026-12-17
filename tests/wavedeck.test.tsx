@@ -20,7 +20,8 @@ import { lightAt, lineOf, placeOf, roundOf, waveOf } from '../hooks/live'
 import { COLORS, GLYPH, ICON, PALETTES, setLook, SIGN_SETS } from '../hooks/look'
 import { appsItem, machineItem, machineRows } from '../hooks/machine'
 import { checkItem, dotnetRun, testItem } from '../hooks/results'
-import { flow, isLive, lengthOf, RED_FROM, wrap } from '../hooks/row'
+import { fitRow, flow, isLive, lengthOf, RED_FROM, seg as piece, shortenRow, wrap } from '../hooks/row'
+import { gridParts } from '../hooks/frame'
 import { contextItem, contextOf, gitItem, minutesLeft, sessionRows, working } from '../hooks/session'
 
 const GB = 1024 ** 3
@@ -457,7 +458,7 @@ test('a tall chart fills its box and shows calm loads too', () => {
       4,
     )
     expect([count, width, rows.map(lengthOf)]).toEqual([count, width, [width, width, width, width]])
-    const text = rows.map(r => r.map(x => ('text' in x ? x.text : '')).join('')).join('\n')
+    const text = rows.map(plain).join('\n')
     expect([/peak \d+%/.test(text), /[▂▃▄▅▆▇█]/.test(text)]).toEqual([true, true])
   }
 })
@@ -517,9 +518,7 @@ test('the log is counted as it comes, though only its last 60 lines are kept', (
   const lines = (from: number, to: number, kind = 'info') =>
     Array.from({ length: to - from }, (_, i) => ({ at: NOW + (from + i) * 2000, who: '', text: '', kind, agentId: null })) as never
   const said = (trend: ReturnType<typeof logTrend>, at: number) =>
-    activity(trend, at)
-      .map(s => s.text)
-      .join('')
+    plain(activity(trend, at))
   // Two a second-pair for ten minutes: 300 lines, of which 60 are there at any reading.
   let trend = logTrend(undefined, lines(0, 1), NOW)
   for (let seen = 1; seen <= 300; seen += 3) trend = logTrend(trend, lines(Math.max(0, seen - 60), seen), NOW + seen * 2000)
@@ -529,7 +528,8 @@ test('the log is counted as it comes, though only its last 60 lines are kept', (
   // After a pause in which more than 60 lines went by, only what is known is shown.
   const late = logTrend(trend, lines(900, 960), NOW + 960 * 2000)
   expect(said(late, NOW + 960 * 2000)).toMatch(/ 60 in 5 min$/)
-  expect(activity(logTrend(undefined, lines(0, 5, 'error'), NOW + 9000), NOW + 9000).some(s => s.color === '#ff7d74')).toBe(true)
+  const errors = activity(logTrend(undefined, lines(0, 5, 'error'), NOW + 9000), NOW + 9000)
+  expect(errors.flatMap(p => (isLive(p) ? p.still : [p])).some(s => s.color === '#ff7d74')).toBe(true)
 })
 
 test('git says what is not committed and not pushed, in signs where words do not fit', () => {
@@ -1063,7 +1063,7 @@ test('with Codex, Unity, tests and git missing nothing speaks of them, down to 2
   for (const surface of ['terminal', 'vscode'] as const) {
     for (const columns of [24, 40, 62, 100, 160]) {
       let ui = await $.ui.mount({ ...pane(columns), surface })
-      const isHead = await has(ui, /^Wavedeck $/)
+      const isHead = await has(ui, /^Wavedeck ?$/)
       expect([
         surface,
         columns,
@@ -1368,4 +1368,140 @@ test('the children of a Codex run branch with ├ and end with └', () => {
   const table = tableOf(jobs, NOW, 100)
   const lines = jobs.map(job => plain(jobItem(job, table, NOW).row))
   expect(lines.map(text => /[├└]/.exec(text)?.[0] ?? '')).toEqual(['', '├', '└'])
+})
+
+// ---------------------------------------------------------------- surfaces that draw a Button's label alone
+
+test('on VS Code a row is text and its name is the button, as a chip; its press still unfolds the row', async ($, on) => {
+  seat(on, DECK, reading(25))
+  const vscode = () => $.ui.mount({ ...pane(83), surface: 'vscode' })
+  let ui = await vscode()
+  expect((await ui.find({ type: 'Button', key: 'context' }))?.props?.label).toBe('Context')
+  const labels = (await ui.findAll({ type: 'Button' })).map((button: any) => String(button.props?.label ?? ''))
+  // Every button is a name: words, short, no sign standing for a press.
+  expect([labels.length > 10, labels.filter(label => !/^[\p{L}\p{N}].*[\p{L}\p{N}]$/u.test(label) || /[▸▾└├│]/u.test(label))]).toEqual([true, []])
+  expect(labels).toContain('Euler: tide table check')
+  expect(await ui.find({ type: 'Text', text: /^[▸▾]$/ })).toBeUndefined()
+  await ui.press({ key: 'context' })
+  await ui.unmount()
+  ui = await vscode()
+  expect(await unfolds(ui, 'context', /2 times/)).toBe(true)
+  await ui.unmount()
+  const terminal = await $.ui.mount(pane(83))
+  expect(String((await terminal.find({ type: 'Button', key: 'context' }))?.props?.label ?? '')).toMatch(/Context/)
+})
+
+test('Nerd Font icons are drawn on the terminal only: the editor draws in a face of its own', { options: { icons: 'nerd' } }, async ($, on) => {
+  seat(on, DECK, reading(25))
+  const privateUse = async (surface: string) => {
+    const ui = await $.ui.mount({ ...pane(83), surface })
+    const found = (await ui.findAll({ type: 'Text', text: PRIVATE_USE })).length
+    await ui.unmount()
+    return found
+  }
+  const terminal = await privateUse('terminal')
+  const vscode = await privateUse('vscode')
+  const again = await privateUse('terminal')
+  expect([terminal > 0, vscode, again]).toEqual([true, 0, terminal])
+})
+
+test('a row is cut where it passes its width, though the piece that passes it is not the last', () => {
+  const row = [piece('  Icons    ', 'a'), piece('nicer ones: ', 'b'), piece('/wavedeck font', 'c')]
+  const fitted = fitRow(row, 20)
+  expect([lengthOf(fitted), fitted.map(p => (isLive(p) ? '' : p.text))]).toEqual([20, ['  Icons    ', 'nicer on…']])
+  expect(fitRow(row, 11).map(p => (isLive(p) ? '' : p.text))).toEqual(['  Icons    '])
+  expect(fitRow(row, 40)).toBe(row)
+})
+
+test('on VS Code every sign of a piece of art stands in a cell of its own, and words stay whole', async ($, on) => {
+  seat(on, DECK, reading(25))
+  const ui = await $.ui.mount({ ...pane(83), surface: 'vscode' })
+  const loose: string[] = []
+  let held = 0
+  const walk = (node: any, inCell: boolean) => {
+    if (!node || typeof node !== 'object') return
+    if (node.type === 'Text') {
+      const text = (node.children ?? []).filter((c: unknown) => typeof c === 'string').join('')
+      const isArt = !/[\p{L}\p{N}]/u.test(text) && text.trim().length > 0
+      if (inCell) held += 1 + (text.length === 1 ? 0 : 1000)
+      else if (isArt && !/^[\s─│╭╮╰╯├┤]*$/u.test(text)) loose.push(text)
+      return
+    }
+    const isCell = node.type === 'Box' && node.props?.width === 1
+    for (const child of node.children ?? []) walk(child, isCell)
+  }
+  walk(await ui.drawn(), false)
+  expect([held > 20 && held < 1000, loose]).toEqual([true, []])
+  expect(await has(ui, /Opus 5\.5/)).toBe(true)
+})
+
+test('the text of a row is cut into runs on the grid and single signs', () => {
+  expect(gridParts('→ 02:20 Привіт…')).toEqual([{ text: '→ 02:20 Привіт…', isCell: false }])
+  expect(gridParts('◑ ')).toEqual([
+    { text: '◑', isCell: true, isClipped: false },
+    { text: ' ', isCell: true, isClipped: false },
+  ])
+  expect(gridParts('■■▫ ▁')).toEqual([
+    { text: '■', isCell: true, isClipped: true },
+    { text: '■', isCell: true, isClipped: true },
+    { text: '▫', isCell: true, isClipped: false },
+    { text: ' ', isCell: true, isClipped: false },
+    { text: '▁', isCell: true, isClipped: false },
+  ])
+})
+
+test('on VS Code, whose face is proportional, each section stands in a box the surface frames, with no frame drawn in characters', async ($, on) => {
+  seat(on, DECK, reading(25))
+  const look = async (surface: string): Promise<[number, boolean, boolean]> => {
+    const ui = await $.ui.mount({ ...pane(83), surface })
+    const tree = JSON.stringify(await ui.drawn())
+    const legend = await ui.find({ type: 'Button', key: 'legend' })
+    await ui.unmount()
+    const boxes = (tree.match(/"borderStyle":"round"/g) ?? []).length
+    const corners = /[╭╮╰╯├┤]/.test(tree)
+    return [boxes, corners, legend !== undefined]
+  }
+  const [boxes, corners, legend] = await look('vscode')
+  // Wavedeck, agents, Codex, Unity, Computer and Log, each in its own box; the legend stays a button under them.
+  expect([boxes >= 5, corners, legend]).toEqual([true, false, true])
+  expect([(await look('terminal'))[0], (await look('terminal'))[2]]).toEqual([0, true])
+})
+
+test('on VS Code the columns line up as on the terminal: name chips of a section hold the same cells, spaces are cells, and each frame has its colour', async ($, on) => {
+  seat(on, DECK, reading(25))
+  const ui = await $.ui.mount({ ...pane(83), surface: 'vscode' })
+  const tree = (await ui.drawn()) as any
+  await ui.unmount()
+  const chips = new Map<string, unknown>()
+  const spaced: string[] = []
+  const frames: string[] = []
+  const walk = (node: any, isInButton: boolean) => {
+    if (!node || typeof node !== 'object') return
+    const kids: any[] = node.children ?? []
+    for (const kid of kids) if (kid?.type === 'Button' && !kid.props?.plain) chips.set(String(kid.props.label), node.props?.minWidth)
+    if (node.type === 'Box' && node.props?.borderStyle === 'round') frames.push(String(node.props.borderColor))
+    if (node.type === 'Text' && !isInButton) {
+      const text = kids.filter(kid => typeof kid === 'string').join('')
+      if (/ {2}/.test(text)) spaced.push(text)
+    }
+    for (const kid of kids) walk(kid, isInButton || node.type === 'Button')
+  }
+  walk(tree, false)
+  // The meters of the session: their chips stand in boxes of one width, wide enough for the chrome, so the bars start
+  // at one column.
+  const meters = ['Context', '5 hours', '7 days'].map(name => chips.get(name))
+  expect([new Set(meters).size, typeof meters[0] === 'number' && (meters[0] as number) >= 'Context'.length + 4]).toEqual([1, true])
+  // Runs of spaces are Boxes of their cells, never text a proportional face would narrow.
+  expect(spaced).toEqual([])
+  // Each section's frame in the colour of its heading.
+  expect([frames.length >= 5, new Set(frames).size >= 3]).toEqual([true, true])
+})
+
+test('a named row gives up the cells of its button chrome: spaces first, then its end, and its name only before a clock', () => {
+  const text = (row: Row) => row.map(p => (isLive(p) ? `[${p.live}]` : p.text))
+  const named = [piece('Context  ', 'a'), piece('■■■■', 'b'), piece(' 305k / 400k', 'c')]
+  expect(text(shortenRow(named, 4, 0))).toEqual(['Context', '■■■■', ' 305k / 4…'])
+  expect(text(shortenRow([piece('RAM  ', 'a'), piece('45%   ', 'b')], 4, 0))).toEqual(['RAM', '45% '])
+  const clock = { live: 'clock' as const, key: 'c', width: 7, props: {}, still: [piece('   1:35', 'c')] }
+  expect(text(shortenRow([piece('● ', 'a'), piece('Read the docs', 'b'), piece(' ', 'c'), clock], 4, 1))).toEqual(['● ', 'Read the…', ' ', '[clock]'])
 })

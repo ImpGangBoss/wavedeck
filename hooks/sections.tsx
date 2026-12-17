@@ -2,7 +2,7 @@ import type { TestRun } from '../types'
 import { codexRows, codexState, jobItem, unityState, withLastChildren } from './agents'
 import type { Job } from './agents'
 import { activity, logTrend, spanWord } from './charts'
-import { TITLE, headRoom, inside, isLoose, line, pieces } from './frame'
+import { TITLE, headRoom, inside, isLabelOnly, isLoose, line, pieces } from './frame'
 import type { Head, Panel } from './frame'
 import { appsItem, machineItem, machineRows } from './machine'
 import { checkItem, checksOf, testItem } from './results'
@@ -44,13 +44,18 @@ const pressed = (panel: Panel, item: Item, width: number) => {
   return <Box>{pieces(panel.drawing, padded, item.more ? item.key : '', item.more ? item.block?.id : '')}</Box>
 }
 
-/** Once per item, in the quiet frame colour. Where the padding is under two cells only the open row has one. */
+/** Once per item, in the quiet frame colour. Where the padding is under two cells only the open row has one. None where the
+ * row's name is its button (`isLabelOnly`). */
 const pointer = (panel: Panel, item: Item | undefined): unknown => {
   if (!item?.more || item.block?.isFirst === false) return null
   const isItemOpen = isOpen(panel, item)
+  const sign = isItemOpen ? ICON.opened : ICON.opens
+  const { drawing } = panel
+  // There the row's name is its button (`pieces`): no pointer.
+  if (isLabelOnly(drawing)) return null
   if (!isItemOpen && panel.padding < 2) return null
-  const { Text } = panel.drawing.elements
-  return <Text color={EDGE}>{isItemOpen ? ICON.opened : ICON.opens}</Text>
+  const { Text } = drawing.elements
+  return <Text color={EDGE}>{sign}</Text>
 }
 
 export const unfold = (panel: Panel, key: string, row: Row, index: number, guide = '  │ ') => {

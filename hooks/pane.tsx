@@ -5,12 +5,12 @@ import { alertItems } from './alerts'
 import { chartRows, spanWord } from './charts'
 import { faultKey } from './core'
 import { sessionStart } from './deck'
-import { LEGEND, TITLE, bottomOf, crest, drawn, drawnBare, headRoom, heading, inside, line, pieces } from './frame'
+import { LEGEND, TITLE, bottomOf, crest, drawn, drawnBare, drawnElements, headRoom, heading, inside, isFramedBySurface, isLabelOnly, line, pieces, stretch } from './frame'
 import type { Built, Drawing, Env, Head, Panel, Render } from './frame'
 import { gridOf, planOf } from './grid'
 import { legendRows } from './legend'
 import { waveOf } from './live'
-import { CLAUDE, EDGE, ICON, QUIET, UNITY } from './look'
+import { CLAUDE, EDGE, ICON, iconsFor, QUIET, setLook, UNITY } from './look'
 import { appsItem, machineRows } from './machine'
 import { columns, isRunningJob, jobRows, rowOf, sectionsOf, unfold } from './sections'
 import type { Name, Section } from './sections'
@@ -51,7 +51,7 @@ const panelOf = (drawing: Drawing, width: number, padding: number, innerWidth: n
   alerts: alertItems(drawing.deck, drawing.snap, drawing.alertRuns, drawing.now, innerWidth),
   hasLegend,
   isBare,
-  headings: new Set(),
+  headings: new Map(),
   mostDetails: Infinity,
   hasOpenRow: false,
 })
@@ -76,6 +76,14 @@ const bareHeading = (panel: Panel, { title, icon, color, right }: Head) => {
   const { drawing, width } = panel
   const tail = right.length > 0 ? [seg(' '), ...right] : []
   const rightWidth = right.length > 0 ? lengthOf(right) + 1 : 0
+  if (!drawing.isWave && isLabelOnly(drawing))
+    return (
+      <drawing.elements.Box width={width} flexWrap="nowrap">
+        {pieces(drawing, [seg(`${icon} `, color), seg(`${title} `, color, true)])}
+        {stretch(drawing)}
+        {pieces(drawing, tail)}
+      </drawing.elements.Box>
+    )
   if (!drawing.isWave) {
     const rule = seg('─'.repeat(Math.max(0, width - title.length - 3 - rightWidth)), EDGE)
     return pieces(drawing, [seg(`${icon} `, color), seg(`${title} `, color, true), rule, ...tail])
@@ -115,7 +123,8 @@ const chartsOf = (panel: Panel, sections: Section[], plan: ReturnType<typeof pla
   const isRoomy = sections.some((section, index) => section.name === 'computer' && !plan.isLean[index])
   const tallest = drawing.width >= WIDE ? TALL_CHART_HEIGHT : SHORT_CHART_HEIGHT
   const height = isRoomy ? Math.min(tallest, Math.floor(plan.spare / stack)) : 0
-  return drawing.snap && height >= LEAST_CHART_HEIGHT ? columns(panel, chartRows(drawing.snap, panel.grid, height)) : []
+  if (!drawing.snap || height < LEAST_CHART_HEIGHT) return []
+  return columns(panel, chartRows(drawing.snap, panel.grid, height, isFramedBySurface(drawing)))
 }
 
 type Extras = { charts: unknown[]; entries: Item[]; logLines: number }
@@ -153,6 +162,8 @@ const fullPanel = (panel: Panel, names: Name[], matchHeight: number): Built => {
   const spare = Math.max(0, plan.spare - charts.length)
   const logLines = 3 + Math.min(spare, matchHeight > 0 ? Math.max(0, matchHeight - used) : MOST_LOG_LINES)
   const blank = () => inside(panel, <Text> </Text>)
+  // Off the terminal each section has its own box, and the boxes stand apart by themselves.
+  const hasAir = plan.hasAir && !isFramedBySurface(drawing)
   const body: unknown[] = []
   let top: Head | null = null
   sections.forEach((section, index) => {
@@ -160,7 +171,7 @@ const fullPanel = (panel: Panel, names: Name[], matchHeight: number): Built => {
     const isHeadOnly = plan.isHeadOnly[index] ?? false
     const rows = isHeadOnly ? [] : rowsShown(panel, section, plan.isLean[index] ?? false, { charts, entries, logLines })
     if (rows.length === 0 && !isHeadOnly) return
-    if (body.length > 0 && plan.hasAir) body.push(blank())
+    if (body.length > 0 && hasAir) body.push(blank())
     top ??= section
     const hasGap = section.gap && plan.hasAir && rows.length > section.gap
     const spaced = hasGap ? [...rows.slice(0, section.gap), blank(), ...rows.slice(section.gap)] : rows
@@ -168,13 +179,14 @@ const fullPanel = (panel: Panel, names: Name[], matchHeight: number): Built => {
   })
   if (legend.length > 0) {
     const legendHead: Head = { title: 'Legend', icon: ICON.legend, color: UNITY, right: [] }
-    body.push(...(plan.hasAir ? [blank()] : []), heading(panel, legendHead, body.length === 0), ...legend)
+    body.push(...(hasAir ? [blank()] : []), heading(panel, legendHead, body.length === 0), ...legend)
   }
   closeBody(panel, body)
   return built(panel, body, top)
 }
 
-async function drawingOf($: EngineInterface, render: Render, elements: Elements, env: Env): Promise<Drawing> {
+async function drawingOf($: EngineInterface, render: Render, surfaceElements: Elements, env: Env): Promise<Drawing> {
+  const elements = drawnElements(render.surface, surfaceElements)
   const [deck, snap, open, dotnet, now] = await Promise.all([readDeck($), getSnap($), getOpen($), getDotnet($), $.clock.now()])
   const codex = snap?.codex ?? null
   const { shown, hidden } = agentsShown(deck.agents)
@@ -203,6 +215,8 @@ async function drawingOf($: EngineInterface, render: Render, elements: Elements,
 export async function paint($: EngineInterface, render: Render, elements: Elements, env: Env) {
   const { Box, Text } = elements
   const drawing = await drawingOf($, render, elements, env)
+  // After the last await: from here the drawing is built at once, so another surface drawing meanwhile cannot change the set.
+  if (env.icons) setLook({ icons: iconsFor(render.surface, env.icons) })
   const { width } = drawing
   const isInline = render.props.placement === 'inline' || render.props.placement === 'widget'
   if (isInline) return drawnBare(drawing, inlinePanel(barePanel(drawing, width)))
