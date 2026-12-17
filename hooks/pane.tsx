@@ -212,7 +212,7 @@ export async function paint($: EngineInterface, render: Render, elements: Elemen
   const right = fullPanel(framedPanel(drawing, width - 1 - side, true), ['agents', 'codex', 'log'], left.body.length + 1)
   const height = Math.max(left.body.length, right.body.length)
   return (
-    <Box width={width} {...(env.hasMono ? { mono: true as const } : {})}>
+    <Box width={width} mono>
       {drawn(drawing, left, height, 0, width)}
       <Text> </Text>
       {drawn(drawing, right, height, side + 1, width)}

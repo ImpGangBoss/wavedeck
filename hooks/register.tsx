@@ -1,7 +1,7 @@
 import type { EngineInterface, Register } from 'claude-code'
 
 import { collect, refreshStatus, resetAll } from './collect'
-import { faultKey, knowsMono, parseConfig } from './core'
+import { faultKey, parseConfig } from './core'
 import { openPane, paint, PANE } from './pane'
 import type { Env } from './pane'
 import { noteDrawn } from './start'
@@ -29,7 +29,6 @@ export const register: Register = (on, options) => {
   setLook({ icons: cfg.icons, palette: cfg.palette })
   const isStill = !cfg.motion
   const faulted = new Set<string>()
-  let monoRead: Promise<boolean> | null = null
 
   // The start hook of the data also seats the pane: the engine takes one handler of an event without a matcher.
   collect(on, cfg)
@@ -85,9 +84,7 @@ export const register: Register = (on, options) => {
     const els = $.ui.resolve(e)
     try {
       noteDrawn(await $.clock.now())
-      // Box's `mono` came after the oldest engine this mod loads on, which refuses a prop it does not know and drops the pane.
-      const hasMono = await (monoRead ??= $.session.version().then(knowsMono, () => false))
-      const env: Env = { isStill, faulted, hasMono, advisorLabel: cfg.architectLabel, press: row => toggle($, row) }
+      const env: Env = { isStill, faulted, advisorLabel: cfg.architectLabel, press: row => toggle($, row) }
       return await paint($, e, els, env)
     } catch (error) {
       const reason = error instanceof Error ? error.message : String(error)

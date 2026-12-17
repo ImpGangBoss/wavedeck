@@ -420,19 +420,6 @@ export const noteTool = (card: AgentCard, note: ToolNote): AgentCard => ({ ...ca
 
 export const faultKey = (surface: string, module: string) => `${surface}:${module.split(/[\\/]/).pop()}`
 
-const MONO_SINCE = [2, 1, 299] as const
-
-/** `mono` is accepted by every element from Claude Code 2.1.299 on; false when the version is missing or not spelled as one. */
-export const knowsMono = (engine: { version?: string; base?: string } | null | undefined): boolean => {
-  const match = /^(\d+)\.(\d+)\.(\d+)/.exec(engine?.base ?? engine?.version ?? '')
-  if (!match) return false
-  for (let i = 0; i < MONO_SINCE.length; i += 1) {
-    const part = Number(match[i + 1])
-    if (part !== MONO_SINCE[i]) return part > MONO_SINCE[i]!
-  }
-  return true
-}
-
 /** A resumed agent runs again with its clock from its first spawn. */
 export const resumeCard = (card: AgentCard): AgentCard => ({ ...card, status: 'running', endedAt: null })
 

@@ -1,19 +1,18 @@
 # Wavedeck
 
-[![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
-[![Claude Code 2.1.289+](https://img.shields.io/badge/Claude%20Code-2.1.289%2B%20mod-d97757.svg)](https://claude.com/blog/claude-code-mods)
+**Your Claude Code session at a glance, beside the chat.** Context, limits, agents, permission checks, git, tests and your computer in one calm pane, plus Codex and Unity where you use them.
 
-**A quiet live dashboard beside your Claude Code chat**: context and limits, agents, permission checks, git, tests and the computer, plus Codex and Unity where you use them. A thin light glides along its frame while Claude works.
+![Wavedeck: the name at the left, the live pane with context, agents, Codex, Unity and the computer at the right](docs/media/cover.png)
 
-<p align="center">
-  <img src="docs/media/wide.png" alt="Wavedeck in a wide pane: the session, agents, Codex, Unity, the computer and the log" width="820">
-</p>
+[Install](#install) · [What you see](#what-you-see) · [Reading the pane](#reading-the-pane) · [Options](#options) · [What it can reach](#what-it-can-reach) · [Troubleshooting](#troubleshooting)
 
-Wavedeck is a fork of [Flightdeck](https://github.com/scasella/claude-flightdeck) by Stephen Casella. It keeps Flightdeck's careful collection of session events and draws a new pane on top.
+- **Nothing to set up.** Install it, and the pane opens with every session. What you do not use is not shown.
+- **Only real numbers.** Every figure comes from a session event or a reading of your computer. An estimate says that it is one.
+- **Nothing leaves your machine.** It watches, calls no model and sends nothing over the network.
 
 ## Install
 
-Inside Claude Code (2.1.289 or later):
+Inside Claude Code 2.1.331 or later:
 
 ```
 /plugin marketplace add ImpGangBoss/wavedeck
@@ -22,35 +21,62 @@ Inside Claude Code (2.1.289 or later):
 /wavedeck
 ```
 
-Git, tests and the computer need **Python 3.9 or newer** on the PATH; only its standard library is used. Without it the rest of the pane works as usual.
+Git, tests and the computer need **Python 3.9 or newer** on the PATH, with nothing to install on top. Without it the rest of the pane works as usual.
 
-Use Wavedeck instead of Flightdeck, not next to it: both watch the same events.
+Have a [Nerd Font](https://www.nerdfonts.com) in your terminal? Set `icons` to `nerd` in `/config` for the icons you see here.
 
 ## What you see
 
+Light glides along the frame while Claude works and rests when it does. Press a row marked ▸ and it unfolds:
+
+![The pane at work: a press on Context unfolds when it compacts and how long that is at this pace](docs/media/wavedeck.gif)
+
+### Will it last?
+
+![Context at 75%, the 5-hour limit at 31%, the 7-day limit in yellow at 88%](docs/media/limits.png)
+
+Context is measured up to the point where Claude Code compacts it. On the limits, the hollow square **□** is where an even pace would be by now. Filled past it, the bar turns yellow: at this speed the limit ends before its reset.
+
+### Who is working on what?
+
+![Claude agents and Codex runs with their working time drawn on one shared axis](docs/media/agents.png)
+
+Every agent has its task, when it ran, how long and with how many tokens. Codex runs of the same project stand below, on the same time axis, with the runs they started.
+
+### What did Claude ask for?
+
+![212 allowed calls, one waiting for you, one denied, and the advisor's last advice](docs/media/checks.png)
+
+How many calls went through, which one waits for you and what was denied. If you use an advisor agent, its last advice stays in view.
+
+### Will the computer cope?
+
+![RAM, commit, processor and graphics card with ten minutes of history](docs/media/computer.png)
+
+Memory, processor, graphics card and free disk space, with ten minutes of history and the hungriest programs.
+
+### And the rest
+
 | Section | Shows |
 | --- | --- |
-| **Wavedeck** | context, the 5-hour and 7-day limits with the time of their reset, cost; model, project, branch, what is not committed or pushed, access mode; how many calls were allowed, wait for you or were denied |
-| **Claude agents** | each agent's task, when it worked, how long and with how many tokens |
-| **Codex** | its limits and its runs in this project, where Codex CLI is in use |
+| **Session** | model, project, branch, what is not committed or pushed, access mode, cost |
 | **Unity** | the editor's state, script errors and the last test run, in a Unity project |
 | **Tests** | the last `dotnet test` run |
-| **Computer** | RAM, commit or swap, processor, graphics card, free disk space, the hungriest programs |
 | **Log** | prompts, edits, agents, errors and denied calls |
 
-What needs you stands at the top: a failed test, a compiler error, a limit or memory about to run out.
+What needs you stands at the top in red: a failed test, a compiler error, a limit or memory about to run out.
 
-- **Colours say whose a number is:** violet Claude, teal Codex, blue the computer. Yellow is high, or a limit used faster than time goes; red is from 90% or failed; green runs or passed.
-- **A row with ▸ opens** (a narrow pane has no room for the sign). Press it, or focus the pane with `ctrl+x tab` and use `tab` and `enter`. Rows without ▸ already say everything.
+## Reading the pane
+
+- **Colours say whose a number is:** violet Claude, teal Codex, blue the computer. Yellow is high or faster than an even pace, red is from 90% or failed, green runs or passed.
+- **Rows without ▸ already say everything.** A narrow pane has no room for the sign, its rows still open. With the keyboard: `ctrl+x tab` to the pane, then `tab` and `enter`.
 - **`? legend`** at the bottom explains every sign.
 
-The pane fits its window: two panels from 125 columns, two columns where both fit, down to one lean column. In a low window the least important sections leave first and what runs stays. Without fullscreen it is a summary of at most 8 rows above the prompt.
+It fits the window you have. In a low one the least important sections leave first and what runs stays; without fullscreen it is a summary of at most 8 rows above the prompt.
 
-<p align="center">
-  <img src="docs/media/docked.png" alt="Wavedeck beside the chat" width="290">
-  <img src="docs/media/light.png" alt="The same pane in the light palette" width="290">
-  <img src="docs/media/narrow.png" alt="The pane in a narrow window" width="230">
-</p>
+| Dark | Light | Narrow |
+| --- | --- | --- |
+| ![The pane in the dark palette](docs/media/docked.png) | ![The pane in the light palette](docs/media/light.png) | ![The pane in a narrow window](docs/media/narrow.png) |
 
 ## Commands
 
@@ -114,7 +140,7 @@ While the pane is on screen, a Python script reads the computer every three seco
 
 ## Troubleshooting
 
-- **No pane:** check that `claude --version` is 2.1.289 or later, then run `/reload-plugins` and `/wavedeck`. Below 144 columns Claude Code does not open a pane by itself; the command does.
+- **No pane, or an empty one:** check that `claude --version` is 2.1.331 or later, then run `/reload-plugins` and `/wavedeck`. Below 144 columns Claude Code does not open a pane by itself; the command does.
 - **Boxes instead of icons:** your font has no Nerd Font icons. Set `icons` to `plain`.
 - **A drawing error:** the transcript has a line that starts with `wavedeck:`. Please open an issue with it.
 
@@ -132,4 +158,6 @@ See [CONTRIBUTING.md](CONTRIBUTING.md) and the [changelog](CHANGELOG.md).
 
 ## License
 
-[MIT](LICENSE). Flightdeck © Stephen Casella, Wavedeck © Vitalii Boiko.
+[MIT](LICENSE) © Vitalii Boiko.
+
+Wavedeck is a fork of [Flightdeck](https://github.com/scasella/claude-flightdeck) © Stephen Casella. It keeps Flightdeck's careful collection of session events and draws a new pane on top. Use one of the two, not both: they watch the same events.

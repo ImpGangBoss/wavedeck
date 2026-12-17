@@ -8,6 +8,7 @@ The first release as Wavedeck, a fork of [Flightdeck](https://github.com/scasell
 - New sections: git, the last tests, the computer, and Codex and Unity where they are in use.
 - A press on a row unfolds what stands behind it. Rows that already say everything are not buttons.
 - `icons` chooses between plain signs and a Nerd Font; `palette` between dark and light.
+- Claude Code 2.1.331 or later is needed.
 - Flightdeck's collection of session events is kept, with its masking of credentials.
 
 ## Flightdeck, before the fork

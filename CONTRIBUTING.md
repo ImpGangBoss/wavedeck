@@ -10,6 +10,7 @@ claude plugin test .
 npx -p typescript tsc -p .
 python tests/readers.py
 python tests/codex_reading.py
+python tests/session.py   # macOS and Linux: a real session draws the pane
 ```
 
 All must pass. The type check needs `.claude-plugin/types/`, which Claude Code writes the first time it loads the mod with `claude --plugin-dir .`.

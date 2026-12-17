@@ -26,7 +26,6 @@ export type Env = {
   isStill: boolean
   /** `surface:module` of the moving parts that faulted. */
   faulted: ReadonlySet<string>
-  hasMono: boolean
   press: (row: string) => unknown
   advisorLabel?: string
 }
@@ -272,7 +271,7 @@ export const bottomOf = (panel: Panel, ring: Ring | null, offset: number) => {
 }
 
 export const drawnBare = (drawing: Drawing, { body, width }: Built) => (
-  <drawing.elements.Box flexDirection="column" width={width} flexShrink={0} {...(drawing.env.hasMono ? { mono: true as const } : {})}>
+  <drawing.elements.Box flexDirection="column" width={width} flexShrink={0} mono>
     {body as never}
   </drawing.elements.Box>
 )
@@ -290,11 +289,10 @@ const sideEdge = (drawing: Drawing, name: 'left' | 'right', ring: Ring, joints: 
 export const drawn = (drawing: Drawing, built: Built, height = 0, offset = 0, frameWidth = built.width) => {
   const { Box, Text } = drawing.elements
   const { width, headings } = built
-  const ground = drawing.env.hasMono ? { mono: true as const } : {}
   const rows = [...built.body, ...Array.from({ length: Math.max(0, height - built.body.length) }, () => built.inside(<Text> </Text>))]
   if (!drawing.isWave) {
     return (
-      <Box flexDirection="column" width={width} flexShrink={0} {...ground}>
+      <Box flexDirection="column" width={width} flexShrink={0} mono>
         {rows as never}
         {built.bottomOf(null, offset) as never}
       </Box>
@@ -303,7 +301,7 @@ export const drawn = (drawing: Drawing, built: Built, height = 0, offset = 0, fr
   const ring = { width: frameWidth, rows: rows.length - 1 }
   const joints = rows.slice(1).flatMap((row, index) => (headings.has(row) ? [index] : []))
   return (
-    <Box flexDirection="column" width={width} flexShrink={0} {...ground}>
+    <Box flexDirection="column" width={width} flexShrink={0} mono>
       {built.crest(ring, offset) as never}
       <Box width={width}>
         <Box width={1} flexShrink={0}>

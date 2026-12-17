@@ -2,7 +2,7 @@ import type { On, RenderElement } from 'claude-code'
 import { expect, mock, test } from 'claude-code/testing'
 import type { Plugin, TestBody } from 'claude-code/testing'
 
-import { faultKey, knowsMono } from '../hooks/core'
+import { faultKey } from '../hooks/core'
 
 type Kit = Parameters<TestBody>[0]
 type Surface = 'terminal' | 'desktop' | 'vscode' | 'mobile'
@@ -396,97 +396,23 @@ test('with motion off everything is drawn still', { options: { motion: 'off' } }
   }
 })
 
-// ---------------------------------------------------------------- the oldest engine
-
 test("a surface module's fault key is the same for the hook's path, either separator, and the drawing's name", () => {
   expect(faultKey('desktop', 'hooks/wave.tsx')).toBe('desktop:wave.tsx')
   expect(faultKey('desktop', 'hooks\\wave.tsx')).toBe(faultKey('desktop', 'wave.tsx'))
   expect(faultKey('terminal', 'hooks/reveal.tsx')).not.toBe(faultKey('desktop', 'hooks/reveal.tsx'))
 })
 
-test('the monospaced face is asked of 2.1.299 and later only, read from the release', () => {
-  const at = (version: string, base?: string) => knowsMono({ version, ...(base !== undefined ? { base } : {}) })
-  expect([at('2.1.287', '2.1.287'), at('2.1.295', '2.1.295'), at('2.1.298', '2.1.298')]).toEqual([false, false, false])
-  expect([at('2.1.299', '2.1.299'), at('2.1.309', '2.1.309'), at('2.2.0', '2.2.0'), at('3.0.0', '3.0.0')]).toEqual([true, true, true, true])
-  expect([at('2.0.999', '2.0.999'), at('1.9.400', '1.9.400')]).toEqual([false, false])
-  // A development build: its base names the release, its version the build.
-  expect(at('2.1.300-dev.20261001.t101500.sha1a2b3c4', '2.1.300-dev')).toBe(true)
-  expect(at('2.1.296-dev.20260920.t101500.sha1a2b3c4', '2.1.296-dev')).toBe(false)
-  // No base: the version itself, when it is spelled as a release.
-  expect([at('2.1.310'), at('2.1.290')]).toEqual([true, false])
-  // Nothing to read: no face.
-  expect([at('local'), at(''), knowsMono(null), knowsMono(undefined)]).toEqual([false, false, false, false])
-})
-
-/** The engine's answer to `$.session.version()`: a release, or a refusal. */
-const engineAt = (on: On, version: string | null) =>
-  on('session.version', () => (version === null ? { deny: 'no version here' } : { value: { version, base: version } }))
-
-/** A plugin whose pane is one Box in the monospaced face, for `kitHasMono`. */
-const monoProbe: Plugin = {
-  name: 'mono-probe',
-  register(on) {
-    on('ui.render', { component: 'Pane', requestId: 'mono-probe' }, ($, e) => {
-      const { Box, Text } = $.ui.resolve(e)
-      return h(Box, { mono: true }, h(Text, {}, '─')) as RenderElement
-    })
-  },
-}
-
-/** Whether the engine running the tests draws `Box`'s `mono`: CI runs them on the oldest Claude Code the README names too. */
-const kitHasMono = async ($: Kit): Promise<boolean> => {
-  try {
-    const ui = await $.ui.mount({ ...pane(24), plugin: 'mono-probe', requestId: 'mono-probe', surface: 'terminal' })
-    await ui.drawn()
-    await ui.unmount()
-    return true
-  } catch (err) {
-    if (/mono.*not allowed|not allowed.*mono/.test(String(err))) return false
-    throw err
-  }
-}
-
-/** The Boxes of a drawing that name `mono`, true or false: an engine that predates it has no such prop. */
-const monoBoxes = (n: unknown, out: string[], path: string): string[] => {
-  if (!isDrawn(n)) return out
-  const here = `${path}/${String(n.props?.key ?? n.type)}`
-  if (n.type === 'Box' && n.props !== undefined && 'mono' in n.props) out.push(here)
-  ;(n.children ?? []).forEach((c, i) => monoBoxes(c, out, `${here}[${i}]`))
-  return out
-}
-
-const boxesAt = async ($: Kit, on: On, version: string | null) => {
-  engineAt(on, version) // hooks go in before the first call on `$`
+test('the panels sit in the monospaced face on every surface', async ($, on) => {
   await busySession($, on)
-  await $.turn.start({ text: 'and once more', turnId: 'B2' })
-  const named: string[] = []
   for (const surface of ['terminal', 'desktop'] as const) {
     for (const cols of [64, 140]) {
       const ui = await mountAt($, cols, surface)
-      monoBoxes(await ui.drawn(), named, `${surface}:${cols}`)
+      const tree = await ui.drawn()
+      expect([surface, cols, isDrawn(tree) && (tree.props as { mono?: boolean }).mono]).toEqual([surface, cols, true])
       await ui.unmount()
     }
   }
-  return named
-}
-
-test('on an engine before 2.1.299 no Box asks for the monospaced face', async ($, on) => {
-  expect(await boxesAt($, on, '2.1.295')).toEqual([])
 })
-
-test('an engine that will not say its version gets no monospaced face either', async ($, on) => {
-  expect(await boxesAt($, on, null)).toEqual([])
-})
-
-test(
-  'from 2.1.299 the panels sit in the monospaced face, where the engine running the tests has it',
-  { plugins: [monoProbe] },
-  async ($, on) => {
-    const named = await boxesAt($, on, '2.1.309')
-    const hasMono = await kitHasMono($)
-    expect(named.length > 0).toBe(hasMono)
-  },
-)
 
 // ---------------------------------------------------------------- the frame is always closed
 
