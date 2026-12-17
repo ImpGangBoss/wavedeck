@@ -296,9 +296,13 @@ const withPane = (
   on: On,
   opened: { columns?: number; rows?: number; id?: string; title?: string }[],
   isPlaced: () => boolean = () => true,
+  registered: string[] = [],
 ) => {
   on('session.start', (_$, e) => ({ cwd: e.cwd }))
-  on('command.register', (_$, e) => ({ value: { command: e.name } }))
+  on('command.register', (_$, e) => {
+    registered.push(e.name)
+    return { value: { command: e.name } }
+  })
   on(
     'ui.open',
     (_$, e) => (
@@ -317,12 +321,21 @@ test('the docked pane is opened at the start with the width set in paneColumns',
   expect(opened).toEqual([{ columns: 46, rows: 8, id: 'wavedeck', title: 'Wavedeck' }])
 })
 
-test('a start with openOnStart off, or with nobody there, opens nothing', { options: { openOnStart: false } }, async ($, on) => {
+test('a start with openOnStart off opens nothing', { options: { openOnStart: false } }, async ($, on) => {
   engine(on)
   const opened: { columns?: number }[] = []
   withPane(on, opened)
   await $.session.start({ cwd: '/w', surface: 'terminal', isInteractive: true })
   expect(opened).toEqual([])
+})
+
+test('an SDK start, as under VS Code, still lists the command and asks for the pane, which waits for a surface', async ($, on) => {
+  engine(on)
+  const opened: { columns?: number }[] = []
+  const registered: string[] = []
+  withPane(on, opened, () => false, registered)
+  await $.session.start({ cwd: '/w', surface: null, isInteractive: false })
+  expect([registered, opened.length]).toEqual([['wavedeck'], 1])
 })
 
 test('/wavedeck opens, closes and resets, and says honestly when the pane has no place', async ($, on) => {

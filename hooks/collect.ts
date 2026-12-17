@@ -195,7 +195,7 @@ function watchSession(on: On, cfg: Config) {
       await readCompactWindow($, resumedWindow)
       await refreshStatus($, cfg)
     }
-    await afterStart($, e, cfg)
+    await afterStart($, cfg)
     return done
   })
 

@@ -56,8 +56,10 @@ async function tick($: EngineInterface, root: string, cfg: Config) {
 }
 
 /** What the pane does when a session has started: its command, its seat and its readings. */
-export async function afterStart($: EngineInterface, e: { isInteractive: boolean }, cfg: Config) {
-  if (!e.isInteractive) return
+export async function afterStart($: EngineInterface, cfg: Config) {
+  // No `isInteractive` gate: VS Code and the desktop app run the session through the SDK, with nobody at a prompt and no
+  // surface at the start. The command is listed there, an open pane waits undrawn until a surface attaches, and the
+  // readings wait for its first drawing; under a plain `-p` run nothing ever attaches, so nothing is drawn or read.
   await $.command.register({
     name: 'wavedeck',
     description: 'Wavedeck, the live dashboard: open, close, reset, or help with the icon font',
