@@ -2,41 +2,41 @@
 
 Issues and pull requests are welcome.
 
-## Set up
-
-```sh
-git clone https://github.com/scasella/claude-flightdeck
-cd claude-flightdeck
-claude --plugin-dir .
-```
-
-Edits to `hooks/` hot-reload in that session when Claude's turn ends.
-
 ## Before a pull request
 
 ```sh
 claude plugin validate .
 claude plugin test .
 npx -p typescript tsc -p .
+python tests/readers.py
+python tests/codex_reading.py
 ```
 
-All three must pass. The type check needs `.claude-plugin/types/`, which Claude Code writes the first time it loads the mod.
-
-CI ([`.github/workflows/ci.yml`](.github/workflows/ci.yml)) runs the same three checks on every pull request and on each push to `main`. It also runs validate and the tests on the oldest Claude Code the README names, 2.1.289, where a prop or event that version lacks fails. To run that leg locally:
-
-```sh
-npx -y @anthropic-ai/claude-code@2.1.289 plugin test .
-```
-
-If a change needs a newer Claude Code, raise the floor in the README and in `ci.yml` together.
+All must pass. The type check needs `.claude-plugin/types/`, which Claude Code writes the first time it loads the mod with `claude --plugin-dir .`.
 
 ## Ground rules
 
-- **Real data only.** Every number on the pane must come from a session event. If something is inferred, label it in the pane and in the README's "What is inferred" section.
-- **Watch, don't act.** Hooks pass their events on unchanged; Flightdeck never denies, rewrites or delays anything.
-- **Behaviour in `hooks/core.ts`.** Reducers and layout rules are pure functions with tests. `register.tsx` wires them to events and draws.
-- **Narrow panes.** Check a drawing change at 24, 40, 64 and 120 columns. The pane draws at its real width down to 24, the narrowest dock Claude Code seats, and a test checks every width from 24 to 40 for anything that spills past its box.
-- **One line, several colours: a row, not nested Texts.** Draw it with `line()` in `register.tsx`, pieces a gap apart. The desktop app wraps the pieces of a Text that nests Texts, and collapses runs of spaces, so a gap belongs to the Box, not the text. A test checks this on every surface.
-- **No secrets in state.** Anything stored from a tool input, a prompt, an agent or the architect goes through `redact()` first, before any cut, and each of its patterns runs in time linear in its input.
+- **Real data only.** Every number on the pane comes from a session event or a reading of this computer. If something is estimated, the pane says so.
+- **Watch, don't act.** Hooks pass their events on unchanged; nothing is denied, rewritten or delayed.
+- **A source may be missing.** No Codex, no Unity, no git, no NVIDIA card, another system: its rows are gone and the rest still draws.
+- **A press must tell something new.** A row whose details only repeat it is no button.
+- **Pure functions in `hooks/core.ts` and `hooks/view.ts`, with tests.** `collect.ts` wires events to state, `register.tsx` draws.
+- **Both sets of signs.** A new sign needs a plain form and a Nerd Font form of the same width.
+- **Narrow panes.** Check a change at 24, 40, 62, 100 and 160 columns.
+- **No secrets in state.** Anything stored from a tool input goes through `redact()` first.
 
-When you report a bug, include `claude --version` and any dim `flightdeck:` line from the transcript.
+## Code
+
+- **Names carry the meaning.** Words of the pane and the domain (`isOverPace`, `rowsLeft`), no one-letter names outside a two-line callback. A name that needs a comment is the wrong name.
+- **A comment says why, never what:** an engine rule, a trap, a decision that looks odd. Most functions have none. Try a better name or a smaller piece first.
+- **One function, one job, one level of detail.** Split where a part has a name of its own; do not cut a readable function into fragments that only make sense together.
+- **Simple outside, complete inside.** A module offers few functions and hides how it works; no export without a user.
+- **Early returns** instead of nesting, no flag arguments that switch between two behaviours, no nested ternaries.
+- **Said once.** A number with a meaning has a name; a rule lives in one place.
+- **Nothing for later.** No unused options, layers or parameters, no commented-out code.
+- **Lines up to 140 characters**, one statement on a line.
+- **A test reads like its sentence:** given, when, then; its name says the behaviour.
+
+Sources: [What to look for in a code review](https://google.github.io/eng-practices/review/reviewer/looking-for.html) (Google), [A Philosophy of Software Design vs Clean Code](https://github.com/johnousterhout/aposd-vs-clean-code) (Ousterhout and Martin).
+
+The collection of session events comes from [Flightdeck](https://github.com/scasella/claude-flightdeck); fixes there are worth merging.

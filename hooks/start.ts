@@ -1,0 +1,67 @@
+import type { EngineInterface } from 'claude-code'
+
+import type { Snap, TestRun } from '../types'
+import type { Config } from './core'
+import { openPane } from './pane'
+import { FRESH, mergeSnap, readOnce, shownOf } from './reader'
+import { EMPTY, getDotnet, getSnap, readDeck, updateDotnet, updateSnap } from './store'
+import { parseSnap, trendOf } from './view'
+
+const PERIOD_MS = 3000
+const READ_TIMEOUT_MS = 8000
+/** A pane nobody draws needs no readings: they stop this long after its last drawing. */
+const IDLE_MS = 15_000
+
+const running = { reader: FRESH, isBusy: false, drawnAt: 0, keptFor: '' }
+
+export const noteDrawn = (at: number) => {
+  running.drawnAt = at
+}
+
+async function readComputer($: EngineInterface, root: string, codexLogs: string, at: number) {
+  const run = (command: string[]) => $.process.run([...command, codexLogs], { timeoutMs: READ_TIMEOUT_MS })
+  const reading = await readOnce(run, root, running.reader, at, parseSnap)
+  running.reader = reading.reader
+  const shown = shownOf(reading.outcome, running.reader.fails)
+  const { usage, log } = await readDeck($)
+  await updateSnap($, old => {
+    const withTrend = (previous: Snap | null, fresh: Snap) => ({
+      ...fresh,
+      trend: trendOf(previous?.trend, fresh, usage.tokens, at, log),
+    })
+    return mergeSnap(old, shown, EMPTY, withTrend)
+  })
+}
+
+/** The last dotnet run of this project, kept from an earlier session. */
+async function restoreDotnet($: EngineInterface) {
+  const project = (await getSnap($))?.place?.root ?? ''
+  if (!project || project === running.keptFor) return
+  running.keptFor = project
+  const kept = (await $.store.get(`dotnet:${project}`)) as TestRun | undefined
+  if (kept && !(await getDotnet($))) await updateDotnet($, () => kept)
+}
+
+async function tick($: EngineInterface, root: string, codexLogs: string) {
+  if (running.isBusy || (await $.clock.now()) - running.drawnAt > IDLE_MS) return
+  running.isBusy = true
+  try {
+    await readComputer($, root, codexLogs, await $.clock.now())
+    await restoreDotnet($)
+  } finally {
+    running.isBusy = false
+  }
+}
+
+/** What the pane does when a session has started: its command, its seat and its readings. */
+export async function afterStart($: EngineInterface, e: { isInteractive: boolean }, cfg: Config) {
+  if (!e.isInteractive) return
+  await $.command.register({
+    name: 'wavedeck',
+    description: 'Wavedeck, the live dashboard: open, close or reset',
+    argumentHint: '[open|close|reset]',
+  })
+  if (cfg.openOnStart) void openPane($, cfg.paneColumns).catch(() => undefined)
+  const root = (await $.process.hookEnv()).CLAUDE_PLUGIN_ROOT ?? ''
+  $.clock.every(PERIOD_MS, () => tick($, root, cfg.codexLogs))
+}

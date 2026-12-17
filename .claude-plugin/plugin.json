@@ -1,13 +1,10 @@
 {
-  "name": "flightdeck",
-  "version": "0.6.2",
-  "description": "Flightdeck: a live agent dashboard for Claude Code. Main model vitals, an on-call architect, every permission check, subagent cards and swimlanes, a turn receipt and a session log, all from real session events",
+  "name": "wavedeck",
+  "version": "0.12.0",
+  "description": "A quiet live dashboard beside your chat: context, limits, agents, permission checks, git, tests and the computer, plus Codex and Unity where you use them",
   "author": {
-    "name": "Stephen Casella",
-    "url": "https://github.com/scasella"
+    "name": "Vitalii Boiko"
   },
-  "homepage": "https://github.com/scasella/claude-flightdeck",
-  "repository": "https://github.com/scasella/claude-flightdeck",
   "license": "MIT",
   "keywords": [
     "claude-code",
@@ -17,37 +14,39 @@
     "subagents",
     "agents",
     "observability",
+    "codex",
+    "unity",
     "tui"
   ],
   "types": "./types/index.d.ts",
   "userConfig": {
     "architectPattern": {
-      "title": "Architect pattern",
-      "description": "Regular expression (case-insensitive) for the agent types and server tools that count as the on-call architect, e.g. advisor|architect|reviewer",
+      "title": "Advisor pattern",
+      "description": "Agents whose name matches count as your advisor. A regular expression, for example advisor|architect|reviewer",
       "type": "string",
       "default": "advisor|architect"
     },
     "architectLabel": {
-      "title": "Architect label",
-      "description": "Name shown for the architect role",
+      "title": "Advisor label",
+      "description": "The advisor's name in the pane, the log and the status line",
       "type": "string",
-      "default": "ARCHITECT"
+      "default": "ADVISOR"
     },
-    "gateLabel": {
-      "title": "Gate label",
-      "description": "Name shown for the permission panel",
-      "type": "string",
-      "default": "GATE"
+    "matchDescriptions": {
+      "title": "Match agent descriptions",
+      "description": "Look for the advisor pattern in agents' descriptions too, not only in their names",
+      "type": "boolean",
+      "default": false
     },
-    "panels": {
-      "title": "Panels",
-      "description": "Comma-separated panels in display order: main, architect, gate, agents, loops, receipt, log. Leave one out to hide it.",
-      "type": "string",
-      "default": "main,architect,gate,agents,loops,receipt,log"
+    "moments": {
+      "title": "Advisor moments",
+      "description": "Say in the log why the advisor was asked: before a plan, after repeated errors, before finishing",
+      "type": "boolean",
+      "default": true
     },
     "motion": {
       "title": "Motion",
-      "description": "Animate the connectors while real work flows, or keep them still",
+      "description": "Run the lights and moving signs while real work flows, or draw everything still",
       "type": "string",
       "options": [
         "while-active",
@@ -55,51 +54,31 @@
       ],
       "default": "while-active"
     },
-    "moments": {
-      "title": "Architect moments",
-      "description": "Show the inferred moment of each consult (before a plan, error repeats, before done)",
-      "type": "boolean",
-      "default": true
-    },
-    "matchDescriptions": {
-      "title": "Match agent descriptions",
-      "description": "Also count an agent type as the architect when its description (not just its name) matches the pattern",
-      "type": "boolean",
-      "default": false
-    },
-    "maxCards": {
-      "title": "Cards before swimlanes",
-      "description": "Agent cards drawn side by side; more agents than this switch to swimlanes (1-6)",
-      "type": "number",
-      "default": 3
-    },
-    "paneColumns": {
-      "title": "Pane width",
-      "description": "Columns the pane asks for when docked beside a fullscreen transcript, 40 or more. Claude Code caps the dock at 45% of the terminal, and a width you dragged it to wins.",
-      "type": "number",
-      "default": 66
-    },
-    "layout": {
-      "title": "Layout",
-      "description": "auto: a summary of at most 8 rows when the pane sits inline above the prompt, two columns from 110 columns when docked, one column otherwise",
+    "icons": {
+      "title": "Icons",
+      "description": "plain draws icons every terminal has; nerd draws Nerd Font glyphs and needs a Nerd Font in the terminal",
       "type": "string",
       "options": [
-        "auto",
-        "compact",
-        "wide",
-        "mini"
+        "plain",
+        "nerd"
       ],
-      "default": "auto"
+      "default": "plain"
     },
     "palette": {
       "title": "Palette",
-      "description": "theme follows your Claude Code theme (light, dark, colour-blind); pastel is fixed colours tuned for dark terminals",
+      "description": "Colours tuned for a dark or a light terminal background",
       "type": "string",
       "options": [
-        "theme",
-        "pastel"
+        "dark",
+        "light"
       ],
-      "default": "theme"
+      "default": "dark"
+    },
+    "paneColumns": {
+      "title": "Pane width",
+      "description": "Width in columns beside the chat, 40 or more. Claude Code gives it at most 45% of the window; a width you dragged wins.",
+      "type": "number",
+      "default": 66
     },
     "openOnStart": {
       "title": "Open on start",
@@ -107,9 +86,15 @@
       "type": "boolean",
       "default": true
     },
+    "codexLogs": {
+      "title": "Codex logs folder",
+      "description": "Only for your own launcher of codex exec: the folder in the project where it keeps the output as <name>/*.log. Those runs get their names",
+      "type": "string",
+      "default": ""
+    },
     "statusLine": {
       "title": "Status line",
-      "description": "Show context, agents, consults and denials in the status line",
+      "description": "Show context, agents, the advisor and denied calls in Claude Code's status line",
       "type": "boolean",
       "default": true
     }

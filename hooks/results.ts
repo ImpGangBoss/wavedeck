@@ -1,0 +1,220 @@
+import type { TestRun } from '../types'
+import type { Deck } from './deck'
+import { TEXT, LABEL, QUIET, TRACK, GOOD, ICON, GLYPH, COLORS } from './look'
+import type { Grid } from './grid'
+import { when } from './limits'
+import { sign } from './live'
+import { cut, fact, flat, hhmm, isLive, isSameDay, lead, LEAD_WIDTH, lengthOf, NAME_WIDTH, rowsOrNull, seg, took } from './row'
+import type { Ink, Item, Row, Seg } from './row'
+
+type Tallied = { mark: string; amount: number; word: string; color: Ink }
+
+const WIDEST_TALLY = 16
+const END_WIDTH = 7
+const COUNT_GAP = 3
+
+const tally = (items: Tallied[], room: number): Row => {
+  const full = Math.floor(room / items.length)
+  const isShort = items.some(item => `${item.mark} ${item.amount} ${item.word} `.length > full)
+  const width = isShort ? full : Math.min(WIDEST_TALLY, full)
+  return items.flatMap(item => {
+    if (item.amount === 0 && item.word !== 'passed') return []
+    const isQuiet = item.amount === 0
+    const word = isShort ? '' : ` ${item.word}`
+    const amount = String(item.amount)
+    return [
+      seg(`${item.mark} `, isQuiet ? TRACK : item.color),
+      seg(amount, isQuiet ? QUIET : TEXT, !isQuiet),
+      seg(word.padEnd(Math.max(0, width - 2 - amount.length)), QUIET),
+    ]
+  })
+}
+
+export const checksOf = (deck: Deck) =>
+  Object.values(deck.gate.totals).reduce(
+    (sum, total) => ({
+      rule: sum.rule + total.rule,
+      ask: sum.ask + total.ask,
+      cleared: sum.cleared + total.cleared,
+      deny: sum.deny + total.deny,
+    }),
+    { rule: 0, ask: 0, cleared: 0, deny: 0 },
+  )
+
+type Totals = ReturnType<typeof checksOf>
+type CheckLook = { mark: string; word: string; color: Ink }
+
+const checks = (): Record<'rule' | 'cleared' | 'ask' | 'deny', CheckLook> => ({
+  rule: { mark: GLYPH.square, word: 'allowed', color: GOOD },
+  cleared: { mark: ICON.approved, word: 'approved', color: TEXT },
+  ask: { mark: ICON.pending, word: 'asks you', color: COLORS.warn },
+  deny: { mark: ICON.failed, word: 'denied', color: COLORS.bad },
+})
+
+const checkOf = (verdict: string): CheckLook => (checks() as Record<string, CheckLook>)[verdict] ?? checks().rule
+
+const totalOf = (totals: Totals) => totals.rule + totals.cleared + totals.ask + totals.deny
+
+const allowedOf = (totals: Totals) => totals.rule + totals.cleared
+
+const checkWords = ({ ask, deny }: Totals): Seg[] => [
+  ...(ask > 0 ? [seg(`  ${ask} asks you`, COLORS.warn)] : []),
+  ...(deny > 0 ? [seg(`  ${deny} denied`, COLORS.bad)] : []),
+]
+
+/** What was allowed stands where the percents of the rows above stand; what waits or was denied keeps its words, the strip gives way. */
+const checkStrip = (deck: Deck, width: number, barWidth: number): Seg[] => {
+  const totals = checksOf(deck)
+  const words = checkWords(totals)
+  const room = Math.max(0, Math.min(barWidth, width - 5 - lengthOf(words)))
+  const counts = [seg(String(allowedOf(totals)).padStart(5), TEXT, true), ...words]
+  const squares = (room > 0 ? deck.gate.recent.slice(-room) : []).reduce<Seg[]>((out, check) => {
+    const { mark, color } = checkOf(check.verdict)
+    const last = out[out.length - 1]
+    if (last && last.color === color) last.text += mark
+    else out.push({ text: mark, color })
+    return out
+  }, [])
+  return [...squares, seg(' '.repeat(room - lengthOf(squares))), ...counts]
+}
+
+export const checkItem = (deck: Deck, width: number, grid: Grid): Item | null => {
+  const totals = checksOf(deck)
+  if (totalOf(totals) === 0) return null
+  const tallied = (['rule', 'cleared', 'ask', 'deny'] as const).map(verdict => ({ ...checks()[verdict], amount: totals[verdict] }))
+  const recent = deck.gate.recent
+    .slice(-8)
+    .reverse()
+    .map((check): Row => {
+      const { mark, word, color } = checkOf(check.verdict)
+      return [
+        seg((check.at > 0 ? hhmm(check.at) : '').padEnd(6), QUIET),
+        seg(`${mark} `, color),
+        seg(word.padEnd(LEAD_WIDTH), LABEL),
+        seg(flat(check.detail), QUIET),
+      ]
+    })
+  return {
+    key: 'checks',
+    row: [...lead(ICON.checks, 'Allowed', totals.ask > 0 ? COLORS.warn : GOOD), ...checkStrip(deck, width - LEAD_WIDTH, grid.barWidth)],
+    more: () => [tally(tallied, width - 4), ...recent],
+  }
+}
+
+type Shown = { words: boolean; took: boolean; when: boolean }
+const NOTHING: Shown = { words: false, took: false, when: false }
+
+const dayWords = (run: TestRun, now: number, hasWhen: boolean): string[] => {
+  const isToday = isSameDay(run.at, now)
+  const time = hhmm(run.at)
+  if (hasWhen) return isToday ? [] : [time]
+  return [isToday ? time : `${when(run.at, now)} ${time}`]
+}
+
+const endedWords = (run: TestRun, now: number, shown: Shown): string[] => [
+  ...dayWords(run, now, shown.when),
+  ...(run.seconds > 0 && !shown.took ? [`took ${took(run.seconds * 1000)}`] : []),
+]
+
+export const testMore = (run: TestRun, now: number, shown: Shown = NOTHING): Row[] => {
+  const ended = endedWords(run, now, shown)
+  const unnamed = run.failed - run.names.length
+  return [
+    ...run.names.map((name): Row => [seg(`${ICON.failed} `, COLORS.bad), seg(name)]),
+    ...(unnamed > 0 && run.names.length > 0 ? [[seg(`and ${unnamed} more`, QUIET)]] : []),
+    ...(shown.words ? [] : [fact('Result', `${run.passed} passed, ${run.failed} failed, ${run.skipped} skipped`)]),
+    ...(ended.length > 0 ? [fact('Ended', ended.join(', '))] : []),
+  ]
+}
+
+const countsOf = (run: TestRun): Tallied[] => [
+  { mark: GLYPH.square, amount: run.passed, word: 'passed', color: GOOD },
+  { mark: ICON.failed, amount: run.failed, word: 'failed', color: COLORS.bad },
+  { mark: ICON.skipped, amount: run.skipped, word: 'skipped', color: LABEL },
+]
+
+const TIERS: Shown[] = [
+  { words: true, took: true, when: true },
+  { words: false, took: true, when: true },
+  { words: false, took: false, when: true },
+  NOTHING,
+]
+
+/** The width of each of the three count columns: a count stands in one column in every run, and what no run has takes no room. */
+const columnWidths = (table: Tallied[][], hasWords: boolean) =>
+  [0, 1, 2].map(column =>
+    Math.max(
+      0,
+      ...table
+        .map(counts => counts[column])
+        .map(tallied =>
+          !tallied || (tallied.amount === 0 && column > 0)
+            ? 0
+            : 2 + String(tallied.amount).length + (hasWords ? tallied.word.length + 1 : 0) + COUNT_GAP,
+        ),
+    ),
+  )
+
+const endWidth = (tier: Shown) => END_WIDTH * (Number(tier.took) + Number(tier.when))
+
+const middleWidth = (table: Tallied[][], tier: Shown) =>
+  columnWidths(table, tier.words).reduce((sum, width) => sum + width, 0) - (endWidth(tier) > 0 ? 0 : COUNT_GAP)
+
+/** `runs` are all the rows of the table. A number is never cut: where the counts do not fit, the name gives way, then leaves. */
+export const testItem = (run: TestRun, now: number, width: number, runs: TestRun[] = [run]): Item => {
+  const table = runs.map(countsOf)
+  const tier = TIERS.find(candidate => LEAD_WIDTH + middleWidth(table, candidate) + endWidth(candidate) <= width) ?? NOTHING
+  const nameWidth = Math.min(NAME_WIDTH, width - 2 - middleWidth(table, tier) - endWidth(tier))
+  const widths = columnWidths(table, tier.words)
+  const middle = countsOf(run).flatMap((tallied, column): Row => {
+    const columnWidth = widths[column] ?? 0
+    if (columnWidth === 0) return []
+    if (tallied.amount === 0 && column > 0) return [seg(' '.repeat(columnWidth))]
+    const word = (tier.words ? ` ${tallied.word}` : '').padEnd(Math.max(0, columnWidth - 2 - String(tallied.amount).length))
+    return [seg(`${tallied.mark} `, tallied.color), seg(String(tallied.amount), TEXT, true), seg(word, QUIET)]
+  })
+  const end: Row = [
+    ...(tier.took ? [seg((run.seconds > 0 ? took(run.seconds * 1000) : '').padStart(END_WIDTH), QUIET)] : []),
+    ...(tier.when ? [seg(when(run.at, now).padStart(END_WIDTH), LABEL)] : []),
+  ]
+  const lastCount = middle[middle.length - 1]
+  if (lastCount && !isLive(lastCount) && endWidth(tier) === 0) lastCount.text = lastCount.text.trimEnd()
+  const name = nameWidth >= 3 ? cut(run.name, nameWidth - 1).padEnd(nameWidth) : ''
+  const room = width - 2 - name.length - lengthOf(middle) - lengthOf(end)
+  const signColor = run.failed > 0 ? COLORS.bad : GOOD
+  return {
+    key: `test-${run.name}`,
+    more: rowsOrNull(testMore(run, now, tier)),
+    row: [
+      sign(`test-${run.name}-${run.at}`, ICON.tests, signColor, 'flash'),
+      seg(` ${name}`, LABEL),
+      ...middle,
+      seg(' '.repeat(Math.max(0, room))),
+      ...end,
+    ],
+  }
+}
+
+const SECONDS_PER_UNIT: Record<string, number> = { h: 3600, m: 60, s: 1, ms: 0.001 }
+
+const dotnetSummary = /Failed:\s*(\d+), Passed:\s*(\d+), Skipped:\s*(\d+), Total:\s*\d+, Duration: ([^-]*?) - /g
+
+const secondsOf = (duration: string) =>
+  [...duration.matchAll(/([\d.]+)\s*(ms|h|m|s)/g)].reduce((sum, part) => sum + Number(part[1]) * (SECONDS_PER_UNIT[part[2] ?? 's'] ?? 0), 0)
+
+export const dotnetRun = (output: string, at: number): TestRun | null => {
+  const summaries = [...output.matchAll(dotnetSummary)]
+  if (summaries.length === 0) return null
+  const sum = (group: number) => summaries.reduce((total, summary) => total + Number(summary[group]), 0)
+  const seconds = summaries.map(summary => secondsOf(summary[4] ?? ''))
+  const names = [...output.matchAll(/^\s*Failed (\S+) \[/gm)].map(match => (match[1] ?? '').split('.').slice(-2).join('.'))
+  return {
+    name: 'dotnet',
+    failed: sum(1),
+    passed: sum(2),
+    skipped: sum(3),
+    seconds: Math.max(...seconds),
+    at,
+    names: [...new Set(names)].slice(0, 3),
+  }
+}

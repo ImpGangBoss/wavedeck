@@ -99,3 +99,23 @@ jobs:
       - name: npx -p typescript tsc -p .
         if: matrix.types
         run: npx -y -p "typescript@$TYPESCRIPT_VERSION" tsc -p .
+
+  readers:
+    name: readers (${{ matrix.os }}, Python ${{ matrix.python }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 5
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest, windows-latest]
+        python: ['3.9', '3.13']
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v6
+        with:
+          python-version: ${{ matrix.python }}
+      - run: python tests/readers.py
+      - run: python tests/codex_reading.py
+      - run: python hooks/machine.py

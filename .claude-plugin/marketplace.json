@@ -1,17 +1,16 @@
 {
-  "name": "claude-flightdeck",
+  "name": "wavedeck",
   "metadata": {
-    "description": "Flightdeck: a live agent dashboard for Claude Code. Main model vitals, an on-call architect, every permission check, subagent cards and swimlanes, a turn receipt and a session log."
+    "description": "Wavedeck: a quiet live dashboard beside your Claude Code chat."
   },
   "owner": {
-    "name": "Stephen Casella",
-    "url": "https://github.com/scasella"
+    "name": "Vitalii Boiko"
   },
   "plugins": [
     {
-      "name": "flightdeck",
+      "name": "wavedeck",
       "source": "./",
-      "description": "A live pane showing what your session's agents are doing, drawn only from real session events."
+      "description": "Context, limits, agents, permission checks, git, tests and the computer in one calm pane, plus Codex and Unity where you use them."
     }
   ]
 }

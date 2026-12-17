@@ -11,8 +11,7 @@ export type Main = {
   mode: string
   steps: number
   isRunning: boolean
-  /** The main loop's last answered request: time to its first piece of response. Null until one is
-   *  measured, absent in older state; a `tokPerS` kept by 0.5.0 and earlier is ignored. */
+  /** The main loop's last answered request: time to its first piece of response; null until one is measured. */
   speed?: { ttftMs: number } | null
 }
 
@@ -20,26 +19,24 @@ export type Usage = {
   pct: number | null
   tokens: number | null
   window: number
-  /** The compaction window (`autoCompactWindow`, or the host's own) the host measures context against, when auto-compaction
-   *  is on and the window is smaller than the model's; null when none is set or none could be read. */
+  /** The window the host measures context against when auto-compaction is on and it is smaller than the model's; else null. */
   compactWindow: number | null
-  /** The model window `compactWindow` was read for, so a model switch reads it again; 0 = not read yet. */
+  /** The fill at which Claude Code compacts by itself; null with auto-compaction off or before a reading. */
+  compactAt: number | null
+  /** The model window `compactWindow` was read for, so a model switch reads it again; 0 = to be read. */
   compactFor: number
   /** Reads for this model window that came back with no breakdown or failed; it stops asking at 3. */
   compactMisses: number
   costUsd: number | null
-  /** `resetsAt`: when the window resets, in ms since the epoch; null when the API gave no time,
-   *  absent in state saved before it was kept. */
+  /** `resetsAt`: when the window resets, in ms since the epoch; null when the API gave no time. */
   limits: { kind: string; pct: number; resetsAt?: number | null }[]
   compactions: number
   lastCompactAt: number | null
-  /** `compactions` counts main-loop requests that found the context emptied (afterFillRead), not
-   *  session.compact calls, which Claude Code's built-in guard keeps from user plugins. */
+  /** `compactions` counts main-loop requests that found the context emptied (afterFillRead), not session.compact calls. */
   isCompactEstimate: boolean
-  /** session.compact has reached Flightdeck: from then on the count is that hook's alone. */
+  /** session.compact has reached this mod: from then on the count is that hook's alone. */
   isCompactHooked: boolean
-  /** A main-loop response has come back since the context last started over (a new session, a /clear,
-   *  a compaction), so `$.session.usage()` reports a fill until the next compaction. */
+  /** A main-loop response has come back since the context last started over, so `$.session.usage()` reports a fill. */
   hasFill: boolean
 }
 
@@ -110,16 +107,91 @@ export type Receipt = {
   reason: string
 }
 
-export type Layout = 'auto' | 'compact' | 'wide' | 'mini'
-
-export type View = { expanded: string | null; gateOpen: Bucket | null; layout: Layout | null }
-
 export type Roster = { architectTypes: string[] }
+
+export type UnityState =
+  | 'ready' | 'playing' | 'paused' | 'compiling' | 'importing' | 'testing' | 'reloading' | 'busy' | 'dialog' | 'not responding' | 'closed'
+
+/** One run of tests. `at` is when it ended, in ms since the epoch; `names` are the first that failed. */
+export type TestRun = { name: string; passed: number; failed: number; skipped: number; seconds: number; at: number; names: string[] }
+
+export type Unity = {
+  state: UnityState
+  /** A dialog's title, or how long a busy editor has not answered. */
+  detail: string
+  scene: string
+  isDirty: boolean
+  version: string
+  errors: number
+  firstError: string
+  test: TestRun | null
+}
+
+export type CodexRun = {
+  id: string
+  /** The run whose agent this is; null for a run started from outside Codex. */
+  parent: string | null
+  title: string
+  status: 'running' | 'done' | 'stopped'
+  startedAt: number
+  endedAt: number | null
+  ctx: number
+  model: string
+  effort: string
+  cwd: string
+  /** The start of its last message; empty while it has none. */
+  answer: string
+}
+export type Codex = {
+  model: string
+  effort: string
+  /** `at` is when Codex reported the limits; it reports them only while it works. */
+  limits: { pct: number; resetsAt: number | null; minutes: number; at?: number }[]
+  runs: CodexRun[]
+}
+
+/** The last readings, the newest last; `n` counts all of them, so that the cells of a chart keep their bounds. */
+export type Trend = { n: number; cpu: number[]; gpu: number[]; context: { at: number; tokens: number }[]; log?: LogTrend }
+/** How much was logged in every 20 seconds; `i` is the time divided by them. */
+export type LogTrend = { since: number; last: number; ticks: { i: number; n: number; bad: number }[] }
+/** One reading of machine.py. Sizes are bytes as [used, total]; a source that failed is null. */
+export type Snap = {
+  trend?: Trend
+  ram: [number, number] | null
+  commit: [number, number] | null
+  cpu: number | null
+  threads: number
+  gpu: { pct: number; temp: number; watts: number; vram: [number, number] } | null
+  disks: { letter: string; free: number; total: number }[]
+  top: { name: string; count: number; bytes: number }[]
+  /** `branch` is empty outside git. `changed` is null where git did not answer, `ahead` where there is nowhere to push;
+   *  `files` and `toPush` hold the first few. */
+  place: {
+    root: string
+    folder: string
+    branch: string
+    lastCommit: string
+    changed: number | null
+    new: number
+    files: string[]
+    ahead: number | null
+    behind: number
+    upstream: string
+    toPush: string[]
+  } | null
+  /** Null where the folder is no Unity project. */
+  unity: Unity | null
+  /** Null where Codex has no sessions of the last days. */
+  codex: Codex | null
+  error: string | null
+}
+
+/** The key of the row whose details are unfolded. */
+export type Open = { row: string | null }
 
 declare module 'claude-code' {
   interface PluginState {
-    'flightdeck': {
-      meta: { schemaVersion: number }
+    'wavedeck': {
       main: Main
       usage: Usage
       architect: Architect
@@ -129,8 +201,10 @@ declare module 'claude-code' {
       log: LogLine[]
       turn: Turn
       receipt: Receipt | null
-      view: View
       roster: Roster
+      snap: Shaped<Snap | null>
+      open: Shaped<Open>
+      dotnet: Shaped<TestRun | null>
     }
   }
 }

@@ -1,0 +1,1371 @@
+import { expect, test } from 'claude-code/testing'
+
+import { deckOf } from '../hooks/deck'
+import Clock from '../hooks/clock'
+import Gauge from '../hooks/gauge'
+import Lane from '../hooks/lane'
+import Sign from '../hooks/sign'
+import Surge from '../hooks/surge'
+import Wave from '../hooks/wave'
+import type { Item, Row } from '../hooks/row'
+
+import { agentsShown, codexRows, codexState, jobItem, jobOfCard, jobsOfCodex, tableOf, unityState, withLastChildren } from '../hooks/agents'
+import { alertItems } from '../hooks/alerts'
+import { cellsOf } from '../hooks/bars'
+import { activity, chartRows, logTrend, tallChart, trendOf } from '../hooks/charts'
+import { gridOf, planOf } from '../hooks/grid'
+import { legendRows, logItem } from '../hooks/legend'
+import { agoWord, limitNow } from '../hooks/limits'
+import { lightAt, lineOf, placeOf, roundOf, waveOf } from '../hooks/live'
+import { COLORS, GLYPH, ICON, PALETTES, setLook, SIGN_SETS } from '../hooks/look'
+import { appsItem, machineItem, machineRows } from '../hooks/machine'
+import { checkItem, dotnetRun, testItem } from '../hooks/results'
+import { flow, isLive, lengthOf, RED_FROM, wrap } from '../hooks/row'
+import { contextItem, contextOf, gitItem, minutesLeft, sessionRows, working } from '../hooks/session'
+
+const GB = 1024 ** 3
+const NOW = 1_797_000_000_000
+const MIN = 60_000
+const agent = (id: string, description: string, over = {}) => ({
+  id,
+  type: 'general-purpose',
+  model: 'claude-opus-5-5',
+  description,
+  status: 'running',
+  spawnedAt: NOW - 3 * MIN,
+  endedAt: null,
+  ctx: 84_000,
+  out: 1,
+  steps: 12,
+  lastStop: null,
+  tools: [{ tool: 'Read', text: 'Read → src/lamp.py', isError: false }],
+  answer: '',
+  ...over,
+})
+const DECK: Record<string, unknown> = {
+  main: { model: 'claude-opus-5-5', effort: 'high', mode: 'bypassPermissions', steps: 214, isRunning: true },
+  usage: {
+    tokens: 298_000,
+    window: 1_000_000,
+    compactWindow: 400_000,
+    costUsd: 12.3,
+    compactions: 2,
+    limits: [
+      { kind: 'five_hour', pct: 31, resetsAt: NOW + 90 * MIN },
+      { kind: 'seven_day', pct: 61, resetsAt: NOW + 3 * 1440 * MIN },
+    ],
+  },
+  gate: {
+    recent: [
+      { verdict: 'rule', detail: 'Read → a' },
+      { verdict: 'rule', detail: 'Read → b' },
+      { verdict: 'deny', detail: 'Bash → rm -rf /' },
+    ],
+    totals: { file: { rule: 10, ask: 0, cleared: 2, deny: 0 }, shell: { rule: 200, ask: 0, cleared: 0, deny: 1 } },
+  },
+  agents: [agent('a', 'Keeper A: last six lamp scenes'), agent('b', 'Read the docs', { status: 'done', endedAt: NOW - MIN })],
+  loops: [],
+  turn: { startedAt: NOW - 4 * MIN, edits: 6, errors: 2 },
+  receipt: null,
+  architect: { consults: [], lastAdvice: '' },
+  log: [{ at: NOW, who: 'Keeper A', text: 'spawned · general-purpose', agentId: 'a', kind: 'info' }],
+}
+const AT_REST = { ...DECK, main: { ...(DECK.main as object), isRunning: false } }
+const EDIT_MODE = { name: 'EditMode', passed: 4377, failed: 0, skipped: 3, seconds: 169.6, at: NOW - 60 * MIN, names: [] as string[] }
+const UNITY = {
+  state: 'ready',
+  detail: '',
+  scene: 'Game',
+  isDirty: true,
+  version: '6000.6.0f1',
+  errors: 0,
+  firstError: '',
+  test: EDIT_MODE,
+}
+const run = (id: string, title: string, over = {}) => ({
+  id,
+  parent: null,
+  title,
+  status: 'running',
+  startedAt: NOW - 2 * MIN,
+  endedAt: null,
+  ctx: 74_000,
+  model: 'gpt-6.1-sol',
+  effort: 'high',
+  cwd: 'C:\\code\\lighthouse',
+  answer: 'The beam reads well',
+  ...over,
+})
+const CODEX = {
+  model: 'gpt-6.1-sol',
+  effort: 'high',
+  limits: [
+    { pct: 22, resetsAt: NOW + 60 * MIN, minutes: 300 },
+    { pct: 26, resetsAt: NOW + 4 * 1440 * MIN, minutes: 10_080 },
+  ],
+  runs: [run('c2', 'Euler: tide table check', { parent: 'c1', status: 'done', endedAt: NOW - MIN }), run('c1', 'harbour-review-1')],
+}
+const reading = (commit: number, over = {}) => ({
+  ram: [18 * GB, 32 * GB],
+  commit: [commit * GB, 80 * GB],
+  cpu: 5,
+  threads: 32,
+  gpu: { pct: 8, temp: 50, watts: 8, vram: [2.1 * GB, 8 * GB] },
+  disks: [{ letter: 'C', free: 221 * GB, total: 700 * GB }],
+  top: [{ name: 'Blender', count: 3, bytes: 7 * GB }],
+  place: {
+    root: 'C:\\code\\lighthouse',
+    folder: 'lighthouse',
+    branch: 'feature/harbour-lights',
+    lastCommit: 'Lamp room',
+    changed: 24,
+    new: 0,
+    files: ['src/lamp.py'],
+    ahead: 2,
+    behind: 0,
+    upstream: 'origin/feature',
+    toPush: ['Fix tide table'],
+  },
+  unity: UNITY,
+  codex: CODEX,
+  error: null,
+  ...over,
+})
+const pane = (bodyColumns = 62, placement: 'dock' | 'inline' = 'dock', requestId = 'wavedeck') =>
+  ({
+    plugin: 'wavedeck',
+    component: 'Pane',
+    requestId,
+    surface: 'terminal',
+    props: { title: 'Wavedeck', isFocused: false, bodyColumns, placement, scroll: { offset: 0, bodyRows: 50 }, view: {} },
+  }) as any
+
+const seat = (on: any, deck: Record<string, unknown>, snap: unknown, dotnet: unknown = null) => {
+  const mine: Record<string, unknown> = {
+    snap: { shape: 'snap-3', value: snap },
+    open: { shape: 'open-2', value: { row: null } },
+    dotnet: { shape: 'dotnet-1', value: dotnet },
+  }
+  on('clock.now', () => ({ value: NOW }))
+  on('state.get', (_: any, e: any) => ({ value: { value: e.key in mine ? mine[e.key] : deck[e.key], version: 1 } }))
+  on('state.set', (_: any, e: any) => {
+    mine[e.key] = e.value
+    return { value: { isSet: true, version: 2 } }
+  })
+  on('ui.render', ($: any, e: any) => {
+    const { Text } = $.ui.resolve(e)
+    return <Text>engine</Text>
+  })
+  return mine
+}
+/** Words under running lights are cut where the colour changes: each is read whole from its part's props. */
+const lit = async (ui: any) =>
+  (await ui.findAll({ type: 'Client' }))
+    .map((c: any) => c.props?.props?.lead ?? c.props?.lead)
+    .filter((x: unknown) => typeof x === 'string')
+const times = async (ui: any, text: RegExp) =>
+  (await ui.findAll({ type: 'Text', text })).length + (await lit(ui)).filter((x: string) => text.test(x)).length
+const has = async (ui: any, text: RegExp) => (await times(ui, text)) > 0
+/** Details come out of moving parts, one for each row. */
+const unfolds = async (ui: any, row: string, text: RegExp) => {
+  if (await has(ui, text)) return true
+  for (let i = 0; i < 16; i += 1) {
+    try {
+      if ((await ui.find({ type: 'Text', text, in: `more-${row}-${i}` })) !== undefined) return true
+    } catch {
+      return false
+    }
+  }
+  return false
+}
+const expectAll = async (ui: any, texts: RegExp[], isThere = true) => {
+  for (const text of texts) expect([String(text), await has(ui, text)]).toEqual([String(text), isThere])
+}
+
+test('one look holds the session, the agents, Codex, Unity, the tests and the computer', async ($, on) => {
+  seat(on, DECK, reading(25), { ...EDIT_MODE, name: 'dotnet', passed: 3099, skipped: 0 })
+  for (const columns of [62, 83, 110, 40]) {
+    const ui = await $.ui.mount(pane(columns))
+    await expectAll(ui, [
+      /^Wavedeck $/,
+      /Opus 5\.5/,
+      /Context/,
+      /75%/,
+      /298k/,
+      /working/,
+      /^lighthouse *$/,
+      /^feature\/harbour-lights$/,
+      /Allowed/,
+      /^ +212$/,
+      /^(Claude agents|Agents) $/,
+      /^Codex $/,
+      /gpt-6\.1-sol/,
+      /harbour-review/,
+      /└ Euler/,
+      /^Unity $/,
+      / ready/,
+      /no errors/,
+      /EditMode/,
+      /^4377$/,
+      /dotnet/,
+      /^3099$/,
+      /^Computer $/,
+      /Commit/,
+      /Blender/,
+      /^Log $/,
+    ])
+    await expectAll(ui, [/running out/, /[а-яіїєґ]/i], false)
+    await ui.unmount()
+  }
+})
+
+test('what needs the person stands on top and says what to do on a press', async ($, on) => {
+  const failed = { ...EDIT_MODE, failed: 1, names: ['Prices_never_negative'] }
+  seat(
+    on,
+    DECK,
+    reading(74, {
+      unity: {
+        ...UNITY,
+        state: 'dialog',
+        detail: 'Scene(s) Have Been Modified',
+        errors: 2,
+        firstError: 'A.cs:12 CS0103 no such name',
+        test: failed,
+      },
+    }),
+  )
+  let ui = await $.ui.mount(pane(110))
+  await expectAll(ui, [
+    /^\S+ Memory is running out +$/,
+    /74 of 80 GB, Blender holds 7/,
+    /^\S+ Unity waits for an answer +$/,
+    /^\S+ 2 script errors +$/,
+    /no such name · A\.cs:12/,
+    /^\S+ 1 EditMode test failed +$/,
+    /Prices_never_negative/,
+  ])
+  await ui.press({ key: 'alert-memory' })
+  await ui.unmount()
+  ui = await $.ui.mount(pane(110))
+  expect(await unfolds(ui, 'alert-memory', /3 processes/)).toBe(true)
+  await ui.unmount()
+})
+
+test('a press on any row unfolds its details, the next one folds them', async ($, on) => {
+  seat(on, DECK, reading(25))
+  const cases: [string, RegExp][] = [
+    ['context', /2 times/],
+    ['claude-5 hours', /At this pace/],
+    ['project', /C:\\code/],
+    ['branch', /Lamp room/],
+    ['git', /Fix tide table/],
+    ['access', /deny rules/],
+    ['checks', /rm -rf/],
+    ['job-a', /src\/lamp\.py/],
+    ['job-c1', /The beam reads well/],
+    ['codex-300', /Resets/],
+    ['Commit', /3 processes/],
+    ['disks', /221 of 700 GB free/],
+    ['top', /3 processes/],
+  ]
+  for (const [key, text] of cases) {
+    for (const isThere of [true, false]) {
+      let ui = await $.ui.mount(pane(83))
+      await ui.press({ key })
+      await ui.unmount()
+      ui = await $.ui.mount(pane(83))
+      expect([key, isThere, await unfolds(ui, key, text)]).toEqual([key, isThere, isThere])
+      await ui.unmount()
+    }
+  }
+})
+
+test('every width from very narrow to very wide is drawn', async ($, on) => {
+  seat(on, DECK, reading(25))
+  for (const columns of [24, 28, 33, 40, 43, 44, 50, 59, 60, 77, 90, 124, 125, 150, 180, 300]) {
+    const ui = await $.ui.mount(pane(columns))
+    expect([columns, await has(ui, /engine/), await has(ui, /^Wavedeck $/)]).toEqual([columns, false, true])
+    await ui.unmount()
+  }
+})
+
+test('a long branch is shortened; without git, Unity and Codex their rows are gone', async ($, on) => {
+  seat(
+    on,
+    DECK,
+    reading(25, {
+      place: {
+        root: 'C:\\x',
+        folder: 'x',
+        branch: 'feature/a-very-long-branch-name-that-cannot-fit',
+        lastCommit: '',
+        changed: 1,
+        new: 0,
+        files: ['a'],
+        ahead: null,
+        behind: 0,
+        upstream: '',
+        toPush: [],
+      },
+      unity: null,
+      codex: null,
+    }),
+  )
+  const ui = await $.ui.mount(pane(40))
+  await expectAll(ui, [/^feature\/.*…$/, /^ changed$/])
+  await expectAll(ui, [/^Unity $/, /^Codex $/, /^Tests $/], false)
+  await ui.unmount()
+})
+
+test('it draws before the collector has stored anything and before the first reading', async ($, on) => {
+  seat(on, {}, null)
+  const ui = await $.ui.mount(pane())
+  await expectAll(ui, [/Reading the computer/])
+  await expectAll(ui, [/^engine$/], false)
+  await ui.unmount()
+})
+
+test('inline is short and other panes are left alone', async ($, on) => {
+  seat(on, DECK, reading(25))
+  const inline = await $.ui.mount(pane(100, 'inline'))
+  await expectAll(inline, [/Context/])
+  await expectAll(inline, [/Blender/], false)
+  await inline.unmount()
+  const other = await $.ui.mount(pane(62, 'dock', 'other'))
+  await expectAll(other, [/Context/], false)
+  await other.unmount()
+})
+
+/** The sections of a full pane as they are, by their rank. */
+const REAL_SIZES = [
+  { full: 14, lean: 6, rank: 1, gap: 2 },
+  { full: 6, lean: 3, rank: 2 },
+  { full: 5, lean: 2, rank: 3 },
+  { full: 5, lean: 1, rank: 4 },
+  { full: 10, lean: 1, rank: 5 },
+  { full: 6, lean: 0, rank: 6 },
+]
+
+test('a short pane keeps blank rows as long as it can, then sections give way from the last, and what it draws always fits', () => {
+  const sections = [
+    { full: 6, lean: 3, rank: 1 },
+    { full: 5, lean: 1, rank: 6 },
+    { full: 3, lean: 0, rank: 7 },
+  ]
+  expect(planOf(sections, 30)).toEqual({
+    isLean: [false, false, false],
+    isHidden: [false, false, false],
+    isHeadOnly: [false, false, false],
+    hasAir: true,
+    spare: 10,
+  })
+  expect(planOf(sections, 17).isLean).toEqual([false, false, true])
+  expect(planOf(sections, 5).isHidden).toEqual([false, true, false])
+  const cost = (room: number) => {
+    const plan = planOf(REAL_SIZES, room)
+    const rows = REAL_SIZES.map((x, i) => (plan.isHidden[i] ? 0 : plan.isLean[i] ? x.lean : x.full))
+    const shown = rows.filter(n => n > 0).length
+    const gaps = REAL_SIZES.filter((x, i) => (x.gap ?? 0) > 0 && (rows[i] ?? 0) > (x.gap ?? 0)).length
+    return { plan, used: 1 + rows.reduce((n, r) => n + (r > 0 ? r + 1 : 0), 0) + (plan.hasAir ? shown - 1 + gaps : 0), shown }
+  }
+  for (let room = 3; room <= 80; room += 1) {
+    const { plan, used, shown } = cost(room)
+    // Only the first rank is never hidden: nothing else can still be given up where it does not fit.
+    expect([room, used <= room || (shown === 1 && !plan.isHidden[0]), plan.spare >= 0, plan.isHidden[0]]).toEqual([room, true, true, false])
+  }
+  expect([cost(80).plan.isLean.some(Boolean), cost(80).plan.hasAir, cost(10).plan.isHidden.filter(Boolean).length > 0]).toEqual([
+    false,
+    true,
+    true,
+  ])
+})
+
+test('details are wrapped between words', () => {
+  expect(wrap('one two  three four', 9)).toEqual(['one two', 'three', 'four'])
+  expect(wrap('a b c d e f g h i j', 1)).toEqual(['a', 'b', 'c', 'd', 'e', 'f', 'g', '…'])
+})
+
+test('a wide pane draws two panels, each section once', async ($, on) => {
+  seat(on, AT_REST, reading(25))
+  for (const [columns, corners] of [
+    [124, 1],
+    [125, 2],
+    [240, 2],
+  ] as const) {
+    const ui = await $.ui.mount(pane(columns))
+    expect([columns, (await ui.findAll({ type: 'Text', text: /^╭/ })).length]).toEqual([columns, corners])
+    for (const title of [/^Wavedeck $/, /^(Claude agents|Agents) $/, /^Codex $/, /^Unity $/, /^Computer $/, /^Log $/]) {
+      expect([columns, String(title), await times(ui, title)]).toEqual([columns, String(title), 1])
+    }
+    await ui.unmount()
+  }
+})
+
+test('the legend opens from the frame and closes again', async ($, on) => {
+  seat(on, DECK, reading(25))
+  for (const columns of [62, 160]) {
+    for (const isThere of [true, false]) {
+      let ui = await $.ui.mount(pane(columns))
+      await ui.press({ key: 'legend' })
+      await ui.unmount()
+      ui = await $.ui.mount(pane(columns))
+      expect([columns, isThere, await has(ui, /^Legend $/)]).toEqual([columns, isThere, isThere])
+      expect([columns, isThere, await unfolds(ui, 'legend', /goes up and down/)]).toEqual([columns, isThere, isThere])
+      await ui.unmount()
+    }
+  }
+})
+
+test('a bar fills its cells at every level and shows any level above zero', () => {
+  for (const glyph of ['━', '\u{F04D}']) {
+    for (const width of [0, 1, 4, 9, 24]) {
+      for (let pct = 0; pct <= 100; pct += 1)
+        expect([glyph, width, pct, lengthOf(cellsOf(glyph, pct, width, '#93add6'))]).toEqual([glyph, width, pct, width])
+    }
+    expect(cellsOf(glyph, 0, 10, '#93add6').length).toBe(1)
+    expect(cellsOf(glyph, 1, 10, '#93add6').length).toBe(2)
+    expect(cellsOf(glyph, 40, 10, '#93add6', 0, 70).map(x => [...x.text].length)).toEqual([4, 3, 1, 2])
+  }
+})
+
+test('the grid and the legend keep inside every width', () => {
+  for (let width = 20; width <= 260; width += 1) {
+    const grid = gridOf(width)
+    const rowWidth = 11 + grid.barWidth + 5 + (grid.hasDetails ? 13 : 0)
+    expect([width, rowWidth <= grid.half, grid.isTwo ? 2 * grid.half + 4 <= width : grid.half === width]).toEqual([width, true, true])
+    if (width >= 40)
+      for (const legendRow of legendRows(width, '12 min')) expect([width, lengthOf(legendRow) <= width]).toEqual([width, true])
+  }
+  expect(flow([[{ text: 'ab', color: '' }], [{ text: 'cd', color: '' }], [{ text: 'ef', color: '' }]], 7).map(lengthOf)).toEqual([7, 2])
+})
+
+test('a tall chart fills its box and shows calm loads too', () => {
+  for (const [count, width] of [
+    [1, 40],
+    [30, 40],
+    [240, 40],
+    [240, 90],
+  ] as const) {
+    const rows = tallChart(
+      'i',
+      'CPU',
+      [],
+      Array.from({ length: count }, (_, i) => 5 + (i % 7)),
+      count,
+      width,
+      4,
+    )
+    expect([count, width, rows.map(lengthOf)]).toEqual([count, width, [width, width, width, width]])
+    const text = rows.map(r => r.map(x => ('text' in x ? x.text : '')).join('')).join('\n')
+    expect([/peak \d+%/.test(text), /[▂▃▄▅▆▇█]/.test(text)]).toEqual([true, true])
+  }
+})
+
+test('a chart is pressed as one and unfolds under its last row', async ($, on) => {
+  const trend = { n: 60, cpu: Array.from({ length: 60 }, (_, i) => 10 + (i % 9)), gpu: Array.from({ length: 60 }, () => 5), context: [] }
+  seat(on, DECK, reading(25, { trend }))
+  for (const isThere of [true, false]) {
+    let ui = await $.ui.mount(pane(83))
+    await ui.press({ key: isThere ? 'chart-CPU-0' : 'chart-CPU-2' })
+    await ui.unmount()
+    ui = await $.ui.mount(pane(83))
+    const found = await Promise.all([0, 1, 2, 3].map(i => unfolds(ui, `chart-CPU-${i}`, /On average/)))
+    expect([isThere, found.filter(Boolean).length]).toEqual([isThere, isThere ? 1 : 0])
+    await ui.unmount()
+  }
+})
+
+test('yellow means a limit is used faster than time goes', () => {
+  const ink = (pct: number, warn?: number) => cellsOf('━', pct, 10, '#93add6', 0, null, warn)[0]?.color
+  expect([ink(74), ink(80), ink(80, 90), ink(92, 90)]).toEqual(['#93add6', '#f0cc5c', '#93add6', '#ff7d74'])
+})
+
+test('each load is shown once: as a chart where rows are free, else as a row', async ($, on) => {
+  const trend = { n: 60, cpu: Array.from({ length: 60 }, () => 10), gpu: Array.from({ length: 60 }, () => 5), context: [] }
+  seat(on, DECK, reading(25, { trend }))
+  for (const columns of [62, 83, 160]) {
+    for (const bodyRows of [70, 26]) {
+      const request = pane(columns)
+      const ui = await $.ui.mount({ ...request, props: { ...request.props, scroll: { offset: 0, bodyRows } } })
+      for (const name of [/CPU/, /GPU/])
+        expect([columns, bodyRows, String(name), (await ui.findAll({ type: 'Button', text: name })).length]).toEqual([
+          columns,
+          bodyRows,
+          String(name),
+          1,
+        ])
+      await ui.unmount()
+    }
+  }
+})
+
+test('a low pane has a star by the branch in place of the row of git', async ($, on) => {
+  seat(on, DECK, reading(25, { unity: null }))
+  const request = pane(83)
+  for (const [bodyRows, hasStar] of [
+    [70, false],
+    [12, true],
+  ] as const) {
+    const ui = await $.ui.mount({ ...request, props: { ...request.props, scroll: { offset: 0, bodyRows } } })
+    expect([bodyRows, await has(ui, /^\*$/), await has(ui, /^ to push$/)]).toEqual([bodyRows, hasStar, !hasStar])
+    await ui.unmount()
+  }
+})
+
+test('the log is counted as it comes, though only its last 60 lines are kept', () => {
+  const lines = (from: number, to: number, kind = 'info') =>
+    Array.from({ length: to - from }, (_, i) => ({ at: NOW + (from + i) * 2000, who: '', text: '', kind, agentId: null })) as never
+  const said = (trend: ReturnType<typeof logTrend>, at: number) =>
+    activity(trend, at)
+      .map(s => s.text)
+      .join('')
+  // Two a second-pair for ten minutes: 300 lines, of which 60 are there at any reading.
+  let trend = logTrend(undefined, lines(0, 1), NOW)
+  for (let seen = 1; seen <= 300; seen += 3) trend = logTrend(trend, lines(Math.max(0, seen - 60), seen), NOW + seen * 2000)
+  expect(said(trend, NOW + 298 * 2000)).toMatch(/^[▁-▇]{15} 298 in 10 min$/)
+  expect(said(trend, NOW + 298 * 2000)).not.toMatch(/^▁/)
+  expect(said(logTrend(trend, lines(200, 260), NOW + 298 * 2000), NOW + 298 * 2000)).toMatch(/ 298 in/)
+  // After a pause in which more than 60 lines went by, only what is known is shown.
+  const late = logTrend(trend, lines(900, 960), NOW + 960 * 2000)
+  expect(said(late, NOW + 960 * 2000)).toMatch(/ 60 in 5 min$/)
+  expect(activity(logTrend(undefined, lines(0, 5, 'error'), NOW + 9000), NOW + 9000).some(s => s.color === '#ff7d74')).toBe(true)
+})
+
+test('git says what is not committed and not pushed, in signs where words do not fit', () => {
+  const place = {
+    root: '',
+    folder: '',
+    branch: 'main',
+    lastCommit: '',
+    changed: 0,
+    new: 0,
+    files: [],
+    ahead: 0,
+    behind: 0,
+    upstream: '',
+    toPush: [],
+  }
+  const said = (over: object, room = 40) =>
+    (gitItem({ ...place, ...over }, room)?.row ?? [])
+      .map(p => ('text' in p ? p.text : ''))
+      .join('')
+      .replace(/^\S+ Git +/, '')
+  expect([said({}), said({ ahead: null }), said({ changed: null }), said({ branch: '' })]).toEqual(['all pushed', 'all committed', '', ''])
+  expect(said({ new: 1 })).toBe('1 new file')
+  expect(said({ changed: 24, new: 1, ahead: 2 })).toBe('24 changed · 1 new · 2 to push')
+  expect(said({ changed: 24, new: 1, ahead: 2, behind: 3 }, 20)).toBe('~24  +1  ↑2  ↓3')
+})
+
+test('the context forecast follows the pace and starts anew after a compaction', () => {
+  const snap = reading(25) as any
+  let trend = trendOf(undefined, snap, 100_000, NOW)
+  trend = trendOf(trend, snap, 105_000, NOW + 10_000)
+  expect(trend.context.length).toBe(1)
+  expect(minutesLeft(trend, 400_000)).toBe(null)
+  trend = trendOf(trend, snap, 200_000, NOW + 10 * MIN)
+  expect(minutesLeft(trend, 400_000)).toBe(20)
+  trend = trendOf(trend, snap, 50_000, NOW + 11 * MIN)
+  expect([trend.context.length, trend.cpu.length, trend.n, minutesLeft(trend, 400_000)]).toEqual([1, 4, 4, null])
+})
+
+test('the projects of a dotnet test run are summed', () => {
+  const line = (failed: number, passed: number, took: string, name: string) =>
+    `Passed!  - Failed:     ${failed}, Passed:   ${passed}, Skipped:     0, Total:   ${failed + passed}, Duration: ${took} - ${name}.dll (net9.0)\n`
+  const got = dotnetRun(
+    `  Failed Lighthouse.Core.Prices.Never_negative [3 ms]\n${line(0, 226, '1 s', 'Lint')}${line(1, 2776, '1 m 2 s', 'Core')}`,
+    NOW,
+  )
+  expect(got).toEqual({ name: 'dotnet', passed: 3002, failed: 1, skipped: 0, seconds: 62, at: NOW, names: ['Prices.Never_negative'] })
+  expect(dotnetRun('Build succeeded.', NOW)).toBe(null)
+})
+
+for (const isRunning of [true, false]) {
+  test(`the main thread ${isRunning ? 'at work runs lights over its heading' : 'at rest keeps its heading still'}`, async ($, on) => {
+    seat(on, { ...DECK, main: { ...(DECK.main as object), isRunning } }, reading(25))
+    const ui = await $.ui.mount(pane(110))
+    const words = await lit(ui)
+    expect([words.includes('Wavedeck '), words.includes('working')]).toEqual([isRunning, isRunning])
+    expect(await times(ui, /^Wavedeck $/)).toEqual(1)
+  })
+}
+
+test('light goes the whole way round the frame and has no edge', () => {
+  const ring = { width: 60, rows: 40 }
+  const round = roundOf(ring)
+  const cells = (['top', 'right', 'bottom', 'left'] as const).flatMap(edge => {
+    const places = Array.from({ length: edge === 'top' || edge === 'bottom' ? ring.width : ring.rows }, (_, i) => placeOf(edge, i, ring))
+    for (const place of places) expect(place.at >= 0 && place.at < round).toBe(true)
+    return places.map(place => [place.at, Math.abs(place.step)] as const)
+  })
+  // Every part of the way belongs to one cell.
+  expect(cells.reduce((total, cell) => total + cell[1], 0)).toBe(round)
+  expect(new Set(cells.map(cell => cell[0])).size).toBe(cells.length)
+  // Worst case over time: the step between neighbours on a side (two steps a cell), the part at rest, and how bright it ever gets.
+  const worst = { jump: 0, rest: 1, closes: 0, dimmest: 1, brightest: 0 }
+  for (let seconds = 0; seconds < 60; seconds += 0.5) {
+    const levels = Array.from({ length: round + 1 }, (_, at) => lightAt(at, seconds, round).level)
+    for (let i = 2; i < levels.length; i += 1) worst.jump = Math.max(worst.jump, Math.abs((levels[i] ?? 0) - (levels[i - 2] ?? 0)))
+    worst.rest = Math.min(worst.rest, levels.filter(l => l < 0.1).length / levels.length)
+    worst.closes = Math.max(worst.closes, Math.abs((levels[0] ?? 0) - (levels[round] ?? 0)))
+    worst.dimmest = Math.min(worst.dimmest, Math.max(...levels))
+    worst.brightest = Math.max(worst.brightest, ...levels)
+  }
+  expect(worst.jump).toBeLessThan(0.3)
+  expect(worst.closes).toBeLessThan(1e-6)
+  expect(worst.rest).toBeGreaterThan(0.25)
+  expect(worst.dimmest).toBeGreaterThan(0.75)
+  expect(worst.brightest).toBeLessThanOrEqual(1)
+})
+
+test('the frame is one thin line with round corners and joints', () => {
+  expect((['top', 'right', 'bottom', 'left'] as const).map(e => lineOf(e)).join('')).toBe('─│─│')
+  expect((['top', 'bottom'] as const).flatMap(e => [lineOf(e, 'first'), lineOf(e, 'last')]).join('')).toBe('╭╮╰╯')
+  expect(lineOf('left', '', true) + lineOf('right', '', true) + lineOf('top', '', true)).toBe('├┤─')
+})
+
+test('the light covers the frame of one panel and of two', async ($, on) => {
+  seat(on, DECK, reading(25))
+  for (const [columns, sides] of [
+    [40, 2],
+    [83, 2],
+    [200, 2],
+  ] as const) {
+    const ui = await $.ui.mount(pane(columns))
+    const waves = (await ui.findAll({ type: 'Client' })).map((c: any) => c.props?.props ?? c.props).filter((p: any) => p?.round)
+    expect(new Set(waves.map((p: any) => p.round)).size).toBe(1)
+    expect(waves.filter((p: any) => p.edge === 'left' || p.edge === 'right').length).toBe(sides)
+    expect(waves.filter((p: any) => p.corner).length).toBe(columns >= 125 ? 8 : 4)
+    const left = waves.find((p: any) => p.edge === 'left')
+    expect([columns, left.joints.length > 1, left.joints.every((i: number) => i >= 0 && i < left.length)]).toEqual([columns, true, true])
+    await ui.unmount()
+  }
+})
+
+test('an ended limit window is 0 and not measured, and a number says how old it is', () => {
+  const limit = { pct: 95, resetsAt: NOW + 10 * MIN, minutes: 300, at: NOW - 30 * MIN }
+  const grid = gridOf(120)
+  const text = (codex: typeof CODEX, now: number) => JSON.stringify(codexRows(codex as never, now, grid))
+  const ended = text({ ...CODEX, limits: [limit] }, NOW + 20 * MIN)
+  expect([
+    limitNow(limit, NOW),
+    limitNow(limit, NOW + 20 * MIN),
+    agoWord(30 * MIN),
+    agoWord(5 * 3600_000),
+    agoWord(2 * 86_400_000),
+    ended.includes('reset'),
+    ended.includes('95%'),
+    text({ ...CODEX, limits: [limit] }, NOW).includes('no reading'),
+    JSON.stringify(codexState({ ...CODEX, limits: [limit] } as never, 0, 80, NOW)).includes('limits 30 min old'),
+    JSON.stringify(codexState({ ...CODEX, limits: [{ ...limit, at: NOW - MIN }] } as never, 0, 80, NOW)).includes('old'),
+  ]).toEqual([
+    { pct: 95, resetsAt: limit.resetsAt, isReset: false },
+    { pct: 0, resetsAt: null, isReset: true },
+    '30 min',
+    '5 h',
+    '2 d',
+    true,
+    false,
+    false,
+    true,
+    false,
+  ])
+})
+
+// ---------------------------------------------------------------- details, optional parts, looks
+
+const plain = (row: Row) => row.map(p => (isLive(p) ? p.still : [p]).map(x => x.text).join('')).join('')
+const wordsIn = (text: string) => new Set(text.toLowerCase().match(/[\p{L}\p{N}]+/gu) ?? [])
+/** What a row shows in `width` cells: the last piece is shortened to the room the others leave. */
+const shown = (row: Row, width: number) => {
+  const last = row[row.length - 1]
+  const total = lengthOf(row)
+  if (!last || isLive(last) || total <= width) return plain(row)
+  const room = Math.max(0, width - (total - [...last.text].length))
+  const text = [...last.text].length <= room ? last.text : `${[...last.text].slice(0, Math.max(0, room - 1)).join('')}…`
+  return plain(row.slice(0, -1)) + text
+}
+/** The names of facts (a quiet cell of 14) tell nothing new. */
+const said = (line: Row | string) =>
+  typeof line === 'string'
+    ? line
+    : plain(line[0] && !isLive(line[0]) && [...line[0].text].length === 14 && line[0].text.trim() ? line.slice(1) : line)
+const PRIVATE_USE = /[\uE000-\uF8FF]|[\u{F0000}-\u{10FFFF}]/u
+const CONTROL = /[\u0000-\u0008\u000b-\u001f\u007f-\u009f]/
+
+const HOT = {
+  ...DECK,
+  usage: { ...(DECK.usage as object), tokens: 380_000 },
+  receipt: { durationMs: 61_000, agents: 1, edits: 3, errors: 0, costDelta: 0.4 },
+}
+const FAILED = { ...EDIT_MODE, failed: 2, names: ['Prices_never_negative'], at: NOW - 3 * 86_400_000 }
+const TREND = { n: 60, cpu: Array.from({ length: 60 }, (_, i) => 10 + (i % 9)), gpu: Array.from({ length: 60 }, () => 5), context: [] }
+const POOR_SNAP = {
+  ram: [8 * GB, 16 * GB],
+  commit: null,
+  cpu: 12,
+  threads: 8,
+  gpu: null,
+  disks: [{ letter: '/', free: 100 * GB, total: 500 * GB }],
+  top: [],
+  place: null,
+  unity: null,
+  codex: null,
+  error: null,
+}
+const NO_REMOTE = {
+  root: '/home/me/lighthouse',
+  folder: 'lighthouse',
+  branch: 'main',
+  lastCommit: '',
+  changed: 0,
+  new: 0,
+  files: [],
+  ahead: null,
+  behind: 0,
+  upstream: '',
+  toPush: [],
+}
+type Scenario = { name: string; deck: Record<string, unknown>; snap: any; runs: any[] }
+const SCENARIOS: Scenario[] = [
+  {
+    name: 'rich',
+    deck: HOT,
+    runs: [FAILED, { ...EDIT_MODE, name: 'dotnet', at: NOW - 60_000 }],
+    snap: reading(74, {
+      trend: TREND,
+      unity: {
+        ...UNITY,
+        state: 'dialog',
+        detail: 'Scene(s) Have Been Modified',
+        errors: 2,
+        firstError: 'A.cs:12 CS0103 no such name',
+        test: FAILED,
+      },
+      disks: [{ letter: 'C', free: 20 * GB, total: 700 * GB }],
+    }),
+  },
+  { name: 'normal', deck: DECK, snap: reading(25, { trend: TREND }), runs: [EDIT_MODE] },
+  { name: 'poor', deck: {}, snap: POOR_SNAP, runs: [] },
+  {
+    name: 'no remote',
+    deck: { ...DECK, receipt: null },
+    snap: { ...POOR_SNAP, place: NO_REMOTE, error: 'python is not installed' },
+    runs: [],
+  },
+]
+const LONG_LOG = {
+  at: NOW,
+  who: 'Euler: tide table check, second pass',
+  text: 'a text that is certainly longer than any row of forty columns can hold, with its end at the very last word tail',
+  kind: 'info',
+  agentId: null,
+}
+const logs = (deck: ReturnType<typeof deckOf>) =>
+  [...deck.log, LONG_LOG, { ...LONG_LOG, who: 'main', text: 'short' }, { ...LONG_LOG, text: 'x\u001b[31my\u0007z' }] as typeof deck.log
+
+/** Every item the pane can show for a scenario, with the width it is drawn in. */
+const itemsOf = (scenario: Scenario, width: number): [Item, number][] => {
+  const deck = deckOf(scenario.deck as never)
+  const grid = gridOf(width)
+  const { snap, runs } = scenario
+  const both = (columns: { left: Item[]; right: Item[] }): [Item, number][] =>
+    [...columns.left, ...columns.right].map(item => [item, grid.half])
+  const jobs = [...agentsShown(deck.agents).shown.map(jobOfCard), ...(snap.codex ? jobsOfCodex(snap.codex.runs) : [])]
+  const table = tableOf(jobs, NOW, width)
+  const alone = (item: Item | null | undefined): [Item, number][] => (item ? [[item, width]] : [])
+  const git = snap.place ? gitItem(snap.place, grid.half - 11) : null
+  return [
+    ...both(sessionRows(deck, snap, NOW, grid)),
+    ...both(sessionRows(deck, snap, NOW, grid, true)),
+    ...(git ? [[git, grid.half] as [Item, number]] : []),
+    ...both(machineRows(snap, grid)),
+    ...both(machineRows(snap, grid, true)),
+    ...both(chartRows(snap, grid, 4)),
+    ...both(snap.codex ? codexRows(snap.codex, NOW, grid) : { left: [], right: [] }),
+    ...alone(machineItem(snap, width)),
+    ...alone(appsItem(snap, width)),
+    ...alone(checkItem(deck, width, grid)),
+    ...alertItems(deck, snap, runs, NOW, width).flatMap(item => alone(item)),
+    ...runs.flatMap(run => alone(testItem(run, NOW, width, runs))),
+    ...jobs.flatMap(job => alone(jobItem(job, table, NOW))),
+    ...logs(deck).flatMap(line => alone(logItem(line, width))),
+  ]
+}
+const WIDTHS = [40, 62, 100, 160]
+
+test('a row has details only where they say a word that the drawn row does not', () => {
+  let withMore = 0
+  let without = 0
+  for (const scenario of SCENARIOS) {
+    for (const width of WIDTHS) {
+      for (const [item, w] of itemsOf(scenario, width)) {
+        if (item.more === null) {
+          without += 1
+          continue
+        }
+        withMore += 1
+        const seen = wordsIn(shown(item.row, w))
+        const news = item
+          .more()
+          .flatMap(l => [...wordsIn(said(l))])
+          .filter(x => !seen.has(x))
+        expect([scenario.name, width, item.key, news.length > 0]).toEqual([scenario.name, width, item.key, true])
+      }
+    }
+  }
+  expect([withMore > 100, without > 50]).toEqual([true, true])
+})
+
+test('without Unity, Codex, tests, git, a graphics card or a commit charge nothing speaks of them', () => {
+  for (const width of WIDTHS) {
+    const text = itemsOf(SCENARIOS[2] as Scenario, width)
+      .flatMap(([i]) => [plain(i.row), ...(i.more?.() ?? []).map(said)])
+      .join('\n')
+    expect([width, /codex|unity|windows|test|commit|vram|gpu/i.test(text)]).toEqual([width, false])
+    expect([width, text.includes('RAM')]).toEqual([width, true])
+    for (const hasCodex of [true, false]) {
+      const legend = legendRows(width, '', hasCodex).map(plain).join('\n')
+      expect([width, hasCodex, /codex/i.test(legend), legend.includes('└')]).toEqual([width, hasCodex, hasCodex, hasCodex])
+    }
+  }
+  const grid = gridOf(100)
+  for (const scenario of SCENARIOS) {
+    for (const columns of [
+      sessionRows(deckOf(scenario.deck as never), scenario.snap, NOW, grid),
+      machineRows(scenario.snap, grid),
+      machineRows(scenario.snap, grid, true),
+    ]) {
+      expect([
+        scenario.name,
+        [...columns.left, ...columns.right].every(Boolean),
+        Math.abs(columns.left.length - columns.right.length) <= 3,
+      ]).toEqual([scenario.name, true, true])
+    }
+  }
+})
+
+test('a run of tests keeps every number whole and drops words, then the duration, at every width', () => {
+  const run = { name: 'EditMode', passed: 1604, failed: 1, skipped: 1, seconds: 89, at: NOW - 30 * MIN, names: [] as string[] }
+  let wordy = 0
+  for (let width = 24; width <= 200; width += 1) {
+    const row = testItem(run, NOW, width).row
+    const text = plain(row)
+    expect([width, lengthOf(row) <= width, /\d…/.test(text), text.includes('1604')]).toEqual([width, true, false, true])
+    expect([width, text.includes('passed') ? text.includes('1:29') : true]).toEqual([width, true])
+    wordy += Number(text.includes('passed'))
+  }
+  expect(wordy > 50 && wordy < 177).toBe(true)
+  const mid = plain(testItem(run, NOW, 63).row)
+  expect(mid).toMatch(/1604.*1:29 +\d\d:\d\d$/)
+  expect(mid).not.toMatch(/…/)
+})
+
+test('a run of tests has details for its failed names and for what its row left out', () => {
+  const lines = (r: typeof EDIT_MODE, width: number) => testItem(r, NOW, width).more?.() ?? null
+  expect(lines(EDIT_MODE, 160)).toBe(null)
+  expect(
+    lines({ ...EDIT_MODE, failed: 1, names: ['Prices_never_negative'] }, 160)
+      ?.map(said)
+      .join(' '),
+  ).toContain('Prices_never_negative')
+  expect((lines({ ...EDIT_MODE, at: NOW - 3 * 86_400_000 }, 160) ?? []).map(said).join(' ')).toMatch(/\d\d:\d\d/)
+  expect((lines(EDIT_MODE, 30) ?? []).map(said).join(' ')).toMatch(/passed/)
+})
+
+test('a part that moves posts a press only where it has a row to unfold', async ($, on) => {
+  let elements: any = null
+  on('ui.render', ($: any, e: any) => {
+    elements = $.ui.resolve(e)
+    return <elements.Text>x</elements.Text>
+  })
+  const host = await $.ui.mount(pane(62, 'dock', 'other'))
+  await host.unmount()
+  const press = (module: any, props: Record<string, unknown>) => {
+    const calls = { pointers: 0, posts: [] as unknown[] }
+    const held: { handler: ((e: { type: string }) => void) | null } = { handler: null }
+    const surface: any = {
+      elements,
+      state: undefined,
+      isMotionReduced: false,
+      isWindowFocused: true,
+      onPointer: (f: any) => {
+        calls.pointers += 1
+        held.handler = f
+      },
+      post: (m: unknown) => calls.posts.push(m),
+      setState: () => undefined,
+      every: () => () => undefined,
+    }
+    module(props, surface)
+    held.handler?.({ type: 'down' })
+    return calls
+  }
+  const parts: [string, any, Record<string, unknown>][] = [
+    ['sign', Sign, { glyph: '●', color: '#8bc48c', motion: 'breathe' }],
+    ['gauge', Gauge, { glyph: '━', pct: 40, width: 6, own: '#93add6', mark: null, warn: 75 }],
+    ['lane', Lane, { from: 1, to: 3, width: 6, color: '#8bc48c', light: '#ffffff', glyph: '━' }],
+    ['clock', Clock, { since: 0, now: 1000, width: 5, color: '#ffffff' }],
+    ['surge', Surge, { lead: 'working', low: '#8bc48c', light: '#ffffff' }],
+  ]
+  for (const [name, module, props] of parts) {
+    expect([name, press(module, { ...props, row: '' })]).toEqual([name, { pointers: 0, posts: [] }])
+    expect([name, press(module, { ...props, row: 'cost' })]).toEqual([name, { pointers: 1, posts: [{ row: 'cost' }] }])
+  }
+  expect(
+    press(Wave, { edge: 'top', length: 4, at: 0, step: 1, round: 100, calm: '#777777', own: '#ffffff', lead: '', corner: '', joints: [] })
+      .pointers,
+  ).toBe(0)
+})
+
+test('both sets of signs are one cell wide and give rows of the same width; plain has no private-use sign', () => {
+  const rows = (width: number) => SCENARIOS.flatMap(scenario => itemsOf(scenario, width).map(([i]) => i))
+  for (const width of WIDTHS) {
+    setLook({ icons: 'plain', palette: 'dark' })
+    const plainRows = rows(width)
+    const plainText = plainRows.map(item => plain(item.row)).join('\n')
+    setLook({ icons: 'nerd' })
+    const nerdRows = rows(width)
+    const nerdText = nerdRows.map(item => plain(item.row)).join('\n')
+    setLook({ icons: 'plain', palette: 'dark' })
+    expect([width, plainRows.length > 100, plainRows.map(item => lengthOf(item.row)).join()]).toEqual([
+      width,
+      true,
+      nerdRows.map(item => lengthOf(item.row)).join(),
+    ])
+    expect([width, PRIVATE_USE.test(plainText), PRIVATE_USE.test(nerdText)]).toEqual([width, false, true])
+  }
+  const widths = (icons: 'plain' | 'nerd') => {
+    setLook({ icons })
+    return [...Object.values(ICON), GLYPH.mark, GLYPH.square, ...GLYPH.moon].map(x => [...x].length).join()
+  }
+  const [plainWidths, nerdWidths] = [widths('plain'), widths('nerd')]
+  setLook({ icons: 'plain' })
+  expect([plainWidths, plainWidths.split(',').every(width => width === '1')]).toEqual([nerdWidths, true])
+  expect(ICON.model).not.toBe(ICON.unity)
+})
+
+test('in the nerd set every row starts with a nerd sign, in the plain set with none', () => {
+  const heads = (icons: 'plain' | 'nerd') => {
+    setLook({ icons })
+    const first = SCENARIOS.flatMap(scenario =>
+      itemsOf(scenario, 100)
+        .filter(([i]) => /^(context|cost|model|project|branch|git|access|checks|RAM|CPU|disks|top)$/.test(i.key))
+        .map(([i]) => [...plain(i.row)][0] ?? ''),
+    )
+    setLook({ icons: 'plain' })
+    return first
+  }
+  const [nerd, plainHeads] = [heads('nerd'), heads('plain')]
+  expect([nerd.length > 10, nerd.every(c => PRIVATE_USE.test(c))]).toEqual([true, true])
+  expect([plainHeads.length > 10, plainHeads.some(c => PRIVATE_USE.test(c))]).toEqual([true, false])
+})
+
+test('control bytes of tools and agents are not drawn', () => {
+  const dirty = deckOf({
+    ...DECK,
+    agents: [
+      agent('z', 'a\u001b[31mred\u0007 task', { tools: [{ text: 'Read\u0000 x\u001b]0;t', isError: false }], answer: 'ok\u001bdone' }),
+    ],
+  } as never)
+  const texts = SCENARIOS.flatMap(scenario =>
+    itemsOf({ ...scenario, deck: { ...scenario.deck, agents: dirty.agents } }, 62).flatMap(([i]) => [
+      plain(i.row),
+      ...(i.more?.() ?? []).map(said),
+    ]),
+  )
+  expect(texts.length > 100).toBe(true)
+  expect(texts.filter(t => CONTROL.test(t))).toEqual([])
+  expect(texts.some(t => t.includes('red'))).toBe(true)
+})
+
+const lum = (hex: string) => {
+  const [red = 0, green = 0, blue = 0] = [1, 3, 5]
+    .map(i => parseInt(hex.slice(i, i + 2), 16) / 255)
+    .map(v => (v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4))
+  return 0.2126 * red + 0.7152 * green + 0.0722 * blue
+}
+const contrast = (first: string, second: string) => (Math.max(lum(first), lum(second)) + 0.05) / (Math.min(lum(first), lum(second)) + 0.05)
+
+test('the light palette reads on white and on paper: words 4.5:1, lines 3:1, and the light stands out from the calm frame', () => {
+  const words = ['text', 'label', 'quiet', 'claude', 'codex', 'computer', 'unity', 'good', 'warn', 'bad'] as const
+  for (const ground of ['#ffffff', '#f5f2ec']) {
+    for (const role of words) expect([ground, role, contrast(PALETTES.light[role], ground) >= 4.5]).toEqual([ground, role, true])
+    for (const role of ['edge', 'gold', 'pink', 'glint'] as const)
+      expect([ground, role, contrast(PALETTES.light[role], ground) >= 3]).toEqual([ground, role, true])
+  }
+  for (const role of words.filter(word => word !== 'unity'))
+    expect([role, contrast(PALETTES.dark[role], '#1c1714') >= 4.5]).toEqual([role, true])
+  for (const role of ['warn', 'bad'] as const)
+    expect([role, contrast(PALETTES.light.ink, PALETTES.light[role]) >= 4.5]).toEqual([role, true])
+  setLook({ palette: 'light' })
+  const calm = (waveOf('top', 0, 10, { width: 60, rows: 10 }, COLORS.claude).props as { calm: string }).calm
+  setLook({ palette: 'dark' })
+  for (const role of ['gold', 'pink', 'glint'] as const) expect([role, contrast(PALETTES.light[role], calm) >= 1.8]).toEqual([role, true])
+  expect(contrast(calm, '#ffffff') >= 2).toBe(true)
+  expect(Object.keys(PALETTES.light)).toEqual(Object.keys(PALETTES.dark))
+})
+
+test('in one look no colour that only the other one has is drawn', () => {
+  const coloursOf = (palette: 'dark' | 'light') => {
+    setLook({ palette })
+    const found = new Set<string>()
+    const add = (x: unknown) => typeof x === 'string' && /^#[0-9a-f]{6}$/i.test(x) && found.add(x.toLowerCase())
+    const walk = (row: Row) =>
+      row.forEach(p => {
+        if (isLive(p)) {
+          Object.values(p.props).forEach(add)
+          p.still.forEach(x => {
+            add(x.color)
+            add(x.back)
+          })
+        } else {
+          add(p.color)
+          add(p.back)
+        }
+      })
+    for (const scenario of SCENARIOS) {
+      for (const [i] of itemsOf(scenario, 100)) {
+        walk(i.row)
+        i.more?.().forEach(l => typeof l !== 'string' && walk(l))
+      }
+    }
+    walk(working(deckOf(HOT as never), NOW, 80))
+    setLook({ palette: 'dark' })
+    return found
+  }
+  const only = (palette: 'dark' | 'light', other: 'dark' | 'light') =>
+    new Set(Object.values(PALETTES[palette]).filter(color => !Object.values(PALETTES[other]).includes(color)))
+  for (const [palette, other] of [
+    ['light', 'dark'],
+    ['dark', 'light'],
+  ] as const) {
+    const found = coloursOf(palette)
+    expect([palette, found.size > 10]).toEqual([palette, true])
+    expect([palette, [...found].filter(color => only(other, palette).has(color))]).toEqual([palette, []])
+  }
+})
+
+test('a row without details is no button and a press on its place changes nothing', async ($, on) => {
+  const mine = seat(on, DECK, reading(25))
+  const ui = await $.ui.mount(pane(83))
+  for (const key of ['cost', 'model', 'test-EditMode']) {
+    const found = await ui.findAll({ type: 'Button', key })
+    expect([key, found.length]).toEqual([key, 0])
+  }
+  expect((await ui.findAll({ type: 'Button', key: 'context' })).length > 0).toBe(true)
+  expect(JSON.stringify(mine.open)).toContain('"row":null')
+  await ui.unmount()
+})
+
+test('with Codex, Unity, tests and git missing nothing speaks of them, down to 24 columns and without moving parts', async ($, on) => {
+  seat(on, AT_REST, POOR_SNAP)
+  for (const surface of ['terminal', 'vscode'] as const) {
+    for (const columns of [24, 40, 62, 100, 160]) {
+      let ui = await $.ui.mount({ ...pane(columns), surface })
+      const isHead = await has(ui, /^Wavedeck $/)
+      expect([
+        surface,
+        columns,
+        isHead,
+        await has(ui, /codex|unity|windows/i),
+        isHead ? [] : (await ui.findAll({ type: 'Text' })).map((t: any) => t.text).slice(0, 40),
+      ]).toEqual([surface, columns, true, false, []])
+      if (surface === 'vscode') expect([columns, (await ui.findAll({ type: 'Client' })).length]).toEqual([columns, 0])
+      await ui.press({ key: 'legend' })
+      await ui.unmount()
+      ui = await $.ui.mount({ ...pane(columns), surface })
+      expect([surface, columns, await has(ui, /codex|unity|windows/i)]).toEqual([surface, columns, false])
+      await ui.unmount()
+    }
+  }
+})
+
+test('no sign stands for two rows within a set, in both sets', () => {
+  for (const [name, set] of Object.entries(SIGN_SETS)) {
+    const signs = Object.entries(set).map(([key, sign]) => [key, sign] as const)
+    const doubles = signs.filter(([, sign], i) => signs.findIndex(([, other]) => other === sign) !== i).map(([key]) => key)
+    expect([name, signs.length > 40, doubles]).toEqual([name, true, []])
+  }
+  expect([...Object.values(SIGN_SETS.plain)].filter(x => [GLYPH.square, GLYPH.mark].includes(x))).toEqual([])
+})
+
+test('the context colour follows where Claude Code compacts, and its details say so', () => {
+  const deckWith = (tokens: number, compactAt: number | null) =>
+    deckOf({ ...DECK, usage: { ...(DECK.usage as object), tokens, window: 400_000, compactWindow: null, compactAt } } as never)
+  const [withThreshold, without] = [contextOf(deckWith(300_000, 367_000)), contextOf(deckWith(300_000, null))]
+  expect([withThreshold?.pct, Math.round(withThreshold?.badFrom ?? 0), Math.round(withThreshold?.warnFrom ?? 0)]).toEqual([75, 92, 82])
+  expect([without?.badFrom, without?.warnFrom]).toEqual([RED_FROM, RED_FROM - 10])
+  const item = contextItem(deckWith(360_000, 367_000), gridOf(62))
+  const text = (item?.more?.() ?? []).map(l => (typeof l === 'string' ? l : l.map(x => ('text' in x ? x.text : '')).join(''))).join('|')
+  expect([/Compacts at +367k/.test(text), /To compaction +7k/.test(text), /Free/.test(text)]).toEqual([true, true, false])
+})
+
+test('a limit whose reset time has passed is 0 and reset, for Claude and for Codex alike', () => {
+  const limit = { pct: 80, resetsAt: NOW + 5 * MIN }
+  expect([limitNow(limit, NOW), limitNow(limit, NOW + 6 * MIN)]).toEqual([
+    { pct: 80, resetsAt: NOW + 5 * MIN, isReset: false },
+    { pct: 0, resetsAt: null, isReset: true },
+  ])
+  const deck = (resetsAt: number) =>
+    deckOf({ ...DECK, usage: { ...(DECK.usage as object), limits: [{ kind: 'five_hour', pct: 95, resetsAt }] } } as never)
+  const rows = (now: number) =>
+    sessionRows(deck(NOW + 5 * MIN), null, now, gridOf(110)).left.map(i => i.row.map(x => ('text' in x ? x.text : '')).join(''))
+  expect([rows(NOW).some(r => r.includes('95%')), rows(NOW + 6 * MIN).some(r => /5 hours.*0%.*reset/.test(r))]).toEqual([true, true])
+  expect(alertItems(deck(NOW + 5 * MIN), null, [], NOW + 6 * MIN).length).toBe(0)
+  expect(alertItems(deck(NOW + 5 * MIN), null, [], NOW).length).toBe(1)
+})
+
+const inksOf = (row: Row) =>
+  row.flatMap(piece => (isLive(piece) ? [...piece.still.map(cell => cell.color), piece.props.color] : [piece.color]))
+const isTrouble = (ink: unknown) => ink === COLORS.warn || ink === COLORS.bad
+
+test('stopped, paused and compiling are calm, a dialog and failed calls are red', () => {
+  const unityRow = (state: string) => unityState({ ...UNITY, state, detail: '' } as never, 80)
+  const job = (state: 'running' | 'done' | 'failed' | 'stopped') => ({
+    id: state,
+    name: 'task',
+    depth: 0,
+    state,
+    startedAt: NOW - MIN,
+    endedAt: state === 'running' ? null : NOW,
+    contextTokens: 0,
+    isLastChild: false,
+    more: () => [],
+  })
+  const jobRow = (state: 'running' | 'done' | 'failed' | 'stopped') => jobItem(job(state), tableOf([job(state)], NOW, 80), NOW).row
+  expect(inksOf(unityRow('paused')).filter(isTrouble)).toEqual([])
+  expect(inksOf(unityRow('compiling')).filter(isTrouble)).toEqual([])
+  expect(inksOf(unityRow('dialog')).filter(isTrouble)).not.toEqual([])
+  expect(inksOf(jobRow('stopped')).filter(isTrouble)).toEqual([])
+  expect(inksOf(jobRow('done')).filter(isTrouble)).toEqual([])
+  expect(inksOf(jobRow('failed')).filter(ink => ink === COLORS.bad).length).toBeGreaterThan(0)
+  const failedCalls = working(deckOf(DECK as never), NOW, 100).filter(piece => !isLive(piece) && piece.text === '2 failed calls')
+  expect(failedCalls.map(piece => !isLive(piece) && piece.color)).toEqual([COLORS.bad])
+})
+
+test('the legend names Codex and its child agents only where Codex exists', () => {
+  const text = (hasCodex: boolean) => legendRows(100, '', hasCodex).map(plain).join('\n')
+  expect([/Codex/.test(text(true)), text(true).includes('agent of the run above')]).toEqual([true, true])
+  expect([/Codex/.test(text(false)), text(false).includes('agent of the run above')]).toEqual([false, false])
+})
+
+const POINTER_CASES = [
+  ['with everything', DECK, reading(25)],
+  ['with little', {}, POOR_SNAP],
+] as const
+
+for (const [label, deck, snap] of POINTER_CASES) {
+  test(`a pointer stands only at rows that open, ${label}`, async ($, on) => {
+    seat(on, deck, snap)
+    for (const columns of [62, 83]) {
+      const ui = await $.ui.mount(pane(columns))
+      const pointers = (await ui.findAll({ type: 'Text', text: new RegExp(`^${ICON.opens}$`) })).length
+      const buttons = (await ui.findAll({ type: 'Button' })).filter((button: any) => !/:\d+$/.test(button.key) && button.key !== 'legend')
+      expect([columns, pointers > 0, pointers]).toEqual([columns, true, buttons.length])
+      await ui.unmount()
+    }
+  })
+}
+
+test('an alert keeps its key and its open details when other alerts come and go', async ($, on) => {
+  const unity = { ...UNITY, errors: 2, firstError: 'A.cs:12 CS0103 no such name' }
+  const keys = (snap: unknown) => alertItems(deckOf(DECK as never), snap as never, [], NOW, 110).map(item => item.key)
+  expect(keys(reading(74, { unity }))).toEqual(['alert-memory', 'alert-unity-errors'])
+  expect(keys(reading(25, { unity }))).toEqual(['alert-unity-errors'])
+  const mine = seat(on, DECK, reading(74, { unity }))
+  let ui = await $.ui.mount(pane(110))
+  await ui.press({ key: 'alert-unity-errors' })
+  await ui.unmount()
+  mine.snap = { shape: 'snap-3', value: reading(25, { unity }) }
+  ui = await $.ui.mount(pane(110))
+  expect(await unfolds(ui, 'alert-unity-errors', /keeps running the last scripts/)).toBe(true)
+  await ui.unmount()
+})
+
+const DOTNET_CASES = [
+  ['an old dotnet run raises no alert', NOW - 60 * MIN, false],
+  ['a fresh dotnet run that failed raises one', NOW - MIN, true],
+] as const
+
+for (const [name, at, isAlert] of DOTNET_CASES) {
+  test(name, async ($, on) => {
+    const dotnet = { name: 'dotnet', passed: 10, failed: 2, skipped: 0, seconds: 3, at, names: ['Prices.Never_negative'] }
+    seat(on, DECK, reading(25), dotnet)
+    const ui = await $.ui.mount(pane(110))
+    expect([await has(ui, /2 dotnet tests failed/), await has(ui, /dotnet/)]).toEqual([isAlert, true])
+    await ui.unmount()
+  })
+}
+
+test('a full context asks for /compact only where Claude Code does not compact by itself', () => {
+  const deckWith = (tokens: number, compactAt: number | null) =>
+    deckOf({ ...DECK, usage: { ...(DECK.usage as object), tokens, window: 400_000, compactWindow: null, compactAt } } as never)
+  const alertText = (deck: ReturnType<typeof deckOf>) => alertItems(deck, null, [], NOW, 200).map(item => plain(item.row))
+  const [alone] = alertText(deckWith(380_000, null))
+  expect(alone).toContain('Context is 95% full')
+  expect(alone).toContain('run /compact to make room')
+  expect(alertText(deckWith(380_000, 390_000))).toEqual([])
+  expect(alertText(deckWith(390_000, 380_000))).toEqual([])
+  expect(alertText(deckWith(300_000, null))).toEqual([])
+})
+
+const sized = (request: ReturnType<typeof pane>, bodyRows: number) => ({
+  ...request,
+  props: { ...request.props, scroll: { offset: 0, bodyRows } },
+})
+
+const OPEN_CASES = [
+  ['a short pane keeps what runs and gives running agents their room', null],
+  ['an unfolded row does not push running agents out, its details give way first', 'context'],
+] as const
+
+for (const [name, open] of OPEN_CASES) {
+  test(name, async ($, on) => {
+    const mine = seat(on, DECK, reading(25))
+    if (open) {
+      const first = await $.ui.mount(pane(62))
+      await first.press({ key: open })
+      await first.unmount()
+    }
+    expect(JSON.stringify(mine.open)).toContain(open ? `"row":"${open}"` : '"row":null')
+    for (let bodyRows = 9; bodyRows <= 45; bodyRows += 1) {
+      const ui = await $.ui.mount(sized(pane(62), bodyRows))
+      const agents = await has(ui, /Keeper A/)
+      const codex = await has(ui, /^Codex $/)
+      const less = (await has(ui, /EditMode/)) || (await has(ui, /^Computer $/)) || (await has(ui, /^Log $/))
+      expect([bodyRows, agents || !less, codex || !less]).toEqual([bodyRows, true, true])
+      await ui.unmount()
+    }
+  })
+}
+
+const OPENED_IN_LOW_WINDOW = [
+  ['context', /tokens$|^… make the window taller/],
+  ['git', /Not committed|lamp\.py/],
+  ['job-a', /Kind|Started/],
+] as const
+
+for (const [key, detail] of OPENED_IN_LOW_WINDOW) {
+  test(`a press on ${key} shows its details in a low window too, beside what runs`, async ($, on) => {
+    seat(on, DECK, reading(25))
+    const first = await $.ui.mount(sized(pane(84), 60))
+    await first.press({ key })
+    await first.unmount()
+    for (let bodyRows = 17; bodyRows <= 40; bodyRows += 1) {
+      const ui = await $.ui.mount(sized(pane(84), bodyRows))
+      const opened = await unfolds(ui, key, detail)
+      expect([bodyRows, opened, await has(ui, /Claude agents|Agents/), await has(ui, /^Codex $/)]).toEqual([bodyRows, true, true, true])
+      await ui.unmount()
+    }
+  })
+}
+
+test('a list of the running jobs alone ends its branch at the last one shown', () => {
+  const jobs = jobsOfCodex([
+    run('c1', 'parent'),
+    run('c2', 'running child', { parent: 'c1' }),
+    run('c3', 'finished child', { parent: 'c1', status: 'done', endedAt: NOW - MIN }),
+  ] as never)
+  expect(jobs.map(job => job.isLastChild)).toEqual([true, false, true])
+  expect(withLastChildren(jobs.filter(job => job.state === 'running')).map(job => job.isLastChild)).toEqual([true, true])
+})
+
+test('a section that must leave while something runs in it keeps its heading line', () => {
+  const sizes = [
+    { full: 6, lean: 3, rank: 1 },
+    { full: 5, lean: 2, rank: 2, isLive: true },
+    { full: 5, lean: 1, rank: 4 },
+  ]
+  expect(planOf(sizes, 7).isHeadOnly).toEqual([false, true, false])
+  expect(planOf(sizes, 7).isHidden).toEqual([false, false, true])
+  expect(planOf(sizes, 40).isHeadOnly).toEqual([false, false, false])
+})
+
+test('a pointer stands once at a chart, whatever its height', async ($, on) => {
+  const trend = { n: 60, cpu: Array.from({ length: 60 }, () => 10), gpu: Array.from({ length: 60 }, () => 5), context: [] }
+  seat(on, DECK, reading(25, { trend }))
+  const ui = await $.ui.mount(pane(83))
+  const chartRows = (await ui.findAll({ type: 'Button' })).filter((button: any) => /^chart-CPU-\d+$/.test(button.key))
+  expect(chartRows.length).toBeGreaterThan(1)
+  const pointers = await ui.findAll({ type: 'Text', text: new RegExp(`^${ICON.opens}$`) })
+  const buttons = (await ui.findAll({ type: 'Button' })).filter(
+    (button: any) => !/:\d+$/.test(button.key) && button.key !== 'legend' && !/^chart-.*-[1-9]\d*$/.test(button.key),
+  )
+  expect(pointers.length).toBe(buttons.length)
+  await ui.unmount()
+})
+
+const flatText = (node: any): string =>
+  typeof node === 'string' || typeof node === 'number' ? String(node) : (node?.children ?? []).map(flatText).join('')
+
+const boxTexts = (node: any): string[] =>
+  typeof node === 'object' && node ? [...(node.type === 'Box' ? [flatText(node)] : []), ...(node.children ?? []).flatMap(boxTexts)] : []
+
+test('a pointer stands next to the frame where the padding is two cells, and only open rows have one where it is one', async ($, on) => {
+  seat(on, DECK, reading(25))
+  const wide = await $.ui.mount(pane(83))
+  const wideTexts = boxTexts(await wide.drawn())
+  const has = (texts: string[], part: string) => texts.some(text => text.includes(part))
+  expect([has(wideTexts, `│${ICON.opens} `), has(wideTexts, ` │${ICON.opens} `), has(wideTexts, `│ ${ICON.opens}`)]).toEqual([
+    true,
+    true,
+    false,
+  ])
+  await wide.unmount()
+  const narrow = await $.ui.mount(pane(50))
+  const closed = boxTexts(await narrow.drawn())
+  expect([has(closed, ICON.opens), has(closed, ICON.opened)]).toEqual([false, false])
+  await narrow.press({ key: 'context' })
+  await narrow.unmount()
+  const open = await $.ui.mount(pane(50))
+  const opened = boxTexts(await open.drawn())
+  expect([has(opened, ICON.opens), has(opened, ICON.opened)]).toEqual([false, true])
+  await open.unmount()
+})
+
+test('unfolded details do not repeat the name of their row in bold', async ($, on) => {
+  seat(on, DECK, reading(25))
+  const first = await $.ui.mount(pane(83))
+  await first.press({ key: 'context' })
+  await first.unmount()
+  const ui = await $.ui.mount(pane(83))
+  const parts = (await ui.findAll({ type: 'Client' })).flatMap((client: any) => client.props?.props?.parts ?? [])
+  expect([parts.length > 0, parts.some((part: any) => part.bold)]).toEqual([true, false])
+  await ui.unmount()
+})
+
+test('a tall chart uses most of its width from the first readings on and says its real peak', () => {
+  for (const [count, width] of [
+    [50, 121],
+    [200, 121],
+    [240, 60],
+  ] as const) {
+    const values = Array.from({ length: count }, (_, i) => 5 + (i % 7))
+    const rows = tallChart('i', 'CPU', [], values, count, width, 4)
+    const empty = (rows[3] ?? []).filter(piece => !isLive(piece) && piece.color === COLORS.track).map(piece => lengthOf([piece]))
+    expect(Math.max(0, ...empty)).toBeLessThan(width * 0.2)
+    expect(rows.map(plain).join('\n')).toContain('peak 11%')
+  }
+})
+
+test('a new reading moves a tall chart and redraws none of its older cells', () => {
+  const readings = Array.from({ length: 241 }, (_, i) => 20 + ((i * 37) % 60))
+  const bottomOf = (count: number) => {
+    const rows = tallChart('i', 'CPU', [], readings.slice(count - 200, count), count, 60, 4)
+    return rows.map(row => plain(row).slice(-40, -1))
+  }
+  expect(bottomOf(226)).toEqual(bottomOf(227))
+})
+
+test('the children of a Codex run branch with ├ and end with └', () => {
+  const runs = [
+    run('c1', 'parent'),
+    run('c2', 'older child', { parent: 'c1', startedAt: NOW - 5 * MIN }),
+    run('c3', 'newer child', { parent: 'c1', startedAt: NOW - MIN }),
+  ]
+  const jobs = jobsOfCodex(runs as never)
+  const table = tableOf(jobs, NOW, 100)
+  const lines = jobs.map(job => plain(jobItem(job, table, NOW).row))
+  expect(lines.map(text => /[├└]/.exec(text)?.[0] ?? '')).toEqual(['', '├', '└'])
+})
