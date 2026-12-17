@@ -1,5 +1,5 @@
 import type { Line } from './deck'
-import { TEXT, LABEL, QUIET, TRACK, CLAUDE, CODEX, COMPUTER, GOOD, ICON, GLYPH, COLORS, moon } from './look'
+import { TEXT, LABEL, QUIET, TRACK, CLAUDE, CODEX, COMPUTER, GOOD, ICON, GLYPH, COLORS, lookOf, moon } from './look'
 import { sign } from './live'
 import { LEAD_WIDTH, NAME_WIDTH, adds, cut, fact, flat, flow, hhmm, mix, rowsOrNull, seg } from './row'
 import type { Ink, Item, Row } from './row'
@@ -123,8 +123,14 @@ const signsGroup = (): Row[] => [
   [seg('enter', LABEL)],
 ]
 
+const fontGroup = (): Row[] =>
+  lookOf().icons === 'nerd'
+    ? [[seg('boxes instead of icons? ', LABEL), seg('/wavedeck font', TEXT)]]
+    : [[seg('nicer ones: ', LABEL), seg('/wavedeck font', TEXT)]]
+
 export const legendRows = (width: number, span: string, hasCodex = true): Row[] => {
   const groups: [string, Row[]][] = [
+    ['Icons', fontGroup()],
     ['Bars', barsGroup(span)],
     ['Colours', coloursGroup(hasCodex)],
     ['Agents', agentsGroup(hasCodex)],

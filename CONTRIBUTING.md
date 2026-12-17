@@ -19,7 +19,7 @@ All must pass. The type check needs `.claude-plugin/types/`, which Claude Code w
 
 - **Real data only.** Every number on the pane comes from a session event or a reading of this computer. If something is estimated, the pane says so.
 - **Watch, don't act.** Hooks pass their events on unchanged; nothing is denied, rewritten or delayed.
-- **A source may be missing.** No Codex, no Unity, no git, no NVIDIA card, another system: its rows are gone and the rest still draws.
+- **A source may be missing.** No Codex, no git, no NVIDIA card, another system: its rows are gone and the rest still draws.
 - **A press must tell something new.** A row whose details only repeat it is no button.
 - **Pure functions in `hooks/core.ts` and `hooks/view.ts`, with tests.** `collect.ts` wires events to state, `register.tsx` draws.
 - **Both sets of signs.** A new sign needs a plain form and a Nerd Font form of the same width.

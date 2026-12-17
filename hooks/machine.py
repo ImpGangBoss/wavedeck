@@ -1,4 +1,5 @@
 """Prints one reading of the computer and the project as JSON."""
+import argparse
 import json
 import os
 import subprocess
@@ -77,16 +78,16 @@ def place(state, keep=15):
     return found
 
 
-def collect(codex_logs):
+def collect(options):
     state = pc.load_state()
     memory = pc.attempt(pc.memory) or {}
     cpu = pc.attempt(pc.cpu_percent, state)
     gpu = pc.attempt(pc.gpu)
     where = pc.attempt(place, state)
-    editor = where and pc.attempt(unity.reading, where["root"], state)
+    editor = pc.attempt(unity.reading, where["root"], state) if where and options.unity else None
     programs = pc.attempt(pc.programs) or []
     is_codex_running = any(program[0].lower().startswith("codex") for program in programs)
-    helper = where and pc.attempt(codex.reading, where["root"], state, is_codex_running, codex_logs)
+    helper = where and pc.attempt(codex.reading, where["root"], state, is_codex_running, options.codex_logs)
     pc.save_state(state)
     ram, commit = memory.get("ram"), memory.get("commit")
     tight = bool(commit) and commit[0] / commit[1] >= 0.85
@@ -106,9 +107,17 @@ def collect(codex_logs):
     }
 
 
+def options_of(arguments):
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--unity", action="store_true", help="read the Unity editor of this project too")
+    parser.add_argument("--codex-logs", default="", help="the folder of this project where a launcher of `codex exec` keeps its output")
+    return parser.parse_args(arguments)
+
+
 def main():
+    options = options_of(sys.argv[1:])
     try:
-        out = collect(sys.argv[1] if len(sys.argv) > 1 else "")
+        out = collect(options)
     except Exception as error:
         out = {"ram": None, "commit": None, "cpu": None, "threads": os.cpu_count() or 0, "gpu": None, "disks": [], "top": [],
                "place": None, "unity": None, "codex": None, "error": f"{type(error).__name__}: {error}"}

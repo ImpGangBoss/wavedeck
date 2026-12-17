@@ -215,6 +215,7 @@ test('config is read leniently: bad values fall back to defaults', () => {
   const custom = parseConfig({ architectPattern: '([', motion: 'off', icons: 'nerd', palette: 'light' })
   expect(custom.architect.test('advisor')).toBe(true)
   expect([defaults.codexLogs, parseConfig({ codexLogs: 'logs/codex' }).codexLogs]).toEqual(['', 'logs/codex'])
+  expect([defaults.unity, parseConfig({ unity: true }).unity]).toEqual([false, true])
   expect([custom.motion, custom.icons, custom.palette]).toEqual([false, 'nerd', 'light'])
   const unknown = parseConfig({ icons: 'emoji', palette: 'pink' })
   expect([unknown.icons, unknown.palette]).toEqual(['plain', 'dark'])

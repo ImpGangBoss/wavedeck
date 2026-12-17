@@ -53,8 +53,8 @@ def run(args, cwd=None, env=None):
     return subprocess.run([sys.executable, "-I", *args], capture_output=True, text=True, timeout=60, cwd=cwd, env=env)
 
 
-def machine(cwd, env=None):
-    done = run([os.path.join(HOOKS, "machine.py")], cwd=cwd, env=env)
+def machine(cwd, env=None, options=()):
+    done = run([os.path.join(HOOKS, "machine.py"), *options], cwd=cwd, env=env)
     assert done.returncode == 0, done.stderr
     lines = done.stdout.strip().splitlines()
     assert len(lines) == 1, done.stdout
@@ -211,9 +211,17 @@ class WholeScript(unittest.TestCase):
             self.assertEqual((place["branch"], place["changed"], place["ahead"]), ("", None, None))
             self.assertIsNone(got["error"])
 
+    def test_unity_is_read_only_when_asked_for(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            os.makedirs(os.path.join(tmp, "ProjectSettings"))
+            with open(os.path.join(tmp, "ProjectSettings", "ProjectVersion.txt"), "w", encoding="utf-8") as file:
+                file.write("m_EditorVersion: 6000.0.1f1\n")
+            self.assertIsNone(machine(tmp)["unity"])
+            self.assertEqual(machine(tmp, options=["--unity"])["unity"]["version"], "6000.0.1f1")
+
     def test_a_crash_still_prints_json_with_error(self):
         code = ("import sys, json; sys.path.insert(0, sys.argv[1]); import machine; "
-                "machine.collect = lambda codex_logs: 1 / 0; machine.main()")
+                "sys.argv[1:] = []; machine.collect = lambda options: 1 / 0; machine.main()")
         done = run(["-c", code, HOOKS])
         got = json.loads(done.stdout)
         self.assertEqual(set(got), KEYS)

@@ -339,6 +339,7 @@ test('/wavedeck opens, closes and resets, and says honestly when the pane has no
   expect((await run('nonsense')).text).toMatch(/^Usage: \/wavedeck/)
   await $.turn.start({ text: 'go', turnId: 'X1' })
   await $.agent.spawn(spawn('Explore', 'look around'))
+  expect((await run('font')).text).toMatch(/winget install .*brew install .*fc-cache/s)
   expect((await run('reset')).text).toMatch(/^Wavedeck forgot this session/)
   const ui = await mountAt($, 64, 'terminal')
   expect(await ui.find({ text: /look around/ })).toBeUndefined()

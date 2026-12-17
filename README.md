@@ -1,8 +1,8 @@
 # Wavedeck
 
-**Your Claude Code session at a glance, beside the chat.** Context, limits, agents, permission checks, git, tests and your computer in one calm pane, plus Codex and Unity where you use them.
+**Your Claude Code session at a glance, beside the chat.** Context, limits, agents, permission checks, git and your computer in one calm pane, plus Codex and `dotnet` tests where you use them.
 
-![Wavedeck: the name at the left, the live pane with context, agents, Codex, Unity and the computer at the right](docs/media/cover.png)
+![Wavedeck: the name at the left, the live pane with context, agents, Codex and the computer at the right](docs/media/cover.png)
 
 [Install](#install) · [What you see](#what-you-see) · [Reading the pane](#reading-the-pane) · [Options](#options) · [What it can reach](#what-it-can-reach) · [Troubleshooting](#troubleshooting)
 
@@ -23,7 +23,19 @@ Inside Claude Code 2.1.331 or later:
 
 Git, tests and the computer need **Python 3.9 or newer** on the PATH, with nothing to install on top. Without it the rest of the pane works as usual.
 
-Have a [Nerd Font](https://www.nerdfonts.com) in your terminal? Set `icons` to `nerd` in `/config` for the icons you see here.
+### Icons
+
+Wavedeck starts with plain signs that work in every font. The pictures on this page use a free [Nerd Font](https://www.nerdfonts.com), which you install once:
+
+1. **Windows:** `winget install DEVCOM.JetBrainsMonoNerdFont`<br>
+   **macOS:** `brew install --cask font-jetbrains-mono-nerd-font`<br>
+   **Linux:** unpack one from [nerdfonts.com](https://www.nerdfonts.com/font-downloads) into `~/.local/share/fonts`, then run `fc-cache -f`
+2. Choose *JetBrainsMono Nerd Font* in your terminal's settings and open a new window.
+3. Run `/wavedeck font`: if you see the sample pictures, set `icons` to `nerd` in `/config` and run `/reload-plugins`.
+
+| Plain signs, any font | Nerd Font icons |
+| --- | --- |
+| ![The session rows with plain signs](docs/media/icons-plain.png) | ![The same rows with Nerd Font icons](docs/media/icons-nerd.png) |
 
 ## What you see
 
@@ -60,11 +72,10 @@ Memory, processor, graphics card and free disk space, with ten minutes of histor
 | Section | Shows |
 | --- | --- |
 | **Session** | model, project, branch, what is not committed or pushed, access mode, cost |
-| **Unity** | the editor's state, script errors and the last test run, in a Unity project |
 | **Tests** | the last `dotnet test` run |
 | **Log** | prompts, edits, agents, errors and denied calls |
 
-What needs you stands at the top in red: a failed test, a compiler error, a limit or memory about to run out.
+What needs you stands at the top in red: a failed test, a limit, memory or a disk about to run out.
 
 ## Reading the pane
 
@@ -85,6 +96,7 @@ It fits the window you have. In a low one the least important sections leave fir
 | `/wavedeck` | opens the pane |
 | `/wavedeck close` | closes it |
 | `/wavedeck reset` | starts agents, checks, log and counts again |
+| `/wavedeck font` | shows whether your font has the nicer icons, and how to get one that does |
 
 ## Options
 
@@ -102,6 +114,7 @@ In `/config`, or in your user `settings.json` under `pluginConfigs["wavedeck@wav
 | `architectLabel` | `ADVISOR` | the advisor's name |
 | `matchDescriptions` | `false` | looks for the pattern in agents' descriptions too |
 | `moments` | `true` | says in the log why the advisor was asked |
+| `unity` | `false` | shows the Unity editor of the project: its state, script errors and the last test run |
 | `codexLogs` | empty | only for your own launcher of `codex exec`: the folder in the project where it keeps the output as `<name>/*.log`; those runs get their names, also when they ran in another folder |
 
 ## Platforms
@@ -114,7 +127,7 @@ In `/config`, or in your user `settings.json` under `pluginConfigs["wavedeck@wav
 | Commit or swap | commit | swap | swap |
 | Graphics card | NVIDIA | no | NVIDIA |
 
-Wavedeck is made and used on Windows. On macOS and Linux its readers are covered by automated tests only, so reports from there are welcome.
+Wavedeck is made and used on Windows. On macOS and Linux automated tests run its readers and draw the pane in a real session; reports from everyday use there are welcome.
 
 ## What it can reach
 
@@ -127,7 +140,7 @@ Wavedeck only watches. Every hook passes its event on unchanged: it never denies
 | `git` in the project, without taking its locks | branch, changes, commits to push |
 | memory, processor, disks, the names of running programs | Computer |
 | `~/.codex` session files, and the folder in `codexLogs` if you set it | Codex limits and runs |
-| a Unity project's test results and log (`Logs/Editor.log` in the project before the editor's own), and the [Unity MCP](https://github.com/CoplayDev/unity-mcp) bridge on this computer, if it runs | Unity |
+| with `unity` on: the project's test results and log (`Logs/Editor.log` in the project before the editor's own), and the [Unity MCP](https://github.com/CoplayDev/unity-mcp) bridge on this computer, if it runs | the Unity section |
 
 While the pane is on screen, a Python script reads the computer every three seconds; it stops when the pane is closed. Credentials are masked before anything is kept. Session data ends with the session; only the last `dotnet test` result of a project is kept for the next one.
 
@@ -141,7 +154,7 @@ While the pane is on screen, a Python script reads the computer every three seco
 ## Troubleshooting
 
 - **No pane, or an empty one:** check that `claude --version` is 2.1.331 or later, then run `/reload-plugins` and `/wavedeck`. Below 144 columns Claude Code does not open a pane by itself; the command does.
-- **Boxes instead of icons:** your font has no Nerd Font icons. Set `icons` to `plain`.
+- **Boxes instead of icons:** your terminal's font has no Nerd Font icons. Run `/wavedeck font`, or set `icons` to `plain`.
 - **A drawing error:** the transcript has a line that starts with `wavedeck:`. Please open an issue with it.
 
 ## Develop

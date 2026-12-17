@@ -10,7 +10,7 @@
     {
       "name": "wavedeck",
       "source": "./",
-      "description": "Context, limits, agents, permission checks, git, tests and the computer in one calm pane, plus Codex and Unity where you use them."
+      "description": "Context, limits, agents, permission checks, git and the computer in one calm pane, plus Codex and dotnet tests where you use them."
     }
   ]
 }

@@ -1,7 +1,7 @@
 {
   "name": "wavedeck",
   "version": "0.12.0",
-  "description": "A quiet live dashboard beside your chat: context, limits, agents, permission checks, git, tests and the computer, plus Codex and Unity where you use them",
+  "description": "A quiet live dashboard beside your chat: context, limits, agents, permission checks, git and the computer, plus Codex and dotnet tests where you use them",
   "author": {
     "name": "Vitalii Boiko"
   },
@@ -15,7 +15,6 @@
     "agents",
     "observability",
     "codex",
-    "unity",
     "tui"
   ],
   "types": "./types/index.d.ts",
@@ -56,7 +55,7 @@
     },
     "icons": {
       "title": "Icons",
-      "description": "plain draws icons every terminal has; nerd draws Nerd Font glyphs and needs a Nerd Font in the terminal",
+      "description": "plain draws icons every terminal has; nerd draws nicer ones and needs a Nerd Font in the terminal: /wavedeck font tells how to get one",
       "type": "string",
       "options": [
         "plain",
@@ -85,6 +84,12 @@
       "description": "Open the pane when a session starts",
       "type": "boolean",
       "default": true
+    },
+    "unity": {
+      "title": "Unity",
+      "description": "Show the Unity editor of the project: its state, script errors and the last test run",
+      "type": "boolean",
+      "default": false
     },
     "codexLogs": {
       "title": "Codex logs folder",

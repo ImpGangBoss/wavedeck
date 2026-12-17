@@ -5,9 +5,9 @@
 The first release as Wavedeck, a fork of [Flightdeck](https://github.com/scasella/claude-flightdeck) 0.6.2 by Stephen Casella.
 
 - The pane is redrawn on one grid, with a thin frame along which light glides while Claude works.
-- New sections: git, the last tests, the computer, and Codex and Unity where they are in use.
+- New sections: git, the last `dotnet test` run, the computer, and Codex where it is in use. Unity can be turned on with `unity`.
 - A press on a row unfolds what stands behind it. Rows that already say everything are not buttons.
-- `icons` chooses between plain signs and a Nerd Font; `palette` between dark and light.
+- `icons` chooses between plain signs and a Nerd Font, and `/wavedeck font` helps to get one; `palette` between dark and light.
 - Claude Code 2.1.331 or later is needed.
 - Flightdeck's collection of session events is kept, with its masking of credentials.
 

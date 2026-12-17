@@ -122,6 +122,7 @@ export type Config = {
   icons: 'plain' | 'nerd'
   palette: 'dark' | 'light'
   codexLogs: string
+  unity: boolean
 }
 
 const DEFAULT_PANE_COLUMNS = 66
@@ -160,6 +161,7 @@ export const parseConfig = (options: Readonly<Record<string, unknown>>): Config 
     icons: text('icons', 'plain') === 'nerd' ? 'nerd' : 'plain',
     palette: text('palette', 'dark') === 'light' ? 'light' : 'dark',
     codexLogs: text('codexLogs', ''),
+    unity: flag('unity', false),
   }
 }
 

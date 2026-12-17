@@ -18,8 +18,10 @@ export const noteDrawn = (at: number) => {
   running.drawnAt = at
 }
 
-async function readComputer($: EngineInterface, root: string, codexLogs: string, at: number) {
-  const run = (command: string[]) => $.process.run([...command, codexLogs], { timeoutMs: READ_TIMEOUT_MS })
+const readerOptions = (cfg: Config) => [...(cfg.unity ? ['--unity'] : []), ...(cfg.codexLogs ? ['--codex-logs', cfg.codexLogs] : [])]
+
+async function readComputer($: EngineInterface, root: string, cfg: Config, at: number) {
+  const run = (command: string[]) => $.process.run([...command, ...readerOptions(cfg)], { timeoutMs: READ_TIMEOUT_MS })
   const reading = await readOnce(run, root, running.reader, at, parseSnap)
   running.reader = reading.reader
   const shown = shownOf(reading.outcome, running.reader.fails)
@@ -42,11 +44,11 @@ async function restoreDotnet($: EngineInterface) {
   if (kept && !(await getDotnet($))) await updateDotnet($, () => kept)
 }
 
-async function tick($: EngineInterface, root: string, codexLogs: string) {
+async function tick($: EngineInterface, root: string, cfg: Config) {
   if (running.isBusy || (await $.clock.now()) - running.drawnAt > IDLE_MS) return
   running.isBusy = true
   try {
-    await readComputer($, root, codexLogs, await $.clock.now())
+    await readComputer($, root, cfg, await $.clock.now())
     await restoreDotnet($)
   } finally {
     running.isBusy = false
@@ -58,10 +60,10 @@ export async function afterStart($: EngineInterface, e: { isInteractive: boolean
   if (!e.isInteractive) return
   await $.command.register({
     name: 'wavedeck',
-    description: 'Wavedeck, the live dashboard: open, close or reset',
-    argumentHint: '[open|close|reset]',
+    description: 'Wavedeck, the live dashboard: open, close, reset, or help with the icon font',
+    argumentHint: '[open|close|reset|font]',
   })
   if (cfg.openOnStart) void openPane($, cfg.paneColumns).catch(() => undefined)
   const root = (await $.process.hookEnv()).CLAUDE_PLUGIN_ROOT ?? ''
-  $.clock.every(PERIOD_MS, () => tick($, root, cfg.codexLogs))
+  $.clock.every(PERIOD_MS, () => tick($, root, cfg))
 }

@@ -2,6 +2,7 @@ import type { EngineInterface, Register } from 'claude-code'
 
 import { collect, refreshStatus, resetAll } from './collect'
 import { faultKey, parseConfig } from './core'
+import { FONT_HELP } from './font'
 import { openPane, paint, PANE } from './pane'
 import type { Env } from './pane'
 import { noteDrawn } from './start'
@@ -22,7 +23,7 @@ async function keepDotnetRun($: EngineInterface, ran: { result?: unknown; text?:
   if (project) await $.store.set(`dotnet:${project}`, run)
 }
 
-const USAGE = 'Usage: /wavedeck open shows the pane, close hides it, reset starts its agents, log and counts again.'
+const USAGE = 'Usage: /wavedeck open shows the pane, close hides it, reset starts its agents, log and counts again, font tells how to get the icons.'
 
 export const register: Register = (on, options) => {
   const cfg = parseConfig(options)
@@ -44,6 +45,7 @@ export const register: Register = (on, options) => {
       await refreshStatus($, cfg)
       return { text: 'Wavedeck forgot this session: agents, log, checks and counts start again.' }
     }
+    if (verb === 'font') return { text: FONT_HELP }
     if (verb !== 'open') return { text: USAGE }
     const opened = await openPane($, cfg.paneColumns)
     if (!opened.isPlaced) return { text: `Wavedeck is not shown yet: ${opened.reason}` }
