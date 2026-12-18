@@ -1720,3 +1720,24 @@ test('every area of the catalogue is translated: no language borrows a word of t
   // A function shared with English is a word left in English; a string may be the same on purpose (Git, %, ×).
   expect([borrowed(uk), borrowed(zhHans), Object.keys(uk).length, Object.keys(zhHans).length]).toEqual([[], [], Object.keys(en).length, Object.keys(en).length])
 })
+
+test('on the desktop app a run of signs stands in cells of its own, words stay text, and the pane still fits', async ($, on) => {
+  seat(on, DECK, reading(25))
+  const ui = await $.ui.mount({ ...pane(83), surface: 'desktop' })
+  let celled = 0
+  const loose: string[] = []
+  const walk = (node: any, inCell: boolean) => {
+    if (!node || typeof node !== 'object') return
+    if (node.type === 'Text') {
+      const text = (node.children ?? []).filter((c: unknown) => typeof c === 'string').join('')
+      if (inCell) celled += 1
+      else if (/[◔◴■⊙▣≡]/u.test(text) && !/[\p{L}\p{N}]/u.test(text)) loose.push(text)
+      return
+    }
+    const isCell = node.type === 'Box' && node.props?.width === 1
+    for (const child of node.children ?? []) walk(child, isCell)
+  }
+  walk(await ui.drawn(), false)
+  expect([celled > 20, loose, await has(ui, /Context/), await has(ui, /75%/)]).toEqual([true, [], true, true])
+  await ui.unmount()
+})

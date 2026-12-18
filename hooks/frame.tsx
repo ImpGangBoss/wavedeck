@@ -219,6 +219,7 @@ const span = (drawing: Drawing, text: string, draw: (core: string) => unknown) =
 export const pieces = (drawing: Drawing, given: Row, key = '', id = key) => {
   const { Box, Text, Button } = drawing.elements
   const isLabels = isLabelOnly(drawing)
+  const isDesktop = drawing.render.surface === 'desktop'
   // Where the name becomes a button with chrome, the row gives up the cells the chrome takes, so that it still fits.
   const name = key !== '' && isLabels ? given.findIndex(piece => !isLive(piece) && /[\p{L}]/u.test(piece.text)) : -1
   const named = name >= 0 ? given[name] : undefined
@@ -239,8 +240,11 @@ export const pieces = (drawing: Drawing, given: Row, key = '', id = key) => {
   )
   // Off the terminal a sign the face lacks (a bar's square, a chart's eighth, an icon) is drawn from another, wider face and
   // pushes the rest of its row off: each sign of a piece of art stands in a cell of its own, as the engine advises.
+  // The desktop app draws in a monospaced face of its own, which may lack these signs too: there a run of signs alone
+  // (an icon, a bar, a chart) stands in cells, and words stay text, as on the terminal.
+  const isCelled = (piece: Seg) => isLabels || (isDesktop && piece.text.trim() !== '' && !/[\p{L}\p{N}]/u.test(piece.text))
   const textsOf = (piece: Seg) =>
-    isLabels
+    isCelled(piece)
       ? gridParts(piece.text).flatMap(part =>
           part.isCell
             ? [

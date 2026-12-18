@@ -20,8 +20,13 @@ let waitTimer: Timer | null = null
 async function chime($: EngineInterface, cue: Cue) {
   const asset = `sounds/${cue}.wav`
   const { platform } = await $.session.info()
-  // `$.audio.play` has a player on macOS alone; elsewhere a chime of its own plays through Python.
-  if (platform === 'macos') return $.audio.play({ asset })
+  // `$.audio.play` has a player on macOS, and where the desktop app shows the session it is handed the clip and plays it
+  // itself, near the person even when the session runs elsewhere. A Windows or Linux terminal alone has no player: there a
+  // chime of its own plays through Python.
+  const surfaces = await Promise.resolve()
+    .then(() => $.session.surfaces())
+    .catch(() => [] as readonly string[])
+  if (platform === 'macos' || surfaces.includes('desktop')) return $.audio.play({ asset })
   const root = (await $.process.hookEnv()).CLAUDE_PLUGIN_ROOT ?? ''
   const names = [knownPython(), ...namesFor(root)].filter(name => name !== null)
   const sound = isWindowsRoot(root) ? `${root}\\sounds\\${cue}.wav` : `${root}/sounds/${cue}.wav`

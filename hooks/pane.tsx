@@ -116,7 +116,10 @@ const inlinePanel = (panel: Panel): Built => {
   const shownJobs = jobs.length > room ? jobs.slice(0, Math.max(0, room - 1)) : jobs
   const hidden = jobs.length - shownJobs.length
   const more = hidden > 0 && room > 0 ? [inside(panel, pieces(drawing, [seg(tr().commands.moreRunning(hidden), QUIET)]))] : []
-  const rows = [...alerts, ...gauges, ...shownJobs.flatMap(job => jobRows(panel, job)), ...more].slice(0, MOST_INLINE_ROWS)
+  // A widget (the desktop app's small form of a minimized pane) keeps to the rows it is given, its heading among them.
+  const isWidget = drawing.render.props.placement === 'widget'
+  const most = isWidget ? Math.max(0, Math.min(MOST_INLINE_ROWS, drawing.room - 1)) : MOST_INLINE_ROWS
+  const rows = [...alerts, ...gauges, ...shownJobs.flatMap(job => jobRows(panel, job)), ...more].slice(0, most)
   const top: Head = { title: TITLE, icon: ICON.wavedeck, color: CLAUDE, right: working(drawing.deck, drawing.now, headRoom(panel, TITLE)) }
   return { ...built(panel, [<Box width={panel.width}>{bareHeading(panel, top)}</Box>, ...rows], top), bottomOf: () => null }
 }
@@ -237,7 +240,10 @@ export async function paint($: EngineInterface, render: Render, elements: Elemen
   // After the last await: from here the drawing is built at once, so another surface drawing meanwhile cannot change the set.
   if (env.icons) setLook({ icons: iconsFor(render.surface, env.icons) })
   const { width } = drawing
-  const isInline = render.props.placement === 'inline' || render.props.placement === 'widget'
+  const isWidget = render.props.placement === 'widget'
+  const isInline = render.props.placement === 'inline' || isWidget
+  // A widget is a glance at a minimized pane: drawn still, as nothing there asks for the eye.
+  if (isWidget) Object.assign(drawing, { env: { ...drawing.env, isStill: true }, isWave: false })
   if (isInline) return drawnBare(drawing, inlinePanel(barePanel(drawing, width)))
   if (width < WIDE) return drawn(drawing, fullPanel(framedPanel(drawing, width, true), ALL_SECTIONS, 0))
   const side = Math.floor((width - 1) / 2)

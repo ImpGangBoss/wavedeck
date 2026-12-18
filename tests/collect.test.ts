@@ -1120,6 +1120,27 @@ hook('a wait that goes on is told once after a while; one answered before then i
   expect([early, told]).toEqual([[], ['Claude waits for your permission']])
 })
 
+for (const [surfaces, played] of [
+  [['terminal', 'desktop'], 'app'],
+  [['terminal'], 'python'],
+] as const) {
+  hook(`on Windows with ${surfaces.join(' and ')} the chime plays through ${played === 'app' ? 'the desktop app' : 'Python'}`, { options: { notify: 'waiting' } }, async ($, on) => {
+    const clock = engine(on)
+    const clips: string[] = []
+    const runs: string[] = []
+    on('session.state', (_$, e) => ({ status: e.status }))
+    on('ui.notify', () => ({ value: { isSent: true as const, channel: 'terminal_bell' as const } }))
+    on('session.info', () => ({ value: { transcriptPath: '', platform: 'windows' as const, isHosted: false } }) as never)
+    on('session.surfaces', () => ({ value: surfaces }) as never)
+    on('audio.play', (_$, e) => (clips.push(String((e as { clip?: { asset?: string } }).clip?.asset ?? JSON.stringify(e))), { value: undefined }) as never)
+    on('process.hookEnv', () => ({ value: { CLAUDE_PLUGIN_ROOT: 'C:\\plugin' } }) as never)
+    on('process.run', (_$, e) => (runs.push(JSON.stringify(e).includes('chime.py') ? 'chime' : 'other'), { value: { exitCode: 0, stdout: '', stderr: '' } }) as never)
+    await $.session.state({ status: 'waiting', waitingFor: 'permission prompt' } as never)
+    await clock.advance(16_000)
+    expect([clips, runs.includes('chime')]).toEqual(played === 'app' ? [['sounds/waiting.wav'], false] : [[], true])
+  })
+}
+
 hook('with notify off nothing is told, however long the wait', { options: { notify: 'off' } }, async ($, on) => {
   const clock = engine(on)
   const told: string[] = []

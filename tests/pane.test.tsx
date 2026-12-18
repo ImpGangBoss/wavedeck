@@ -551,6 +551,17 @@ test('inline above the prompt only a heading line and up to 7 rows are drawn, at
   }
 })
 
+test('a widget on the desktop app keeps to the rows it is given and is drawn still', async ($, on) => {
+  await busySession($, on)
+  for (const bodyRows of [3, 5, 8]) {
+    const base = pane(64)
+    const ui = await $.ui.mount({ ...base, props: { ...base.props, placement: 'widget', scroll: { offset: 0, bodyRows } }, surface: 'desktop' })
+    const tree = await ui.drawn()
+    expect([bodyRows, heightOf(tree) <= bodyRows, spillsOf(tree, 64), (await ui.findAll({ type: 'Client' })).length]).toEqual([bodyRows, true, [], 0])
+    await ui.unmount()
+  }
+})
+
 test('a blank row stands under the alerts where the pane has air, and the agents say whose they are', async ($, on) => {
   await busySession($, on)
   const ui = await mountAt($, 119, 'terminal')
