@@ -33,7 +33,7 @@ jobs:
           # writes in the release notes: move them together. Each test draws against its own engine's element
           # table, so a prop or event newer than this fails here, not in a session.
           - os: ubuntu-latest
-            claude-code: 2.1.331
+            claude-code: 2.1.333
           # The newest pinned, whose API types tsc checks against.
           - os: ubuntu-latest
             claude-code: 2.1.352

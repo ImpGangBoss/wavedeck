@@ -9,6 +9,7 @@ What users of such panes ask for most: to know when the session waits for them, 
 - **Limits you can trust.** A limit read more than 10 minutes ago says `as of` and its time, since other sessions may have used more. Its details give the pace of the last half hour beside the one of the whole window, which catches a burst after a quiet hour. A gateway's spend limit has a row of its own.
 - **What fills the context.** Context unfolds into its categories as Claude Code estimates them: messages, tools, MCP, memory files and more, the biggest first.
 - **The cache.** Cost unfolds into how much of the input the prompt cache served this session and last turn, until when it is warm and why it last missed. An agent unfolds into its share of the session's input tokens.
+- Claude Code 2.1.333 or later is needed: it is the first to tell mods whether the session works, waits or rests.
 
 ## 0.12.1
 

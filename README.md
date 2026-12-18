@@ -2,7 +2,7 @@
 
 [![CI](https://github.com/ImpGangBoss/wavedeck/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/ImpGangBoss/wavedeck/actions/workflows/ci.yml)
 [![Release](https://img.shields.io/github/v/release/ImpGangBoss/wavedeck)](https://github.com/ImpGangBoss/wavedeck/releases/latest)
-[![Claude Code 2.1.331 or later](https://img.shields.io/badge/Claude_Code-%E2%89%A5_2.1.331-d97757)](#install)
+[![Claude Code 2.1.333 or later](https://img.shields.io/badge/Claude_Code-%E2%89%A5_2.1.333-d97757)](#install)
 [![MIT license](https://img.shields.io/github/license/ImpGangBoss/wavedeck)](LICENSE)
 
 **Your Claude Code session at a glance, beside the chat.** Context, limits, agents, permission checks, git and your computer in one calm pane, plus Codex and `dotnet` tests where you use them.
@@ -17,7 +17,7 @@
 
 ## Install
 
-Inside Claude Code 2.1.331 or later:
+Inside Claude Code 2.1.333 or later:
 
 ```
 /plugin marketplace add ImpGangBoss/wavedeck
@@ -171,7 +171,7 @@ While the pane is on screen, a Python script reads the computer every three seco
 
 ## Troubleshooting
 
-- **No pane, or an empty one:** check that `claude --version` is 2.1.331 or later, then run `/reload-plugins` and `/wavedeck`. Below 144 columns Claude Code does not open a pane by itself; the command does.
+- **No pane, or an empty one:** check that `claude --version` is 2.1.333 or later, then run `/reload-plugins` and `/wavedeck`. Below 144 columns Claude Code does not open a pane by itself; the command does.
 - **Boxes instead of icons:** your terminal's font has no Nerd Font icons. Run `/wavedeck font`, or set `icons` to `plain`.
 - **A drawing error:** the transcript has a line that starts with `wavedeck:`. Please open an issue with it.
 

@@ -42,7 +42,7 @@ jobs:
 
           ## Install
 
-          Inside Claude Code 2.1.331 or later:
+          Inside Claude Code 2.1.333 or later:
 
           \`\`\`
           /plugin marketplace add $GITHUB_REPOSITORY
