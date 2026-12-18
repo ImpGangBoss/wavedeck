@@ -65,6 +65,18 @@ export const recentFact = (trail: LimitPoint[], percent: number, resetsAt: numbe
   return [fact(name, words.recentUsedByThen(Math.round(atReset)), shade(atReset, TEXT))]
 }
 
+/** A window is told of before it runs out only once it is half used: earlier the pace of half an hour says little. */
+export const WARN_FROM = 50
+
+/** When a window past half used runs out before it resets, at the pace of its recent half hour; null when it lasts. */
+export const runsOutAt = (trail: LimitPoint[], percent: number, resetsAt: number | null, now: number): number | null => {
+  if (percent < WARN_FROM || percent >= 100 || !resetsAt || resetsAt <= now) return null
+  const recent = recentRate(trail, now)
+  if (!recent || recent.rate === 0) return null
+  const at = now + (100 - percent) / recent.rate
+  return at < resetsAt ? at : null
+}
+
 export const passed = (resetsAt: number | null | undefined, lengthMs: number, now: number) =>
   !resetsAt || resetsAt <= now ? null : 100 - ((resetsAt - now) / lengthMs) * 100
 

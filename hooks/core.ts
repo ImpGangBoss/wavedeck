@@ -12,6 +12,7 @@ import type {
   Loop,
   Main,
   Moment,
+  PastTurn,
   Receipt,
   Roster,
   Tally,
@@ -132,6 +133,21 @@ export const normalizeReceipt = (stored: unknown): Receipt | null => {
   if (!stored) return null
   const receipt = normalize(NO_RECEIPT, stored)
   return { ...receipt, input: normalize(NO_INPUT, receipt.input) }
+}
+
+const NO_PAST_TURN: PastTurn = { endedAt: 0, durationMs: 0, edits: 0, errors: 0, costDelta: null, reason: '' }
+/** How many ended turns the history keeps. */
+export const TURNS_KEPT = 10
+
+export const normalizeTurns = (stored: unknown): PastTurn[] =>
+  listOf<unknown>(stored)
+    .map(turn => normalize(NO_PAST_TURN, turn))
+    .slice(-TURNS_KEPT)
+
+/** The history with a turn that has just ended, as `receiptOf` gave it. */
+export const turnsAfter = (turns: PastTurn[], receipt: Receipt, endedAt: number): PastTurn[] => {
+  const { durationMs, edits, errors, costDelta, reason } = receipt
+  return [...turns, { endedAt, durationMs, edits, errors, costDelta, reason }].slice(-TURNS_KEPT)
 }
 
 export const normalizeGate = (stored: unknown): Gate => {

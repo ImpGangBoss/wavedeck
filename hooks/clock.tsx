@@ -1,5 +1,6 @@
 import type { ClientModule } from 'claude-code'
 
+import { followFocus } from './focus'
 import { setLook } from './look'
 import type { Look } from './look'
 import { took } from './row'
@@ -9,6 +10,7 @@ type Ref = { now: number; ticks: number }
 
 const Clock: ClientModule<Props, { ref: Ref }> = (props, surface) => {
   if (props.look) setLook(props.look)
+  followFocus(surface)
   const { Text } = surface.elements
   const ref = surface.state?.ref ?? { now: props.now, ticks: 0 }
   if (props.now !== ref.now) {

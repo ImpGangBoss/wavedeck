@@ -241,7 +241,10 @@ const limitItem = (deck: Deck, grid: Grid, now: number, name: string, lengthMs: 
   }
 }
 
-const lastTurnWord = (receipt: NonNullable<Deck['receipt']>) =>
+/** How many turns before the last the details of Cost list. */
+const EARLIER_TURNS = 4
+
+const lastTurnWord = (receipt: Pick<NonNullable<Deck['receipt']>, 'costDelta' | 'durationMs' | 'edits' | 'errors'>) =>
   tr().session.lastTurnWas(receipt.costDelta ? usd(receipt.costDelta) : null, took(receipt.durationMs), receipt.edits, receipt.errors)
 
 const percentWord = (share: number | null) => (share === null ? null : `${Math.round(share)}%`)
@@ -275,8 +278,13 @@ const costItem = (deck: Deck, room: number, now: number): Item | null => {
   const row: Row = [...lead(ICON.cost, words.cost), seg(costUsd !== null ? usd(costUsd) : '—', TEXT)]
   const last = deck.receipt
   const lastTurn = last ? [fact(words.lastTurn, lastTurnWord(last))] : []
+  // The turns before the last, newest first, each by the time it ended: where the session's cost and time went.
+  const earlier = deck.turns
+    .slice(last ? -EARLIER_TURNS - 1 : -EARLIER_TURNS, last ? -1 : undefined)
+    .reverse()
+    .map(turn => fact(hhmm(turn.endedAt), lastTurnWord(turn)))
   const session = deck.main.steps > 0 ? [fact(words.thisSession, words.sessionCost(usd(costUsd ?? 0), deck.main.steps))] : []
-  return { key: 'cost', row, more: moreOf(row, room + LEAD_WIDTH, [...session, ...lastTurn, ...cacheFacts(deck, now), ...modelFacts(deck)]) }
+  return { key: 'cost', row, more: moreOf(row, room + LEAD_WIDTH, [...session, ...lastTurn, ...earlier, ...cacheFacts(deck, now), ...modelFacts(deck)]) }
 }
 
 /**

@@ -135,6 +135,9 @@ export type Receipt = {
   input: Input
 }
 
+/** A main turn that has ended, as the history of turns keeps it: the newest last. */
+export type PastTurn = { endedAt: number; durationMs: number; edits: number; errors: number; costDelta: number | null; reason: string }
+
 export type Roster = { architectTypes: string[] }
 
 export type UnityState =
@@ -229,6 +232,7 @@ declare module 'claude-code' {
       log: LogLine[]
       turn: Turn
       receipt: Receipt | null
+      turns: PastTurn[]
       roster: Roster
       snap: Shaped<Snap | null>
       open: Shaped<Open>

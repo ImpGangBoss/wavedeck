@@ -1,5 +1,6 @@
 import type { ClientModule } from 'claude-code'
 
+import { followFocus } from './focus'
 import { COLORS, setLook, TRACK } from './look'
 import type { Look } from './look'
 import { mix } from './row'
@@ -15,6 +16,7 @@ const FLASH = 10
 
 const Sign: ClientModule<Props, { ref: Ref }> = (props, surface) => {
   if (props.look) setLook(props.look)
+  followFocus(surface)
   const { Text } = surface.elements
   const ref = surface.state?.ref ?? { step: 0 }
   if (surface.state === undefined) {

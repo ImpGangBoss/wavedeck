@@ -86,13 +86,13 @@ What needs you stands at the top in red: a failed test, a limit, memory or a dis
 
 ![The heading in yellow: waits for you 0:40, for a permission](docs/media/waits.png)
 
-When Claude waits for your permission or an answer, the heading turns yellow and says so at once, with how long it has waited, and the frame's light stops. After 15 seconds Wavedeck tells you by a notification and a short chime, so a session does not stand still while you are away. The frame has a switch for each: press `✉ notify` or `♪ sound` to turn it off, again to turn it on. They stay as you leave them.
+When Claude waits for your permission or an answer, the heading turns yellow and says so at once, with how long it has waited, and the frame's light stops. After 15 seconds Wavedeck tells you by a notification and a short chime, so a session does not stand still while you are away. While you look at the window it stays quiet, and tells you as you look away (where the terminal reports its focus). It also tells you once when the 5-hour or 7-day limit, past half used, would run out before it resets at the pace of the last half hour. The frame has a switch for each: press `✉ notify` or `♪ sound` to turn it off, again to turn it on. They stay as you leave them.
 
 ### Where did the usage go?
 
 - **Context** unfolds into what fills it: messages, tools, MCP, memory files, as Claude Code estimates them.
 - **5 hours** and **7 days** also give the pace of the last half hour, which catches a burst that the average over the window hides. A limit read more than 10 minutes ago says `as of` and its time: other sessions may have used more since. A gateway's spend limit has a row of its own.
-- **Cost** unfolds into how much of the input the prompt cache served, this session and last turn, until when the cache is warm and why it last missed.
+- **Cost** unfolds into the last turns, each with its cost, length and edits, and how much of the input the prompt cache served, this session and last turn, until when the cache is warm and why it last missed.
 - **An agent** unfolds into its share of the session's input tokens.
 
 ## Reading the pane

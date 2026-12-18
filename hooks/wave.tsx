@@ -1,5 +1,6 @@
 import type { ClientModule } from 'claude-code'
 
+import { followFocus } from './focus'
 import { lightAt, lineOf } from './live'
 import type { Corner, Edge } from './live'
 import { setLook } from './look'
@@ -27,6 +28,7 @@ const LEVELS = 32
 
 const Wave: ClientModule<Props, { seconds: number }> = (props, surface) => {
   if (props.look) setLook(props.look)
+  followFocus(surface)
   const { Box, Text } = surface.elements
   const now = () => Date.now() / 1000
   if (surface.state === undefined) {

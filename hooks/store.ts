@@ -1,7 +1,9 @@
 import { atom, read, update } from 'claude-code'
 import type { EngineInterface } from 'claude-code'
 
-import type { AgentCard, Architect, Gate, LogLine, Loop, Main, Open, Receipt, Roster, Snap, Switches, TestRun, Turn, Usage } from '../types'
+import type {
+  AgentCard, Architect, Gate, LogLine, Loop, Main, Open, PastTurn, Receipt, Roster, Snap, Switches, TestRun, Turn, Usage,
+} from '../types'
 import {
   DEFAULT_ARCHITECT, DEFAULT_GATE, DEFAULT_MAIN, DEFAULT_ROSTER, DEFAULT_TURN, DEFAULT_USAGE,
   listOf, normalizeArchitect, normalizeCard, normalizeGate, normalizeMain, normalizeRoster, normalizeTurn, normalizeUsage,
@@ -31,6 +33,7 @@ const loops = atom({ plugin: 'wavedeck', key: 'loops' } as const, [])
 const log = atom({ plugin: 'wavedeck', key: 'log' } as const, [])
 const turn = atom({ plugin: 'wavedeck', key: 'turn' } as const, DEFAULT_TURN)
 const receipt = atom({ plugin: 'wavedeck', key: 'receipt' } as const, null)
+const turns = atom({ plugin: 'wavedeck', key: 'turns' } as const, [])
 const roster = atom({ plugin: 'wavedeck', key: 'roster' } as const, DEFAULT_ROSTER)
 
 // Every read goes through a normaliser, so a half-written value still reads.
@@ -58,9 +61,9 @@ export async function getRoster($: EngineInterface): Promise<Roster> {
 
 /** Everything the pane draws from the session. */
 export async function readDeck($: EngineInterface): Promise<Deck> {
-  const [rawMain, rawUsage, rawGate, rawAgents, rawLoops, rawLog, rawTurn, rawReceipt, rawArchitect] = await Promise.all([
+  const [rawMain, rawUsage, rawGate, rawAgents, rawLoops, rawLog, rawTurn, rawReceipt, rawTurns, rawArchitect] = await Promise.all([
     read($, main), read($, usage), read($, gate), read($, agents), read($, loops), read($, log), read($, turn), read($, receipt),
-    read($, architect),
+    read($, turns), read($, architect),
   ])
   return deckOf({
     main: rawMain,
@@ -71,6 +74,7 @@ export async function readDeck($: EngineInterface): Promise<Deck> {
     log: rawLog,
     turn: rawTurn,
     receipt: rawReceipt,
+    turns: rawTurns,
     architect: rawArchitect,
   })
 }
@@ -102,6 +106,9 @@ export function updateTurn($: EngineInterface, change: (turn: Turn) => Turn) {
 }
 export function updateReceipt($: EngineInterface, change: (receipt: Receipt | null) => Receipt | null) {
   return update($, receipt, change)
+}
+export function updateTurns($: EngineInterface, change: (turns: PastTurn[]) => PastTurn[]) {
+  return update($, turns, change)
 }
 export function updateRoster($: EngineInterface, change: (roster: Roster) => Roster) {
   return update($, roster, change)

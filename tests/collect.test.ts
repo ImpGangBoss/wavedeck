@@ -293,7 +293,7 @@ const probe: Plugin = {
   register(on) {
     on('ui.render', { component: 'Pane', requestId: 'probe' }, async ($, e) => {
       const { Text } = $.ui.resolve(e)
-      const [main, usage, gate, agents, loops, log, turn, receipt, architect] = await Promise.all([
+      const [main, usage, gate, agents, loops, log, turn, receipt, turns, architect] = await Promise.all([
         $.state.get({ plugin: 'wavedeck', key: 'main' } as const),
         $.state.get({ plugin: 'wavedeck', key: 'usage' } as const),
         $.state.get({ plugin: 'wavedeck', key: 'gate' } as const),
@@ -302,6 +302,7 @@ const probe: Plugin = {
         $.state.get({ plugin: 'wavedeck', key: 'log' } as const),
         $.state.get({ plugin: 'wavedeck', key: 'turn' } as const),
         $.state.get({ plugin: 'wavedeck', key: 'receipt' } as const),
+        $.state.get({ plugin: 'wavedeck', key: 'turns' } as const),
         $.state.get({ plugin: 'wavedeck', key: 'architect' } as const),
       ])
       const stored = {
@@ -313,6 +314,7 @@ const probe: Plugin = {
         log: log.value,
         turn: turn.value,
         receipt: receipt.value,
+        turns: turns.value,
         architect: architect.value,
       }
       return h(Text, {}, JSON.stringify(stored)) as RenderElement
@@ -1140,6 +1142,83 @@ for (const [surfaces, played] of [
     expect([clips, runs.includes('chime')]).toEqual(played === 'app' ? [['sounds/waiting.wav'], false] : [[], true])
   })
 }
+
+hook('every main turn that ends joins the history of turns, the newest last, and a reset clears it', async ($, on) => {
+  const clock = engine(on)
+  on('session.end', () => ({ sessionId: 's' }) as never)
+  for (const [id, ms] of [['H1', 2000], ['H2', 65_000]] as const) {
+    await $.turn.start({ text: 'go', turnId: id })
+    await clock.advance(ms)
+    await $.turn.complete({ answer: '', durationMs: ms, isAborted: false, turnId: id, reason: 'answer' })
+  }
+  const kept = (await stored($)).turns.map(turn => [turn.durationMs, turn.reason])
+  await $.session.end({ reason: 'clear' } as never)
+  expect([kept, (await stored($)).turns]).toEqual([[[2000, 'answer'], [65_000, 'answer']], []])
+})
+
+/** The pane at work, whose moving parts report the window's focus as the person leaves it and comes back. */
+const paneAtWork = async ($: Kit) => {
+  await $.turn.start({ text: 'go', turnId: 'F1' })
+  const props = { title: 'Wavedeck', isFocused: false, bodyColumns: 62, placement: 'dock', scroll: { offset: 0, bodyRows: 40 }, view: {} }
+  const ui = await $.ui.mount({ plugin: 'wavedeck', component: 'Pane', requestId: 'wavedeck', surface: 'terminal', props } as never)
+  // The kit's drawing has it, though its type leaves it out.
+  const window = ui as never as { setWindowFocused: (isFocused: boolean) => Promise<void> }
+  return { post: ({ focus }: { focus: boolean }) => window.setWindowFocused(focus) }
+}
+
+hook('a wait is not told while the person looks at the window, and is told as they look away', { options: { notify: 'waiting' } }, async ($, on) => {
+  const clock = engine(on)
+  const told: string[] = []
+  on('session.state', (_$, e) => ({ status: e.status }))
+  on('ui.notify', (_$, e) => (told.push(e.text), { value: { isSent: true as const, channel: 'terminal_bell' as const } }))
+  const ui = await paneAtWork($)
+  // The window reports its focus: it was left once and is looked at again.
+  await ui.post({ focus: false })
+  await ui.post({ focus: true })
+  await $.session.state({ status: 'waiting', waitingFor: 'permission prompt' } as never)
+  await clock.advance(30_000)
+  const whileLooking = [...told]
+  await ui.post({ focus: false })
+  await clock.advance(1000)
+  await ui.post({ focus: true })
+  await ui.post({ focus: false })
+  expect([whileLooking, told]).toEqual([[], ['Claude waits for your permission']])
+})
+
+hook('a window that never reported losing the focus is no reason to keep quiet', { options: { notify: 'waiting' } }, async ($, on) => {
+  const clock = engine(on)
+  const told: string[] = []
+  on('session.state', (_$, e) => ({ status: e.status }))
+  on('ui.notify', (_$, e) => (told.push(e.text), { value: { isSent: true as const, channel: 'terminal_bell' as const } }))
+  const ui = await paneAtWork($)
+  await ui.post({ focus: true })
+  await $.session.state({ status: 'waiting', waitingFor: 'permission prompt' } as never)
+  await clock.advance(16_000)
+  expect(told).toEqual(['Claude waits for your permission'])
+})
+
+hook('a limit that runs out before its reset at the recent pace is told once; one that lasts never is', { options: { notify: 'waiting' } }, async ($, on) => {
+  const clock = engine(on)
+  const told: string[] = []
+  on('session.measure', (_$, e) => ({ changed: e.changed }))
+  on('ui.notify', (_$, e) => (told.push(e.text), { value: { isSent: true as const, channel: 'terminal_bell' as const } }))
+  const resetsAt = new Date(4 * 3_600_000).toISOString()
+  const weekResets = new Date(6 * 86_400_000).toISOString()
+  // 5 hours: 40% to 70% in 20 minutes, at 2 hours to its reset: at that pace it ends in 20 more minutes. The week moves slowly.
+  for (const [minutes, five, week] of [[0, 40, 55], [10, 55, 55], [20, 70, 55], [25, 72, 55]] as const) {
+    await clock.advance(minutes === 0 ? 2 * 3_600_000 : 5 * 60_000 * (minutes === 25 ? 1 : 2))
+    await $.session.measure({
+      context: { window: 200_000 },
+      rateLimits: [
+        { kind: 'five_hour', percentUsed: five, resetsAt },
+        { kind: 'seven_day', percentUsed: week, resetsAt: weekResets },
+      ],
+      changed: ['rateLimits'],
+    })
+    await clock.advance(10)
+  }
+  expect([told.length, /5 hours limit runs out about/.test(told[0] ?? ''), told.some(text => /7 days/.test(text))]).toEqual([1, true, false])
+})
 
 hook('with notify off nothing is told, however long the wait', { options: { notify: 'off' } }, async ($, on) => {
   const clock = engine(on)

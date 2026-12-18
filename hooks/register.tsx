@@ -5,6 +5,7 @@ import { faultKey, parseConfig } from './core'
 import { chooseLanguage, tr } from './text'
 import { SIGN_CELLS } from './frame'
 import { FONT_HELP } from './font'
+import { noteFocus } from './notify'
 import { openPane, paint, PANE } from './pane'
 import type { Env } from './pane'
 import { noteDrawn } from './start'
@@ -70,8 +71,10 @@ export const register: Register = (on, options) => {
 
   // A press on a moving part, which no button can hold.
   on('ui.message', async ($, e, next) => {
-    const row = (e.data as { row?: unknown } | null)?.row
-    if (typeof row === 'string' && row) await toggle($, row)
+    const data = e.data as { row?: unknown; focus?: unknown } | null
+    if (typeof data?.row === 'string' && data.row) await toggle($, data.row)
+    // A moving part says that the window lost the focus or got it back.
+    if (typeof data?.focus === 'boolean') await noteFocus($, cfg, data.focus)
     return next(e)
   })
 

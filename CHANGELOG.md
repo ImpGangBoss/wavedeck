@@ -1,5 +1,13 @@
 # Changelog
 
+## Unreleased
+
+- **Quiet while you look.** A wait is told by notification and chime only when you are not looking at the window, and as soon as you look away; a terminal that does not report its focus is told as before.
+- **A limit told before it runs out.** Once the 5-hour or 7-day limit is half used and the pace of its last half hour would end it before its reset, a notification says when, once for that window.
+- **The last turns.** Cost unfolds into the turns before the last too, newest first: when each ended, its cost, length and edits.
+- **Plain signs that do not look alike.** The column of the session had four circles; 5 hours is now an hourglass `⧖`, 7 days a grid `⊞` and the permission checks a flag `⚑`.
+- **Chinese as Claude Code's own docs say it:** 成本 for the cost and 上下文窗口 for the context window, beside 代理 for an agent and token kept as it is.
+
 ## 0.14.0
 
 Wavedeck speaks Ukrainian and Chinese, says each thing once, and moves only when there is something to see.

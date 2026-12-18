@@ -20,7 +20,7 @@ export const session: Catalogue['session'] = {
   atThisPace: '按此速度',
   compactsIn: (time: string) => `约${time}后压缩`,
   fullIn: (time: string) => `约${time}后占满`,
-  modelWindow: '模型窗口',
+  modelWindow: '上下文窗口',
   compacted: '已压缩',
   compactedTimes: (times: number, isEstimate: boolean, lastAt: string | null) =>
     `${times} 次${isEstimate ? '（估算）' : ''}${lastAt ? `，最近一次 ${lastAt}` : ''}`,
@@ -50,7 +50,7 @@ export const session: Catalogue['session'] = {
   reset: '已重置',
   asOf: (time: string) => `截至 ${time}`,
 
-  cost: '费用',
+  cost: '成本',
   lastTurn: '上一轮',
   lastTurnWas: (cost: string | null, took: string, edits: number, errors: number) =>
     `${cost ? `${cost}，` : ''}${took}，${edits} 处编辑，${errors} 个错误`,

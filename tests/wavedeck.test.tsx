@@ -23,7 +23,7 @@ import { lightAt, lineOf, placeOf, roundOf, waveOf } from '../hooks/live'
 import { COLORS, GLYPH, ICON, PALETTES, setLook, SIGN_SETS } from '../hooks/look'
 import { machineItem, machineRows } from '../hooks/machine'
 import { checkItem, dotnetRun, testItem } from '../hooks/results'
-import { cut, fitRow, flow, isLive, lengthOf, padLeft, padTo, RED_FROM, seg as piece, shortenRow, widthOf, wrap } from '../hooks/row'
+import { cut, fitRow, flow, hhmm, isLive, lengthOf, padLeft, padTo, RED_FROM, seg as piece, shortenRow, widthOf, wrap } from '../hooks/row'
 import { gridParts } from '../hooks/frame'
 import { contextItem, contextOf, gitItem, minutesLeft, sessionRows, working } from '../hooks/session'
 
@@ -1673,12 +1673,12 @@ test('an emoji is measured as a terminal draws it, as one picture of two cells, 
     widthOf('❤\ufe0f'),
     widthOf('🇺🇦'),
     widthOf('❤'),
-    widthOf('● ✓ ✗ ◆ ▪ ⊙ ◕ ↑ ✉'),
+    widthOf('● ✓ ✗ ◆ ▪ ⚑ ⧖ ⊞ ◕ ↑ ✉'),
     cut('a👩\u200d💻b', 3),
     cut('🇺🇦🇺🇦', 3),
     cut('abc', 0),
     cut('abc', -1),
-  ]).toEqual([2, 2, 2, 2, 2, 2, 2, 1, 17, 'a…', '🇺🇦…', '', ''])
+  ]).toEqual([2, 2, 2, 2, 2, 2, 2, 1, 21, 'a…', '🇺🇦…', '', ''])
 })
 
 test('a long text in Chinese wraps in one pass: fast, at most 8 lines, the last ending in …', () => {
@@ -1752,7 +1752,7 @@ test('on the desktop app a run of signs stands in cells of its own, words stay t
     if (node.type === 'Text') {
       const text = (node.children ?? []).filter((c: unknown) => typeof c === 'string').join('')
       if (inCell) celled += 1
-      else if (/[◔◴■⊙▣≡]/u.test(text) && !/[\p{L}\p{N}]/u.test(text)) loose.push(text)
+      else if (/[◔⧖⊞■⚑▣≡]/u.test(text) && !/[\p{L}\p{N}]/u.test(text)) loose.push(text)
       return
     }
     const isCell = node.type === 'Box' && node.props?.width === 1
@@ -1764,5 +1764,36 @@ test('on the desktop app a run of signs stands in cells of its own, words stay t
   const isText = logs.some(text => /signs drawn as text/.test(text))
   expect([await has(ui, /Context/), await has(ui, /75%/), await has(ui, /could not draw/)]).toEqual([true, true, false])
   expect(isText ? [celled, loose.length > 0] : [celled > 20, loose]).toEqual(isText ? [0, true] : [true, []])
+  await ui.unmount()
+})
+
+test('the details of Cost list the turns before the last, newest first, each by the time it ended', async ($, on) => {
+  const past = (minutesAgo: number, durationMs: number, edits: number, costDelta: number | null) => ({
+    endedAt: NOW - minutesAgo * MIN,
+    durationMs,
+    edits,
+    errors: 0,
+    costDelta,
+    reason: 'answer',
+  })
+  const turns = [past(40, 30_000, 1, null), past(30, 90_000, 2, 0.4), past(20, 120_000, 3, 0.25), past(1, 60_000, 5, 0.84)]
+  const receipt = { durationMs: 60_000, agents: 0, edits: 5, errors: 0, costDelta: 0.84, reason: 'answer', input: { read: 0, written: 0, fresh: 0 } }
+  seat(on, { ...DECK, receipt, turns }, reading(25))
+  let ui = await $.ui.mount(pane(100))
+  await ui.press({ key: 'cost' })
+  await ui.unmount()
+  ui = await $.ui.mount(pane(100))
+  const time = (minutesAgo: number) => hhmm(NOW - minutesAgo * MIN)
+  // Details come out of moving parts, one for each row: the place of the first one that holds the text.
+  const placeOf = async (text: string) => {
+    for (let i = 0; i < 16; i += 1) {
+      const found = await ui.find({ type: 'Text', text: new RegExp(text), in: `more-cost-${i}` }).catch(() => undefined)
+      if (found !== undefined) return i
+    }
+    return -1
+  }
+  const [last, before, older, oldest, again] = [await placeOf('Last turn'), await placeOf(time(20)), await placeOf(time(30)), await placeOf(time(40)), await placeOf(time(1))]
+  // The last turn under its own name, then the one before it and the one before that; the last is not listed twice.
+  expect([last >= 0, before > last, older > before, oldest > older, again]).toEqual([true, true, true, true, -1])
   await ui.unmount()
 })

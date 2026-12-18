@@ -1,7 +1,8 @@
 import {
-  listOf, normalizeArchitect, normalizeCard, normalizeGate, normalizeLog, normalizeMain, normalizeReceipt, normalizeTurn, normalizeUsage,
+  listOf, normalizeArchitect, normalizeCard, normalizeGate, normalizeLog, normalizeMain, normalizeReceipt, normalizeTurn, normalizeTurns,
+  normalizeUsage,
 } from './core'
-import type { AgentCard, Architect, Gate, LogLine, Loop, Main, Receipt, Turn, Usage } from '../types'
+import type { AgentCard, Architect, Gate, LogLine, Loop, Main, PastTurn, Receipt, Turn, Usage } from '../types'
 
 export type Card = AgentCard
 export type Line = LogLine
@@ -16,6 +17,8 @@ export type Deck = {
   log: Line[]
   turn: Turn
   receipt: Receipt | null
+  /** The main turns that have ended, the newest last. */
+  turns: PastTurn[]
   architect: Architect
 }
 
@@ -35,5 +38,6 @@ export const deckOf = (raw: Partial<Record<keyof Deck, unknown>>): Deck => ({
   log: normalizeLog(raw.log),
   turn: normalizeTurn(raw.turn),
   receipt: normalizeReceipt(raw.receipt),
+  turns: normalizeTurns(raw.turns),
   architect: normalizeArchitect(raw.architect),
 })

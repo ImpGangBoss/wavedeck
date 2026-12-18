@@ -37,6 +37,7 @@ import {
   normalizeMain,
   normalizeRoster,
   normalizeTurn,
+  normalizeTurns,
   normalizeUsage,
   noteTool,
   promptLine,
@@ -51,16 +52,17 @@ import {
   stepSpeed,
   stripControl,
   trailAfter,
+  turnsAfter,
   waitingAfter,
 } from './core'
 import type { Config } from './core'
-import { followWait, tellTurnEnd } from './notify'
+import { followLimits, followWait, tellTurnEnd } from './notify'
 import { afterStart } from './start'
 import { statusText } from './status'
 import {
   CLOSED, getArchitect, getCards, getGate, getMain, getRoster, getTurn, getUsage,
   updateAgents, updateArchitect, updateGate, updateLoops, updateLog, updateMain, updateOpen, updateReceipt, updateRoster, updateTurn,
-  updateUsage,
+  updateTurns, updateUsage,
 } from './store'
 import { tr } from './text'
 
@@ -115,6 +117,7 @@ export async function resetAll($: EngineInterface) {
   await updateLog($, () => [])
   await updateTurn($, () => DEFAULT_TURN)
   await updateReceipt($, () => null)
+  await updateTurns($, () => [])
   await updateOpen($, () => CLOSED)
   // The context gauge waits for the next measurement rather than showing the pre-clear fill.
   await updateUsage($, usage => ({ ...normalizeUsage(usage), pct: null, tokens: null }))
@@ -226,6 +229,8 @@ function watchSession(on: On, cfg: Config) {
       }
     })
     if (e.changed.includes('context') || e.changed.includes('rateLimits')) await refreshStatus($, cfg)
+    // Not awaited: a chime plays for a second, and the measurement must not wait for it.
+    if (e.changed.includes('rateLimits')) void getUsage($).then(usage => followLimits($, cfg, usage)).catch(() => undefined)
     const done = await next(e)
     if (isClaimed) {
       await readCompactWindow($, e.context.window)
@@ -399,6 +404,8 @@ async function finishMainTurn($: EngineInterface, cfg: Config, e: { durationMs: 
     reason: e.reason,
   })
   await updateReceipt($, () => receipt)
+  const now = await $.clock.now()
+  await updateTurns($, stored => turnsAfter(normalizeTurns(stored), receipt, now))
   await updateMain($, main => ({ ...normalizeMain(main), isRunning: false }))
   await refreshStatus($, cfg)
   // Not awaited: a chime plays for a second, and the turn's end must not wait for it.
