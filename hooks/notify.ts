@@ -7,6 +7,7 @@ import { isWindowsRoot, namesFor, PYTHON_FLAGS } from './reader'
 import { took } from './row'
 import { knownPython } from './start'
 import { getMain, getSnap, getSwitches } from './store'
+import { tr } from './text'
 
 type Cue = 'waiting' | 'done'
 
@@ -59,5 +60,5 @@ export function followWait($: EngineInterface, cfg: Config, waiting: Main['waiti
 
 export async function tellTurnEnd($: EngineInterface, cfg: Config, turn: { durationMs: number; reason: string }) {
   if (cfg.notify !== 'waiting-and-done' || turn.durationMs < LONG_TURN_MS || turn.reason === 'aborted') return
-  await tell($, `Claude is done after ${took(turn.durationMs)}`, 'done')
+  await tell($, tr().notify.doneAfter(took(turn.durationMs)), 'done')
 }

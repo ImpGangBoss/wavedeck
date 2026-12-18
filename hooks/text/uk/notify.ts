@@ -1,5 +1,6 @@
 import type { Catalogue } from '..'
-import { en } from '../en'
 
-/** Until translated, the English words stand in. */
-export const notify: Catalogue['notify'] = en.notify
+/** Що каже сповіщення. */
+export const notify: Catalogue['notify'] = {
+  doneAfter: took => `Claude завершив за ${took}`,
+}
