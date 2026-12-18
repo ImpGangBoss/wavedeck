@@ -4,7 +4,7 @@ import { TEXT, LABEL, QUIET, TRACK, GOOD, ICON, GLYPH, COLORS } from './look'
 import type { Grid } from './grid'
 import { when } from './limits'
 import { sign } from './live'
-import { cut, fact, flat, hhmm, isLive, isSameDay, lead, LEAD_WIDTH, lengthOf, NAME_WIDTH, padTo, rowsOrNull, seg, took, widthOf } from './row'
+import { cut, fact, flat, hhmm, isLive, isSameDay, lead, LEAD_WIDTH, lengthOf, NAME_WIDTH, padLeft, padTo, rowsOrNull, seg, took, widthOf } from './row'
 import type { Ink, Item, Row, Seg } from './row'
 import { tr } from './text'
 
@@ -183,8 +183,8 @@ export const testItem = (run: TestRun, now: number, width: number, runs: TestRun
     return [seg(`${tallied.mark} `, tallied.color), seg(String(tallied.amount), TEXT, true), seg(word, QUIET)]
   })
   const end: Row = [
-    ...(tier.took ? [seg((run.seconds > 0 ? took(run.seconds * 1000) : '').padStart(END_WIDTH), QUIET)] : []),
-    ...(tier.when ? [seg(when(run.at, now).padStart(END_WIDTH), LABEL)] : []),
+    ...(tier.took ? [seg(padLeft(run.seconds > 0 ? took(run.seconds * 1000) : '', END_WIDTH), QUIET)] : []),
+    ...(tier.when ? [seg(padLeft(when(run.at, now), END_WIDTH), LABEL)] : []),
   ]
   const lastCount = middle[middle.length - 1]
   if (lastCount && !isLive(lastCount) && endWidth(tier) === 0) lastCount.text = lastCount.text.trimEnd()

@@ -10,7 +10,7 @@ import { lineOf, waveOf } from './live'
 import type { Corner, Ring } from './live'
 import { barsPicture } from './bars'
 import type { BarCell } from './bars'
-import { fitRow, isLive, lengthOf, seg, shortenRow, widthOf } from './row'
+import { cut, fitRow, isLive, lengthOf, seg, shortenRow, widthOf } from './row'
 import type { Ink, Item, Live, Row, Seg } from './row'
 import { tr } from './text'
 
@@ -367,6 +367,8 @@ export const heading = (panel: Panel, { title, icon, color, right }: Head, isFir
   const { width, padding } = panel
   const { isWave } = panel.drawing
   const rightWidth = right.length > 0 ? lengthOf(right) + 1 : 0
+  // A name longer than its room, as a translation can be, is cut: the heading never runs past the frame.
+  title = cut(title, width - 2 * padding - 5 - rightWidth)
   const fill = Math.max(0, width - 2 * padding - widthOf(title) - 5 - rightWidth)
   const [start, end] = headingCorners(isWave, isFirst)
   const tail = [...(right.length > 0 ? [seg(' '), ...right, seg(' ')] : [seg('─', EDGE)]), seg(ending(panel, end), EDGE)]
@@ -403,7 +405,8 @@ export const crest = (panel: Panel, { title, icon, color, right }: Head, ring: R
   const { width, padding } = panel
   const from = padding + 3
   const rightWidth = right.length > 0 ? lengthOf(right) + 2 : 0
-  const to = width - padding - rightWidth
+  const to = Math.max(from, width - padding - rightWidth)
+  title = cut(title, to - from - 1)
   return (
     <Box width={width}>
       {pieces(panel.drawing, [

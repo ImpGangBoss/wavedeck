@@ -4,7 +4,7 @@ import { lightAt, lineOf } from './live'
 import type { Corner, Edge } from './live'
 import { setLook } from './look'
 import type { Look } from './look'
-import { cellWidth, mix } from './row'
+import { clusterWidth, clustersOf, mix } from './row'
 
 /** `at` is the place of the first cell on the way round, `step` the way to the next one. */
 type Props = {
@@ -38,8 +38,8 @@ const Wave: ClientModule<Props, { seconds: number }> = (props, surface) => {
   const seconds = surface.state?.seconds ?? now()
   const { edge, length, corner } = props
   const isSide = edge === 'left' || edge === 'right'
-  // One entry a cell: a wide character holds its first cell, and its second is drawn by it, so stays empty.
-  const words = [...props.lead].flatMap(char => (cellWidth(char) === 2 ? [char, ''] : cellWidth(char) === 0 ? [] : [char]))
+  // One entry a cell: a wide character, or an emoji of several, holds its first cell, and its second is drawn by it, so stays empty.
+  const words = clustersOf(props.lead).flatMap(char => (clusterWidth(char) === 2 ? [char, ''] : clusterWidth(char) === 0 ? [] : [char]))
   const parts: { text: string; color: string; isWord: boolean }[] = []
   for (let i = 0; i < length; i += 1) {
     const light = surface.isMotionReduced ? { level: 0, color: props.calm } : lightAt(props.at + i * props.step, seconds, props.round)

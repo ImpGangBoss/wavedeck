@@ -44,33 +44,93 @@ export const seg = (text: string, color: Ink = TEXT, bold = false): Seg =>
 
 export const isLive = (piece: Seg | Live): piece is Live => 'live' in piece
 
-/** East Asian wide and fullwidth characters take two cells of a terminal (Unicode UAX #11): CJK, Hangul, fullwidth forms. */
+/**
+ * East Asian wide and fullwidth characters (Unicode UAX #11) and emoji shown as pictures (Emoji_Presentation) take two
+ * cells of a terminal: CJK, Hangul, fullwidth forms, 〈 〉, 🚀. The pane's own signs (● ✓ ✗ ◆ ▪) are none of them.
+ */
 const WIDE: [number, number][] = [
-  [0x1100, 0x115f], [0x2e80, 0x303e], [0x3041, 0x33ff], [0x3400, 0x4dbf], [0x4e00, 0x9fff], [0xa000, 0xa4cf],
-  [0xa960, 0xa97f], [0xac00, 0xd7a3], [0xf900, 0xfaff], [0xfe30, 0xfe4f], [0xff00, 0xff60], [0xffe0, 0xffe6],
-  [0x1f300, 0x1f64f], [0x1f900, 0x1f9ff], [0x20000, 0x3fffd],
+  [0x1100, 0x115f], [0x231a, 0x231b], [0x2329, 0x232a], [0x23e9, 0x23ec], [0x23f0, 0x23f0], [0x23f3, 0x23f3],
+  [0x25fd, 0x25fe], [0x2614, 0x2615], [0x2648, 0x2653], [0x267f, 0x267f], [0x2693, 0x2693], [0x26a1, 0x26a1],
+  [0x26aa, 0x26ab], [0x26bd, 0x26be], [0x26c4, 0x26c5], [0x26ce, 0x26ce], [0x26d4, 0x26d4], [0x26ea, 0x26ea],
+  [0x26f2, 0x26f3], [0x26f5, 0x26f5], [0x26fa, 0x26fa], [0x26fd, 0x26fd], [0x2705, 0x2705], [0x270a, 0x270b],
+  [0x2728, 0x2728], [0x274c, 0x274c], [0x274e, 0x274e], [0x2753, 0x2755], [0x2757, 0x2757], [0x2795, 0x2797],
+  [0x27b0, 0x27b0], [0x27bf, 0x27bf], [0x2b1b, 0x2b1c], [0x2b50, 0x2b50], [0x2b55, 0x2b55],
+  [0x2e80, 0x303e], [0x3041, 0x33ff], [0x3400, 0x4dbf], [0x4e00, 0x9fff], [0xa000, 0xa4cf], [0xa960, 0xa97f],
+  [0xac00, 0xd7a3], [0xf900, 0xfaff], [0xfe10, 0xfe19], [0xfe30, 0xfe6f], [0xff00, 0xff60], [0xffe0, 0xffe6],
+  [0x16fe0, 0x16fe4], [0x17000, 0x18cff], [0x1b000, 0x1b2ff], [0x1f004, 0x1f004], [0x1f0cf, 0x1f0cf],
+  [0x1f18e, 0x1f18e], [0x1f191, 0x1f19a], [0x1f200, 0x1f202], [0x1f210, 0x1f23b], [0x1f240, 0x1f248],
+  [0x1f250, 0x1f251], [0x1f260, 0x1f265], [0x1f300, 0x1f64f], [0x1f680, 0x1f6c5], [0x1f6cc, 0x1f6cc],
+  [0x1f6d0, 0x1f6d2], [0x1f6d5, 0x1f6d7], [0x1f6dc, 0x1f6df], [0x1f6eb, 0x1f6ec], [0x1f6f4, 0x1f6fc],
+  [0x1f7e0, 0x1f7eb], [0x1f7f0, 0x1f7f0], [0x1f90c, 0x1f93a], [0x1f93c, 0x1f945], [0x1f947, 0x1f9ff],
+  [0x1fa70, 0x1faff], [0x20000, 0x3fffd],
 ]
-/** Combining marks, joiners and variation selectors take no cell of their own. */
-const ZERO: [number, number][] = [[0x0300, 0x036f], [0x200b, 0x200f], [0x20d0, 0x20ff], [0xfe00, 0xfe0f], [0xfe20, 0xfe2f]]
+/** Combining marks, joiners, variation selectors and the vowels and finals of old Hangul take no cell of their own. */
+const ZERO: [number, number][] = [
+  [0x0300, 0x036f], [0x0483, 0x0489], [0x1160, 0x11ff], [0x200b, 0x200f], [0x20d0, 0x20ff], [0xd7b0, 0xd7ff],
+  [0xfe00, 0xfe0f], [0xfe20, 0xfe2f], [0x1f3fb, 0x1f3ff], [0xe0000, 0xe0fff],
+]
 const within = (ranges: [number, number][], code: number) => ranges.some(([from, to]) => code >= from && code <= to)
 
-/** The cells one character takes on a terminal: 0, 1 or 2. */
+/** Each code point is looked up in the tables once: the pane draws the same few signs over and over. */
+const known = new Map<number, number>()
+
+/** The cells one code point takes on a terminal: 0, 1 or 2. */
 export const cellWidth = (char: string) => {
   const code = char.codePointAt(0) ?? 0
   // Below the first combining mark every character takes one cell: most text is decided here.
   if (code < 0x0300) return 1
-  if (within(ZERO, code)) return 0
-  return within(WIDE, code) ? 2 : 1
+  let cells = known.get(code)
+  if (cells === undefined) {
+    cells = within(ZERO, code) ? 0 : within(WIDE, code) ? 2 : 1
+    known.set(code, cells)
+  }
+  return cells
 }
 
-/** The cells a text takes on a terminal, not its characters: 宽 takes two. */
-/** Text that has nothing from U+0300 on, the most of it, is as wide as it is long. */
+/** Text that has nothing from U+0300 on, the most of it, is one cell a character, and each character its own cluster. */
 const NARROW_ONLY = /^[\u0000-\u02ff]*$/
+const PICTURE = /\p{Extended_Pictographic}/u
+const JOINS = /[\u0300-\u036f\u0483-\u0489\u1160-\u11ff\u200b-\u200f\u20d0-\u20ff\ud7b0-\ud7ff\ufe00-\ufe0f\ufe20-\ufe2f\ud800-\udfff]/
+const isFlagLetter = (code: number) => code >= 0x1f1e6 && code <= 0x1f1ff
 
-export const widthOf = (text: string) => {
+const graphemes = typeof Intl !== 'undefined' && 'Segmenter' in Intl ? new Intl.Segmenter(undefined, { granularity: 'grapheme' }) : null
+
+/** What a reader sees as one character (👩‍💻, 👍🏽, ❤️, 🇺🇦, é), one at a time: never split, measured whole. */
+export function* eachCluster(text: string): Generator<string> {
+  // Without a mark, joiner, selector, jamo or anything past U+FFFF, each character is its own cluster: the pane's signs.
+  if (NARROW_ONLY.test(text) || !JOINS.test(text) || !graphemes) yield* text
+  else for (const part of graphemes.segment(text)) yield part.segment
+}
+
+export const clustersOf = (text: string): string[] => (NARROW_ONLY.test(text) || !JOINS.test(text) ? [...text] : [...eachCluster(text)])
+
+/**
+ * The cells one cluster takes: its first character's, but two for an emoji drawn as a picture, as a terminal draws it:
+ * one asked for with U+FE0F (❤️), joined with U+200D (👩‍💻), with a skin tone (👍🏽), or a flag of two letters (🇺🇦).
+ */
+export const clusterWidth = (cluster: string) => {
+  const first = cluster.codePointAt(0) ?? 0
+  const base = cellWidth(String.fromCodePoint(first))
+  if (base === 2 || cluster.length === 1) return base
+  if (isFlagLetter(first) && isFlagLetter(cluster.codePointAt(2) ?? 0)) return 2
+  const isPicture = PICTURE.test(cluster)
+  if (isPicture && /[\u200d\ufe0f]|\u{1f3fb}|\u{1f3fc}|\u{1f3fd}|\u{1f3fe}|\u{1f3ff}/u.test(cluster)) return 2
+  return base
+}
+
+/** The cells a text takes on a terminal, not its characters: 宽 takes two, and so does 👩‍💻. Past `limit` it stops counting. */
+export const widthOf = (text: string, limit = Infinity) => {
   if (NARROW_ONLY.test(text)) return text.length
   let total = 0
-  for (const char of text) total += cellWidth(char)
+  if (!JOINS.test(text)) {
+    // Each character its own cluster, as in the pane's own signs: counted without segmenting.
+    for (let i = 0; i < text.length && total <= limit; i += 1) total += cellWidth(text[i]!)
+    return total
+  }
+  for (const cluster of eachCluster(text)) {
+    total += clusterWidth(cluster)
+    if (total > limit) break
+  }
   return total
 }
 
@@ -80,15 +140,16 @@ export const padTo = (text: string, width: number) => text + ' '.repeat(Math.max
 /** `text` with spaces before it to fill `width` cells, as padStart does for characters. */
 export const padLeft = (text: string, width: number) => ' '.repeat(Math.max(0, width - widthOf(text))) + text
 
-/** As many whole characters of `text` as fit in `width` cells. */
+/** As many whole clusters of `text` as fit in `width` cells. */
 export const fitCells = (text: string, width: number) => {
+  if (NARROW_ONLY.test(text)) return text.slice(0, Math.max(0, width))
   let used = 0
   let out = ''
-  for (const char of text) {
-    const cells = cellWidth(char)
+  for (const cluster of clustersOf(text)) {
+    const cells = clusterWidth(cluster)
     if (used + cells > width) break
     used += cells
-    out += char
+    out += cluster
   }
   return out
 }
@@ -96,7 +157,8 @@ export const fitCells = (text: string, width: number) => {
 export const lengthOf = (row: Row) => row.reduce((total, piece) => total + (isLive(piece) ? piece.width : widthOf(piece.text)), 0)
 
 /** `text` in `width` cells, its end cut with … where it does not fit; a wide character is never split. */
-export const cut = (text: string, width: number) => (widthOf(text) <= width ? text : `${fitCells(text, Math.max(0, width - 1))}…`)
+export const cut = (text: string, width: number) =>
+  width <= 0 ? '' : widthOf(text) <= width ? text : `${fitCells(text, width - 1)}…`
 
 export const flat = (text: string) => clean(text).replace(/\s+/g, ' ').trim()
 
@@ -214,26 +276,52 @@ export const adds = (row: Row, width: number, lines: (Row | string)[]): boolean 
 export const moreOf = (row: Row, width: number, lines: (Row | string)[]): Item['more'] =>
   adds(row, width, lines) ? () => tidy(lines) : null
 
-/** A word wider than the line, as a sentence in Chinese is, breaks between its characters. */
-const pieces = (word: string, width: number): string[] => {
-  const out: string[] = []
-  let rest = word
-  while (widthOf(rest) > width && width > 0) {
-    const head = fitCells(rest, width) || [...rest][0]!
-    out.push(head)
-    rest = rest.slice(head.length)
-  }
-  return [...out, rest]
-}
-
+/**
+ * `text` in lines of `width` cells, at most MAX_WRAP_LINES, the last ending in … when there is more. A word wider than a
+ * line, as a sentence in Chinese is, breaks between its characters. One pass, that stops once the lines are full.
+ */
 export const wrap = (text: string, width: number): string[] => {
+  if (width <= 0) return ['']
   const lines: string[] = []
-  for (const word of flat(text).split(' ').flatMap(whole => pieces(whole, width))) {
-    const last = lines[lines.length - 1]
-    if (last !== undefined && widthOf(last) + 1 + widthOf(word) <= width) lines[lines.length - 1] = `${last} ${word}`
-    else lines.push(cut(word, width))
+  let line: string | null = null
+  let used = 0
+  let isOver = false
+  const end = () => {
+    if (line !== null) lines.push(line)
+    line = null
+    used = 0
+    return lines.length >= MAX_WRAP_LINES
   }
-  if (lines.length <= MAX_WRAP_LINES) return lines
+  words: for (const word of flat(text).split(' ')) {
+    const cells = widthOf(word, width)
+    if (line !== null && used + 1 + cells <= width) {
+      line += ` ${word}`
+      used += 1 + cells
+      continue
+    }
+    if (end()) {
+      isOver = true
+      break
+    }
+    if (cells <= width) {
+      line = word
+      used = cells
+      continue
+    }
+    for (const cluster of eachCluster(word)) {
+      const size = clusterWidth(cluster)
+      if (line !== null && used + size > width && end()) {
+        isOver = true
+        break words
+      }
+      line = (line ?? '') + cluster
+      used += size
+    }
+  }
+  if (!isOver) {
+    end()
+    return lines
+  }
   return [...lines.slice(0, MAX_WRAP_LINES - 1), cut(`${lines[MAX_WRAP_LINES - 1]} …`, width)]
 }
 

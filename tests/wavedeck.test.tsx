@@ -1664,3 +1664,31 @@ test('text is measured in terminal cells: a Chinese character takes two, a combi
     wrap('上下文窗口已用百分之七十五', 8).every(line => widthOf(line) <= 8),
   ]).toEqual([7, 6, 8, 1, 4, '上下  ', ' 上', '上下…', '上下…', 10, true])
 })
+
+test('an emoji is measured as a terminal draws it, as one picture of two cells, and is never cut in two', () => {
+  expect([
+    widthOf('🚀'),
+    widthOf('🫠'),
+    widthOf('〈'),
+    widthOf('👩\u200d💻'),
+    widthOf('👍🏽'),
+    widthOf('❤\ufe0f'),
+    widthOf('🇺🇦'),
+    widthOf('❤'),
+    widthOf('● ✓ ✗ ◆ ▪ ⊙ ◕ ↑ ✉'),
+    cut('a👩\u200d💻b', 3),
+    cut('🇺🇦🇺🇦', 3),
+    cut('abc', 0),
+    cut('abc', -1),
+  ]).toEqual([2, 2, 2, 2, 2, 2, 2, 1, 17, 'a…', '🇺🇦…', '', ''])
+})
+
+test('a long text in Chinese wraps in one pass: fast, at most 8 lines, the last ending in …', () => {
+  const long = '上下文窗口已用百分之七十五'.repeat(4000)
+  const started = Date.now()
+  const lines = wrap(long, 20)
+  const took = Date.now() - started
+  expect([lines.length, lines.every(line => widthOf(line) <= 20), lines[7]!.endsWith('…'), took < 200]).toEqual([8, true, true, true])
+  expect(wrap('上下文窗口 ok', 4)).toEqual(['上下', '文窗', '口', 'ok'])
+  expect(wrap('', 10)).toEqual([''])
+})

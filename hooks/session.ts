@@ -22,6 +22,7 @@ import {
   tokens,
   took,
   usd,
+  widthOf,
 } from './row'
 import type { Columns, Ink, Item, Row } from './row'
 import { tr } from './text'
@@ -321,7 +322,7 @@ const placeItems = (deck: Deck, snap: Snap | null, grid: Grid, isShort: boolean)
   const star = isShort && isDirty(place) ? [seg(ICON.dirty, TEXT, true)] : []
   const branch: Row | null = place.branch ? [...lead(ICON.branch, words.branch), seg(cut(place.branch, room - 1)), ...star] : null
   const branchLines = [
-    ...(place.branch.length > room - 1 ? [place.branch] : []),
+    ...(widthOf(place.branch) > room - 1 ? [place.branch] : []),
     ...(place.lastCommit ? [fact(words.lastCommit, place.lastCommit)] : []),
   ]
   return [
