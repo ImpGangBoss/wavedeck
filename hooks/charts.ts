@@ -4,8 +4,9 @@ import { TEXT, LABEL, QUIET, TRACK, CLAUDE, COMPUTER, ICON, COLORS } from './loo
 import { barsOf, skyline } from './bars'
 import type { BarCell } from './bars'
 import type { Grid } from './grid'
-import { count, fact, LEAD_WIDTH, lengthOf, merged, mix, padTo, rowsOrNull, seg, shade } from './row'
+import { fact, LEAD_WIDTH, lengthOf, merged, mix, padTo, rowsOrNull, seg, shade } from './row'
 import type { Columns, Ink, Item, Live, Row, Seg } from './row'
+import { tr } from './text'
 
 const READINGS_KEPT = 240
 const READINGS_PER_CELL = 4
@@ -60,10 +61,14 @@ export const chart = (values: number[], readingCount: number, width: number): Ro
   )
 }
 
+const minutesOf = (ms: number) => Math.max(1, Math.round(ms / 60_000))
+
 const durationWord = (ms: number) => {
-  const minutes = Math.max(1, Math.round(ms / 60_000))
-  if (minutes < 60) return `${minutes} min`
-  return `${Math.floor(minutes / 60)} h${minutes % 60 > 0 ? ` ${minutes % 60} min` : ''}`
+  const minutes = minutesOf(ms)
+  const words = tr().charts
+  if (minutes < 60) return words.minutes(minutes)
+  const hours = Math.floor(minutes / 60)
+  return minutes % 60 > 0 ? words.hoursMinutes(hours, minutes % 60) : words.hours(hours)
 }
 
 export const spanWord = (table: { from: number }, now: number) => durationWord(now - table.from)
@@ -81,7 +86,7 @@ const tallHeads = (icon: string, name: string, note: Row, now: number, highest: 
   return [
     [seg(`${icon} `, shade(now, COMPUTER)), seg(padTo(name, 4), LABEL), seg(`${now}%`.padStart(4), shade(now, TEXT), true), seg(' ')],
     ...(height > 3 && note.length > 0 ? [under(note)] : []),
-    under([seg(`peak ${highest}%`, QUIET)]),
+    under([seg(tr().charts.peak(highest), QUIET)]),
     under([seg(span, QUIET)]),
   ]
 }
@@ -100,7 +105,7 @@ export const pictureChart = (icon: string, name: string, note: Row, values: numb
     seg(`${name} `, LABEL),
     seg(`${now}%`, shade(now, TEXT), true),
     ...(note.length > 0 ? [seg('  '), ...note] : []),
-    seg(`  peak ${highest}%`, QUIET),
+    seg(`  ${tr().charts.peak(highest)}`, QUIET),
     seg(` · ${span}`, QUIET),
   ]
   const picture = cells.map((value): [Seg, BarCell] =>
@@ -134,9 +139,12 @@ export const tallChart = (icon: string, name: string, note: Row, values: number[
 
 const peak = (values: number[] | undefined): Row[] => {
   if (!values || values.length <= 3) return []
-  const span = durationWord(values.length * READING_MS).replace(/^1 min/, 'minute')
+  const ms = values.length * READING_MS
+  const highest = Math.round(Math.max(...values))
   const average = values.reduce((sum, value) => sum + value, 0) / values.length
-  return [fact('Highest', `${Math.round(Math.max(...values))}% in the last ${span}`), fact('On average', `${Math.round(average)}%`)]
+  const words = tr().charts
+  const inLast = minutesOf(ms) === 1 ? words.highestInLastMinute(highest) : words.highestInLast(highest, durationWord(ms))
+  return [fact(words.highest, inLast), fact(words.onAverage, `${Math.round(average)}%`)]
 }
 
 const busyThreads = (snap: Snap) => Math.round(((snap.cpu ?? 0) / 100) * snap.threads)
@@ -147,16 +155,17 @@ export const heatOf = (temperature: number): Ink => {
 }
 
 export const cpuMore = (snap: Snap): Row[] => [
-  fact('Busy', `about ${busyThreads(snap)} of ${count(snap.threads, 'thread')}`),
+  fact(tr().charts.busy, tr().charts.busyThreads(busyThreads(snap), snap.threads)),
   ...peak(snap.trend?.cpu),
 ]
 
 export const gpuMore = (snap: Snap, shown: { temp: boolean; power: boolean }): Row[] => {
   const { gpu } = snap
   if (!gpu) return []
+  const words = tr().charts
   return [
-    ...(shown.temp ? [] : [fact('Temperature', `${gpu.temp} °C`, heatOf(gpu.temp))]),
-    ...(shown.power || gpu.watts <= 0 ? [] : [fact('Power', `${Math.round(gpu.watts)} W`)]),
+    ...(shown.temp ? [] : [fact(words.temperature, `${gpu.temp} °C`, heatOf(gpu.temp))]),
+    ...(shown.power || gpu.watts <= 0 ? [] : [fact(words.power, words.watts(Math.round(gpu.watts)))]),
     ...peak(snap.trend?.gpu),
   ]
 }
@@ -173,7 +182,7 @@ export const chartRows = (snap: Snap, grid: Grid, height: number, asPicture = fa
       block: { id: name, isFirst: index === 0, isLast: index === rows.length - 1 },
     }))
   }
-  const gpuNote = gpu ? [seg(`${gpu.temp}°`, heatOf(gpu.temp)), ...(gpu.watts > 0 ? [seg(` ${Math.round(gpu.watts)} W`, QUIET)] : [])] : []
+  const gpuNote = gpu ? [seg(`${gpu.temp}°`, heatOf(gpu.temp)), ...(gpu.watts > 0 ? [seg(` ${tr().charts.watts(Math.round(gpu.watts))}`, QUIET)] : [])] : []
   return {
     left: snap.cpu === null ? [] : items(ICON.cpu, 'CPU', [], trend.cpu, cpuMore(snap)),
     right: gpu ? items(ICON.gpu, 'GPU', gpuNote, trend.gpu, gpuMore(snap, { temp: height > 3, power: height > 3 })) : [],
@@ -214,5 +223,5 @@ export const activity = (trend: LogTrend, now: number, width = 15): Row => {
     (ticks, index) => skyline([counts[index] ?? 0], top, () => (ticks.some(tick => tick.bad > 0) ? COLORS.bad : mix(TRACK, CLAUDE, 0.8)))[0] as Live,
   )
   const bars = barsOf('activity', parts.flatMap(part => part.props.cells as BarCell[]), parts.flatMap(part => part.still))
-  return [bars, seg(` ${counts.reduce((sum, amount) => sum + amount, 0)}`, LABEL), seg(` in ${minutes} min`, QUIET)]
+  return [bars, seg(` ${counts.reduce((sum, amount) => sum + amount, 0)}`, LABEL), seg(` ${tr().charts.inMinutes(minutes)}`, QUIET)]
 }
