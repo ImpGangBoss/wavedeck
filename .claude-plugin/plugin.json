@@ -6,9 +6,6 @@
     "name": "Vitalii Boiko"
   },
   "license": "MIT",
-  "engines": {
-    "claude-code": ">=2.1.333"
-  },
   "keywords": [
     "claude-code",
     "claude-code-mod",
