@@ -4,8 +4,6 @@ import type { Plugin, TestBody } from 'claude-code/testing'
 
 import { faultKey } from '../hooks/core'
 import { widthOf } from '../hooks/row'
-import { setLanguage } from '../hooks/text'
-import { PSEUDO } from './pseudo'
 
 type Kit = Parameters<TestBody>[0]
 type Surface = 'terminal' | 'desktop' | 'vscode' | 'mobile'
@@ -225,11 +223,12 @@ test('every panel fits the pane at every width from 24 columns, on every surface
   expect([...new Set(failures.map(f => f.replace(/ (terminal|desktop|vscode|mobile) /, ' ')))]).toEqual([])
 })
 
-test('in a language whose letters take two cells each, every panel still fits at every width', { timeoutMs: 120_000 }, async ($, on) => {
-  await busySession($, on)
-  setLanguage('en', PSEUDO)
-  const failures: string[] = []
-  try {
+const LANGUAGE_CASES = ['uk', 'zh-Hans'] as const
+
+for (const language of LANGUAGE_CASES) {
+  test(`in ${language} every panel still fits at every width, docked and inline`, { timeoutMs: 120_000, options: { language } }, async ($, on) => {
+    await busySession($, on)
+    const failures: string[] = []
     for (const placement of ['dock', 'inline'] as const) {
       for (const cols of [24, 30, 40, 64, 86, 120, 160]) {
         const ui = await mountAt($, cols, 'terminal', placement)
@@ -237,11 +236,35 @@ test('in a language whose letters take two cells each, every panel still fits at
         await ui.unmount()
       }
     }
-  } finally {
-    setLanguage('en')
-  }
-  expect(failures).toEqual([])
-})
+    const opener = await mountAt($, 64, 'terminal')
+    await opener.press({ key: 'legend' })
+    for (const s of spillsOf(await opener.drawn(), 64)) failures.push(`legend 64: ${s}`)
+    await opener.unmount()
+    expect(failures).toEqual([])
+  })
+}
+
+/** Words that are names, symbols, keys or tool names, the same in every language. */
+const NOT_WORDS = /^(Wavedeck|Claude|Codex|Unity|Git|CPU|GPU|RAM|VRAM|Opus|Sonnet|Fable|Haiku|ADVISOR|ctrl|tab|enter|font|wavedeck|Bash|Read|Edit|Write|WebFetch|token|tokens)$/
+
+/** The busy session's own text (its prompt, commands, paths, advice, agents' tasks and types) is data, said as it came;
+ * a word cut short on the pane is a start of one of these. */
+const SESSION_WORDS = 'Map Refactor Review Ship Users Write advisor and call com configuration coverage covers documentation every example fable final for general https its keep keeps loader long loop migration name names npm old once packages path please projects public purpose regression reporter repository review run saved shape site someone src stable state test tests the unclaimed verbose very'.split(' ')
+const isSessionWord = (word: string) => SESSION_WORDS.some(whole => whole.startsWith(word))
+
+for (const language of LANGUAGE_CASES) {
+  test(`in ${language} no English word is left on the pane but names and the session's own text`, { timeoutMs: 120_000, options: { language } }, async ($, on) => {
+    await busySession($, on)
+    const leaks = new Set<string>()
+    for (const cols of [64, 120]) {
+      const ui = await mountAt($, cols, 'terminal')
+      await ui.press({ key: 'legend' })
+      for (const word of textOf(await ui.drawn()).match(/[A-Za-z]{3,}/g) ?? []) if (!NOT_WORDS.test(word) && !isSessionWord(word)) leaks.add(word)
+      await ui.unmount()
+    }
+    expect([...leaks].sort()).toEqual([])
+  })
+}
 
 // ---------------------------------------------------------------- the legend, its key, /clear
 

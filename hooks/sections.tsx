@@ -152,7 +152,8 @@ const runningJobRows = (panel: Panel, jobs: Job[]) => withLastChildren(jobs.filt
 const axis = (panel: Panel, isShown: boolean): Row[] =>
   isShown && panel.table.lane > 0 ? [[seg(tr().sections.last(spanWord(panel.table, panel.drawing.now)), QUIET)]] : []
 
-const advisorName = (label?: string) => (label ? cut(`${label.charAt(0).toUpperCase()}${label.slice(1).toLowerCase()}`, 12) : tr().sections.advisor)
+/** The advisor by the label set for it; the default label is said in the pane's language. */
+const advisorName = (label?: string) => (label && label.toLowerCase() !== 'advisor' ? cut(`${label.charAt(0).toUpperCase()}${label.slice(1).toLowerCase()}`, 12) : tr().sections.advisor)
 
 const advisorItem = (panel: Panel): Item[] => {
   const { architect } = panel.drawing.deck

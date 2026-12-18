@@ -2,7 +2,7 @@ import type { EngineInterface, Register } from 'claude-code'
 
 import { collect, refreshStatus, resetAll } from './collect'
 import { faultKey, parseConfig } from './core'
-import { languageOf, setLanguage, tr } from './text'
+import { chooseLanguage, tr } from './text'
 import { FONT_HELP } from './font'
 import { openPane, paint, PANE } from './pane'
 import type { Env } from './pane'
@@ -27,7 +27,7 @@ async function keepDotnetRun($: EngineInterface, ran: { result?: unknown; text?:
 export const register: Register = (on, options) => {
   const cfg = parseConfig(options)
   setLook({ icons: cfg.icons, palette: cfg.palette })
-  setLanguage(languageOf(cfg.language))
+  chooseLanguage(cfg.language)
   const isStill = !cfg.motion
   const faulted = new Set<string>()
 

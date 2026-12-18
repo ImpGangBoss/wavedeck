@@ -25,4 +25,5 @@ export const log: Catalogue['log'] = {
   failed: '失败',
   callDenied: call => `${call}  已拒绝`,
   deniedByRule: detail => `被规则拒绝 · ${detail}`,
+  who: { you: '你', main: '主会话', gate: '权限', engine: '引擎', agent: '代理' },
 }

@@ -8,8 +8,11 @@ import { tr } from './text'
 
 const WIDE_LOG_WIDTH = 80
 
+/** Who wrote a line, in the pane's language: the ids stay as they are stored, an agent's name as it came. */
+const whoName = (who: string) => tr().log.who[who] ?? who
+
 const whoWidth = (names: string[], width: number) =>
-  Math.min(width >= WIDE_LOG_WIDTH ? 22 : 14, 2 + Math.max(4, ...names.map(name => widthOf(name))))
+  Math.min(width >= WIDE_LOG_WIDTH ? 22 : 14, 2 + Math.max(4, ...names.map(name => widthOf(whoName(name)))))
 
 const signOf = (line: Line): [string, Ink] => {
   if (line.kind === 'error') return [ICON.failed, COLORS.bad]
@@ -32,12 +35,12 @@ export const logItem = (line: Line, width: number, wanted = whoWidth([line.who],
   const row: Row = [
     sign(key, icon, color, 'flash'),
     seg(` ${hhmm(line.at)}`.padEnd(LEAD_WIDTH - 1), QUIET),
-    ...(who > 0 ? [seg(padTo(cut(line.who, who - 2), who), whoColor(line.who))] : []),
+    ...(who > 0 ? [seg(padTo(cut(whoName(line.who), who - 2), who), whoColor(line.who))] : []),
     ...(times > 1 ? [seg(`×${times} `, QUIET)] : []),
     seg(flat(line.text), line.kind === 'error' ? COLORS.bad : QUIET),
   ]
   // The name and the text are there where the row shows them whole.
-  return { key, row, more: rowsOrNull([fact(tr().legend.from, line.who), line.text].filter(detail => adds(row, width, [detail]))) }
+  return { key, row, more: rowsOrNull([fact(tr().legend.from, whoName(line.who)), line.text].filter(detail => adds(row, width, [detail]))) }
 }
 
 export const logItems = (lines: Line[], width: number): Item[] => {

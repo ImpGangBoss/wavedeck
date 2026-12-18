@@ -3,7 +3,7 @@ import type { Card } from './deck'
 import { TEXT, LABEL, QUIET, TRACK, CODEX, GOOD, ICON, COLORS, lookOf } from './look'
 import { budget } from './bars'
 import type { Grid } from './grid'
-import { agoWord, ENDED, limitMore, limitNow, passed, resets, spanOf } from './limits'
+import { agoWord, limitMore, limitNow, passed, resets, spanOf } from './limits'
 import { clock, sign } from './live'
 import { adds, cut, dotted, fact, flat, hhmm, lengthOf, padTo, rowsOrNull, seg, tokens, took, widthOf } from './row'
 import type { Columns, Ink, Item, Row } from './row'
@@ -206,7 +206,7 @@ export const codexRows = (codex: Codex, now: number, grid: Grid): Columns => {
     const key = `codex-${limit.minutes}`
     const details = reading.isReset ? [seg(words.reset, QUIET)] : resets(reading.resetsAt, now)
     const more = reading.isReset
-      ? [fact(words.window, ENDED), ...reported]
+      ? [fact(words.window, tr().limits.ended), ...reported]
       : [...limitMore(reading.pct, reading.resetsAt, lengthMs, now), ...reported]
     return {
       key,

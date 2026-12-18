@@ -17,6 +17,9 @@ export const tr = () => current.words
 
 export const languageNow = () => current.language
 
+/** The language the `language` option names. */
+export const chooseLanguage = (option: string) => setLanguage(languageOf(option))
+
 /** Set once from the options; a test may set its own catalogue, as the pseudo-language that checks the layout does. */
 export const setLanguage = (language: Language, words: Catalogue = CATALOGUES[language]) => {
   current = { language, words }

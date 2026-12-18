@@ -2,7 +2,7 @@ import type { Snap, TestRun, Unity } from '../types'
 import type { Deck } from './deck'
 import { TEXT, ICON, COLORS } from './look'
 import { LONG_WAIT_MS, waitWords } from './core'
-import { HOUR, limitMore, limitNow, limitName, spanOf, SPEND } from './limits'
+import { HOUR, limitLabel, limitMore, limitNow, limitName, spanOf, SPEND } from './limits'
 import { isTight, programs } from './machine'
 import { testMore } from './results'
 import { adds, flat, hhmm, padTo, rowsOrNull, seg, size, took, widthOf } from './row'
@@ -126,12 +126,12 @@ const limitAlerts = (deck: Deck, snap: Snap | null, now: number): Alert[] => {
     const reading = limitNow(limit, now)
     if (name === SPEND) return [{ id: 'Claude spend limit', name: words.claudeSpend, pct: reading.pct, resetsAt: reading.resetsAt, lengthMs: 0 }]
     const lengthMs = (name === '5 hours' ? 5 : 168) * HOUR
-    return [{ id: `Claude ${name}`, name: words.claudeLimit(name), pct: reading.pct, resetsAt: reading.resetsAt, lengthMs }]
+    return [{ id: `Claude ${name}`, name: words.claudeLimit(limitLabel(name)), pct: reading.pct, resetsAt: reading.resetsAt, lengthMs }]
   })
   const codex = (snap?.codex?.limits ?? []).map((limit): LimitReading => {
     const reading = limitNow(limit, now)
     const span = spanOf(limit.minutes)
-    return { id: `Codex ${span}`, name: words.codexLimit(span), pct: reading.pct, resetsAt: reading.resetsAt, lengthMs: limit.minutes * 60_000 }
+    return { id: `Codex ${limit.minutes} min`, name: words.codexLimit(span), pct: reading.pct, resetsAt: reading.resetsAt, lengthMs: limit.minutes * 60_000 }
   })
   return [...claude, ...codex]
     .filter(limit => limit.pct >= LIMIT_ALERT_FROM)
