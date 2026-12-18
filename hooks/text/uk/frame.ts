@@ -5,7 +5,7 @@ const plural = pluralFor('uk')
 
 export const frame: Catalogue['frame'] = {
   legend: 'легенда',
-  hideLegend: 'сховати легенду',
+  hideLegend: 'приховати легенду',
   notify: 'сповіщення',
   sound: 'звук',
   off: (word: string) => `${word} вимкнено`,

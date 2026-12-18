@@ -38,12 +38,12 @@ export const session: Catalogue['session'] = {
 
   git: 'Git',
   changed: 'змінено',
-  new: 'нових',
+  new: 'додано',
   newFiles: (amount: number) => plural(amount, { one: 'новий файл', few: 'нові файли', many: 'нових файлів', other: 'нового файлу' }),
   toPush: 'до відправки',
   toPull: 'до отримання',
   uncommitted: (changed: number, fresh: number) =>
-    [...(changed ? [`${changed} змінено`] : []), ...(fresh > 0 ? [`${fresh} нових`] : [])].join(', '),
+    [...(changed ? [`${changed} змінено`] : []), ...(fresh > 0 ? [`${fresh} додано`] : [])].join(', '),
   notCommitted: 'Не закомічено',
   andMore: (amount: number) => `і ще ${amount}`,
   toPushFact: 'Не відправлено',

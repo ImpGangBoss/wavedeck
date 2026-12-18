@@ -8,7 +8,7 @@ export const alerts: Catalogue['alerts'] = {
   memory: '内存',
   memoryUsed: (used: string, total: string) => `${used} / ${total} GB`,
   memoryHeld: (used: string, total: string, program: string, held: string) => `${used} / ${total} GB，${program} 占用 ${held} GB`,
-  unityWaitsForAnswer: 'Unity 在等待响应',
+  unityWaitsForAnswer: 'Unity 等待你的回复',
   unityWaits: 'Unity 等待',
   unityNotResponding: 'Unity 无响应',
   unityStuck: 'Unity 卡住',

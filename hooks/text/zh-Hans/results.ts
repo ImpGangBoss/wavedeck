@@ -4,7 +4,7 @@ import { pluralFor } from '../plural'
 const plural = pluralFor('zh-Hans')
 
 export const results: Catalogue['results'] = {
-  allowed: '已允许',
+  allowed: '权限',
   approved: '已批准',
   asksYou: '待确认',
   denied: '已拒绝',

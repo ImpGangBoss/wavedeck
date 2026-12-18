@@ -11,6 +11,9 @@ import type { Item, Row } from '../hooks/row'
 
 import { agentsShown, codexRows, codexState, jobItem, jobOfCard, jobsOfCodex, tableOf, unityState, withLastChildren } from '../hooks/agents'
 import { alertItems } from '../hooks/alerts'
+import { en } from '../hooks/text/en'
+import { uk } from '../hooks/text/uk'
+import { zhHans } from '../hooks/text/zh-Hans'
 import { cellsOf } from '../hooks/bars'
 import { activity, chartRows, logTrend, tallChart, trendOf } from '../hooks/charts'
 import { gridOf, planOf } from '../hooks/grid'
@@ -1704,4 +1707,16 @@ test('a bar of squares lights each square whole or not at all; a bar of lines ke
   const colorsOf = (glyph: string, percent: number) => [...new Set(cellsOf(glyph, percent, 5, own).map(cell => cell.color))]
   const squares = [25, 31, 49, 51, 99].map(percent => colorsOf('■', percent).length)
   expect([squares.every(count => count <= 2), colorsOf('━', 31).length]).toEqual([true, 3])
+})
+
+test('every area of the catalogue is translated: no language borrows a word of the English one', () => {
+  const leaves = (value: unknown, path: string): [string, unknown][] =>
+    value && typeof value === 'object' && !Array.isArray(value)
+      ? Object.entries(value).flatMap(([key, inner]) => leaves(inner, `${path}.${key}`))
+      : [[path, value]]
+  const english = new Map(leaves(en, ''))
+  const borrowed = (catalogue: unknown) =>
+    leaves(catalogue, '').filter(([path, value]) => value === english.get(path) && typeof value !== 'string').map(([path]) => path)
+  // A function shared with English is a word left in English; a string may be the same on purpose (Git, %, ×).
+  expect([borrowed(uk), borrowed(zhHans), Object.keys(uk).length, Object.keys(zhHans).length]).toEqual([[], [], Object.keys(en).length, Object.keys(en).length])
 })

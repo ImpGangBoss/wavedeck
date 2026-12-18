@@ -19,7 +19,7 @@ export const agents: Catalogue['agents'] = {
   reset: '已重置',
   limitsOld: (span: string) => `限额 ${span}前更新`,
   idle: '空闲',
-  waitsForAnswer: '等待回应',
+  waitsForAnswer: '等待你的回复',
   closed: '已关闭',
   noErrors: '无错误',
   unityStates: {

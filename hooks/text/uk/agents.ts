@@ -28,7 +28,7 @@ export const agents: Catalogue['agents'] = {
     paused: 'пауза',
     testing: 'тести',
     compiling: 'компіляція',
-    reloading: 'перезапуск',
+    reloading: 'перезавантаження',
     importing: 'імпорт',
     busy: 'зайнятий',
     dialog: 'діалог',
