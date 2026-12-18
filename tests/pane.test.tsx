@@ -3,6 +3,9 @@ import { expect, mock, test } from 'claude-code/testing'
 import type { Plugin, TestBody } from 'claude-code/testing'
 
 import { faultKey } from '../hooks/core'
+import { widthOf } from '../hooks/row'
+import { setLanguage } from '../hooks/text'
+import { PSEUDO } from './pseudo'
 
 type Kit = Parameters<TestBody>[0]
 type Surface = 'terminal' | 'desktop' | 'vscode' | 'mobile'
@@ -43,7 +46,8 @@ const spawn = (subagentType: string, description: string) => ({
 // more than its label), and checks that every Box given a width holds what it contains.
 type Drawn = { type: string; props?: Record<string, unknown>; children?: unknown[] }
 const isDrawn = (n: unknown): n is Drawn => typeof n === 'object' && n !== null && typeof (n as Drawn).type === 'string'
-const cellsOf = (s: string) => [...s].length
+/** Cells, not characters: a wide character takes two, as on a terminal. */
+const cellsOf = (s: string) => widthOf(s)
 const textOf = (n: unknown): string =>
   typeof n === 'string' || typeof n === 'number' ? String(n) : isDrawn(n) ? (n.children ?? []).map(textOf).join('') : ''
 const spaceOf = (v: unknown) => (typeof v === 'number' ? v : v === undefined ? 0 : 1)
@@ -219,6 +223,24 @@ test('every panel fits the pane at every width from 24 columns, on every surface
   await check('legend open')
   // One line per panel and width that spills, the surface left out (they draw the same boxes).
   expect([...new Set(failures.map(f => f.replace(/ (terminal|desktop|vscode|mobile) /, ' ')))]).toEqual([])
+})
+
+test('in a language whose letters take two cells each, every panel still fits at every width', { timeoutMs: 120_000 }, async ($, on) => {
+  await busySession($, on)
+  setLanguage('en', PSEUDO)
+  const failures: string[] = []
+  try {
+    for (const placement of ['dock', 'inline'] as const) {
+      for (const cols of [24, 30, 40, 64, 86, 120, 160]) {
+        const ui = await mountAt($, cols, 'terminal', placement)
+        for (const s of spillsOf(await ui.drawn(), cols)) failures.push(`${placement} ${cols}: ${s}`)
+        await ui.unmount()
+      }
+    }
+  } finally {
+    setLanguage('en')
+  }
+  expect(failures).toEqual([])
 })
 
 // ---------------------------------------------------------------- the legend, its key, /clear

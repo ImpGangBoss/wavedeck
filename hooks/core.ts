@@ -172,6 +172,8 @@ export type Config = {
   unity: boolean
   /** When to tell the person: once the session has waited on them a while, and also when a long turn ends. The frame's switches say how. */
   notify: 'off' | 'waiting' | 'waiting-and-done'
+  /** `auto`, or a language's tag: see text/index.ts. */
+  language: string
 }
 
 const NOTIFY_VALUES: Config['notify'][] = ['off', 'waiting', 'waiting-and-done']
@@ -214,6 +216,7 @@ export const parseConfig = (options: Readonly<Record<string, unknown>>): Config 
     codexLogs: text('codexLogs', ''),
     unity: flag('unity', false),
     notify: NOTIFY_VALUES.find(value => value === options.notify) ?? 'waiting',
+    language: text('language', 'auto'),
   }
 }
 

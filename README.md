@@ -126,7 +126,7 @@ In `/config`, or in your user `settings.json` under `pluginConfigs["wavedeck@wav
 | `paneColumns` | `66` | the width asked for beside the chat, 40 or more; Claude Code gives at most 45% of the window |
 | `notify` | `waiting` | tells you when Claude has waited on you for 15 seconds; `waiting-and-done` also when a turn of a minute or more ends; `off` |
 | `openOnStart` | `true` | opens the pane when a session starts |
-| `statusLine` | `true` | the status line under the prompt, most urgent first: `waits for permission · ctx 36% · 5h 82% till 14:30 · agents 2 running`. The 7-day limit joins from 50%, a reset time from 50% used |
+| `statusLine` | `true` | the status line under the prompt, most urgent first: `waits for permission · ctx 36% · 5h 82% till 14:30 · 2 agents running`. The 7-day limit joins from 50%, a reset time from 50% used |
 | `architectPattern` | `advisor\|architect` | agents whose name matches count as your advisor |
 | `architectLabel` | `ADVISOR` | the advisor's name |
 | `matchDescriptions` | `false` | looks for the pattern in agents' descriptions too |

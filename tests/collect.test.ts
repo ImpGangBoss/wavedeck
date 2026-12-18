@@ -696,7 +696,7 @@ hook('a finished agent that takes another step (resumed by SendMessage) runs aga
   // An agent at rest is no news for the status line; one at work again is.
   expect(status[status.length - 1] ?? '').not.toMatch(/agents/)
   await step()
-  expect(status[status.length - 1]).toMatch(/agents 1 running/)
+  expect(status[status.length - 1]).toMatch(/1 agent running/)
   const [card] = (await stored($)).agents
   expect([card?.status, card?.endedAt, card?.ctx, card?.out, card?.steps]).toEqual(['running', null, 10, 10, 2])
   expect((await logOf($)).filter(l => l.text === 'resumed').length).toBe(1)
@@ -1156,9 +1156,9 @@ test('the status line says the most urgent first: a wait, the context, the limit
     statusText({ ...base, usage: { ...base.usage, limits: [{ kind: 'five_hour', pct: 90, resetsAt: now - 60_000 }] } }, now),
     statusText({ ...base, usage: { ...DEFAULT_USAGE, limits: [] }, cards: [] }, now),
   ]).toEqual([
-    'waits for permission · ctx 36% · 5h 82% till 14:30 · spend 64% · agents 1 running',
-    `ctx 36% · 5h 20% · 7d 75% till ${['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'][new Date(now + 2 * 86_400_000).getDay()]} 12:00 · agents 1 running`,
-    'ctx 36% · 5h 0% · agents 1 running',
+    'waits for permission · ctx 36% · 5h 82% till 14:30 · spend 64% · 1 agent running',
+    `ctx 36% · 5h 20% · 7d 75% till ${['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'][new Date(now + 2 * 86_400_000).getDay()]} 12:00 · 1 agent running`,
+    'ctx 36% · 5h 0% · 1 agent running',
     undefined,
   ])
 })

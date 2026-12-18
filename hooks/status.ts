@@ -1,6 +1,7 @@
 import type { AgentCard, Architect, Gate, Main, Usage } from '../types'
 import { contextFill, gateSummary, isAdvising, waitWords } from './core'
 import { dayTime, limitName, limitNow, SPEND } from './limits'
+import { tr } from './text'
 
 /** From here a limit says when it starts anew: below, the time is no decision. */
 const RESET_FROM = 50
@@ -21,11 +22,12 @@ const limitPart = (limit: Usage['limits'][number], now: number) => {
   if (!name) return null
   const { pct, resetsAt } = limitNow(limit, now)
   const percent = Math.round(pct)
-  if (name === SPEND) return `spend ${percent}%`
-  const short = name === '5 hours' ? '5h' : '7d'
-  if (short === '7d' && percent < WEEK_FROM) return null
-  const reset = resetsAt && percent >= RESET_FROM ? ` till ${dayTime(resetsAt, now)}` : ''
-  return `${short} ${percent}%${reset}`
+  const words = tr().status
+  if (name === SPEND) return words.spend(percent)
+  const isWeek = name !== '5 hours'
+  if (isWeek && percent < WEEK_FROM) return null
+  const reset = resetsAt && percent >= RESET_FROM ? ` ${words.till(dayTime(resetsAt, now))}` : ''
+  return `${isWeek ? words.sevenDays : words.fiveHours} ${percent}%${reset}`
 }
 
 /**
@@ -37,13 +39,14 @@ export function statusText({ main, usage, cards, architect, gate, advisor }: Sta
   const running = cards.filter(card => card.status === 'running').length
   const hasAdvisor = architect.consults.length > 0 || architect.ids.length > 0
   const denied = gateSummary(gate).deny
+  const words = tr().status
   const parts = [
-    main.waiting ? `waits for ${waitWords(main.waiting.on).short}` : null,
-    fill.pct !== null ? `ctx ${Math.round(fill.pct)}%` : null,
+    main.waiting ? words.waitsFor(waitWords(main.waiting.on).short) : null,
+    fill.pct !== null ? words.context(Math.round(fill.pct)) : null,
     ...usage.limits.map(limit => limitPart(limit, now)),
-    running > 0 ? `agents ${running} running` : null,
-    hasAdvisor ? `${advisor} ${isAdvising(architect) ? 'advising' : architect.consults.length}` : null,
-    denied > 0 ? `denied ${denied}` : null,
+    running > 0 ? words.agentsRunning(running) : null,
+    hasAdvisor ? `${advisor} ${isAdvising(architect) ? words.advising : architect.consults.length}` : null,
+    denied > 0 ? words.denied(denied) : null,
   ].filter(part => part !== null)
   return parts.length > 0 ? parts.join(' · ') : undefined
 }

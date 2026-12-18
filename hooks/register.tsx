@@ -2,6 +2,7 @@ import type { EngineInterface, Register } from 'claude-code'
 
 import { collect, refreshStatus, resetAll } from './collect'
 import { faultKey, parseConfig } from './core'
+import { languageOf, setLanguage } from './text'
 import { FONT_HELP } from './font'
 import { openPane, paint, PANE } from './pane'
 import type { Env } from './pane'
@@ -28,6 +29,7 @@ const USAGE = 'Usage: /wavedeck open shows the pane, close hides it, reset start
 export const register: Register = (on, options) => {
   const cfg = parseConfig(options)
   setLook({ icons: cfg.icons, palette: cfg.palette })
+  setLanguage(languageOf(cfg.language))
   const isStill = !cfg.motion
   const faulted = new Set<string>()
 

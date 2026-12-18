@@ -98,6 +98,18 @@
       ],
       "default": "waiting"
     },
+    "language": {
+      "title": "Language",
+      "description": "The language of the pane and the status line: auto follows the system where Claude Code knows it, else English",
+      "type": "string",
+      "options": [
+        "auto",
+        "en",
+        "uk",
+        "zh-Hans"
+      ],
+      "default": "auto"
+    },
     "openOnStart": {
       "title": "Open on start",
       "description": "Open the pane when a session starts",
