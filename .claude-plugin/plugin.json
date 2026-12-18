@@ -15,7 +15,15 @@
     "agents",
     "observability",
     "codex",
-    "tui"
+    "tui",
+    "claude",
+    "context-window",
+    "usage-limits",
+    "status-line",
+    "permissions",
+    "git",
+    "dotnet",
+    "vscode"
   ],
   "types": "./types/index.d.ts",
   "userConfig": {
