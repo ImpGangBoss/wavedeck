@@ -12,6 +12,7 @@ import { barsPicture } from './bars'
 import type { BarCell } from './bars'
 import { fitRow, isLive, lengthOf, seg, shortenRow, widthOf } from './row'
 import type { Ink, Item, Live, Row, Seg } from './row'
+import { tr } from './text'
 
 export const TITLE = 'Wavedeck'
 export const LEGEND = 'legend'
@@ -178,7 +179,7 @@ const barsBox = (drawing: Drawing, part: Live) => {
     <Box width={part.width} flexShrink={0} overflow="hidden">
       <Svg
         source={barsPicture(cells)}
-        alt={`a chart of ${cells.length} readings, the highest at ${peak}% of its height`}
+        alt={tr().frame.chartAlt(cells.length, peak)}
         height={ROW_PIXELS * Number(part.props.rows ?? 1)}
       />
     </Box>
@@ -424,14 +425,14 @@ const waveBit = (panel: Panel, ring: Ring | null, start: number, length: number,
 type Switch = { name: keyof Switches; word: string; on: string; off: string }
 
 const SWITCHES = (): Switch[] => [
-  { name: 'notifications', word: 'notify', on: ICON.notifyOn, off: ICON.notifyOff },
-  { name: 'sound', word: 'sound', on: ICON.soundOn, off: ICON.soundOff },
+  { name: 'notifications', word: tr().frame.notify, on: ICON.notifyOn, off: ICON.notifyOff },
+  { name: 'sound', word: tr().frame.sound, on: ICON.soundOn, off: ICON.soundOff },
 ]
 
 /** A switch says what it is and, when off, that it is: `✉ notify`, `♪ sound off`. */
 export const switchText = (item: Switch, isOn: boolean, fit: Exclude<Fit, 'none'>) => {
   const sign = isOn ? item.on : item.off
-  const words = isOn ? item.word : `${item.word} off`
+  const words = isOn ? item.word : tr().frame.off(item.word)
   if (fit === 'named') return words
   return fit === 'signs' ? sign : `${sign} ${words}`
 }
@@ -476,18 +477,18 @@ export const bottomOf = (panel: Panel, ring: Ring | null, offset: number) => {
   const { switches } = panel.drawing
   if (isFramedBySurface(panel.drawing)) {
     if (!panel.hasLegend) return null
-    const hint = panel.drawing.unfolded === LEGEND ? ' hide legend' : ' legend'
+    const hint = ` ${panel.drawing.unfolded === LEGEND ? tr().frame.hideLegend : tr().frame.legend}`
     return (
       <Box width={width} justifyContent="flex-end" paddingRight={padding}>
         {switchButtons(panel, fitOf(switches, width - 2 * padding - widthOf(hint) - 1, 0, ['named'])) as never}
-        <Button key={LEGEND} plain label="legend" onPress={() => panel.drawing.env.press(LEGEND)}>
+        <Button key={LEGEND} plain label={tr().frame.legend} onPress={() => panel.drawing.env.press(LEGEND)}>
           <Text color={QUIET}>{`${ICON.legend}${hint}`}</Text>
         </Button>
       </Box>
     )
   }
   if (panel.hasLegend) {
-    const hint = panel.drawing.unfolded === LEGEND ? ' hide legend' : ' legend'
+    const hint = ` ${panel.drawing.unfolded === LEGEND ? tr().frame.hideLegend : tr().frame.legend}`
     const bare = width - padding - widthOf(hint) - 4
     const fit = fitOf(switches, bare, LEAST_RULE, ['words', 'signs'])
     const rule = Math.max(0, bare - (fit === 'none' ? 0 : switchesWidth(switches, fit)))
@@ -496,7 +497,7 @@ export const bottomOf = (panel: Panel, ring: Ring | null, offset: number) => {
         {waveBit(panel, ring, offset, rule + 1, `╰${'─'.repeat(rule)}`, 'first')}
         <Text> </Text>
         {switchButtons(panel, fit) as never}
-        <Button key={LEGEND} plain label="legend" onPress={() => panel.drawing.env.press(LEGEND)}>
+        <Button key={LEGEND} plain label={tr().frame.legend} onPress={() => panel.drawing.env.press(LEGEND)}>
           <Text color={QUIET}>{`${ICON.legend}${hint}`}</Text>
         </Button>
         <Text> </Text>

@@ -4,6 +4,7 @@ import { sign } from './live'
 import { LEAD_WIDTH, NAME_WIDTH, adds, cut, fact, flat, flow, hhmm, mix, padTo, rowsOrNull, seg, widthOf } from './row'
 import type { Ink, Item, Row } from './row'
 import { cellsOf, skyline } from './bars'
+import { tr } from './text'
 
 const WIDE_LOG_WIDTH = 80
 
@@ -36,7 +37,7 @@ export const logItem = (line: Line, width: number, wanted = whoWidth([line.who],
     seg(flat(line.text), line.kind === 'error' ? COLORS.bad : QUIET),
   ]
   // The name and the text are there where the row shows them whole.
-  return { key, row, more: rowsOrNull([fact('From', line.who), line.text].filter(detail => adds(row, width, [detail]))) }
+  return { key, row, more: rowsOrNull([fact(tr().legend.from, line.who), line.text].filter(detail => adds(row, width, [detail]))) }
 }
 
 export const logItems = (lines: Line[], width: number): Item[] => {
@@ -57,88 +58,107 @@ export const logItems = (lines: Line[], width: number): Item[] => {
 
 const word = (mark: string, color: Ink, text: string): Row => [seg(`${mark} `, color), seg(text, LABEL)]
 
-const barsGroup = (span: string): Row[] => [
-  [...cellsOf(GLYPH.square, 40, 5, CLAUDE, 0, 60), seg(' runs out', LABEL)],
-  word(GLYPH.mark, QUIET, 'time gone by now'),
-  [...cellsOf('━', 60, 5, COMPUTER), seg(' goes up and down', LABEL)],
-  [seg('peak 71%', QUIET), seg(' the top of a chart', LABEL)],
-  [...skyline([1, 3, 6, 4, 8], 8, () => mix(TRACK, COMPUTER, 0.7)), seg(' the last minutes', LABEL)],
-  [seg('──', TRACK), seg('━━', GOOD), seg('─', TRACK), seg(` agent's work${span ? ` in ${span}` : ''}`, LABEL)],
-  word('━', GOOD, 'light on it: works now'),
-]
+const barsGroup = (span: string): Row[] => {
+  const words = tr().legend
+  return [
+    [...cellsOf(GLYPH.square, 40, 5, CLAUDE, 0, 60), seg(` ${words.runsOut}`, LABEL)],
+    word(GLYPH.mark, QUIET, words.timeGoneBy),
+    [...cellsOf('━', 60, 5, COMPUTER), seg(` ${words.upAndDown}`, LABEL)],
+    [seg(words.peak(71), QUIET), seg(` ${words.chartTop}`, LABEL)],
+    [...skyline([1, 3, 6, 4, 8], 8, () => mix(TRACK, COMPUTER, 0.7)), seg(` ${words.lastMinutes}`, LABEL)],
+    [seg('──', TRACK), seg('━━', GOOD), seg('─', TRACK), seg(` ${span ? words.agentsWorkIn(span) : words.agentsWork}`, LABEL)],
+    word('━', GOOD, words.worksNow),
+  ]
+}
 
-const coloursGroup = (hasCodex: boolean): Row[] => [
-  word(GLYPH.square, CLAUDE, 'Claude'),
-  ...(hasCodex ? [word(GLYPH.square, CODEX, 'Codex')] : []),
-  word(GLYPH.square, COMPUTER, 'computer'),
-  word(GLYPH.square, GOOD, 'runs or passed'),
-  word(GLYPH.square, COLORS.warn, 'high, or waits for you'),
-  word(GLYPH.square, COLORS.bad, 'from 90% used, or failed'),
-]
+const coloursGroup = (hasCodex: boolean): Row[] => {
+  const words = tr().legend
+  return [
+    word(GLYPH.square, CLAUDE, 'Claude'),
+    ...(hasCodex ? [word(GLYPH.square, CODEX, 'Codex')] : []),
+    word(GLYPH.square, COMPUTER, words.computer),
+    word(GLYPH.square, GOOD, words.runsOrPassed),
+    word(GLYPH.square, COLORS.warn, words.highOrWaits),
+    word(GLYPH.square, COLORS.bad, words.usedOrFailed(90)),
+  ]
+}
 
-const agentsGroup = (hasCodex: boolean): Row[] => [
-  word(ICON.running, GOOD, 'running'),
-  word(ICON.done, GOOD, 'done'),
-  word(ICON.failed, COLORS.bad, 'failed'),
-  word(ICON.stopped, QUIET, 'stopped'),
-  ...(hasCodex ? [word(ICON.child, TEXT, 'agent of the run above')] : []),
-  word('84k', QUIET, 'tokens in its context'),
-  [seg('1 background loop', QUIET)],
-  [seg('a workflow agent,', LABEL)],
-  [seg('a compaction or', LABEL)],
-  [seg('a memory run', LABEL)],
-]
+const agentsGroup = (hasCodex: boolean): Row[] => {
+  const words = tr().legend
+  return [
+    word(ICON.running, GOOD, words.running),
+    word(ICON.done, GOOD, words.done),
+    word(ICON.failed, COLORS.bad, words.failed),
+    word(ICON.stopped, QUIET, words.stopped),
+    ...(hasCodex ? [word(ICON.child, TEXT, words.childAgent)] : []),
+    word('84k', QUIET, words.tokens),
+    [seg(words.backgroundLoops(1), QUIET)],
+    ...words.loopKinds.split('\n').map((kind): Row => [seg(kind, LABEL)]),
+  ]
+}
 
-const checksGroup = (): Row[] => [
-  word(GLYPH.square, GOOD, 'allowed by a rule'),
-  word(ICON.approved, TEXT, 'approved'),
-  word(ICON.pending, COLORS.warn, 'asks you'),
-  word(ICON.failed, COLORS.bad, 'denied'),
-]
+const checksGroup = (): Row[] => {
+  const words = tr().legend
+  return [
+    word(GLYPH.square, GOOD, words.allowedByRule),
+    word(ICON.approved, TEXT, words.approved),
+    word(ICON.pending, COLORS.warn, words.asksYou),
+    word(ICON.failed, COLORS.bad, words.denied),
+  ]
+}
 
-const logGroup = (): Row[] => [
-  [...skyline([2, 5, 3, 8], 8, () => mix(TRACK, CLAUDE, 0.8)), seg(' a minute of lines', LABEL)],
-  word(ICON.done, GOOD, 'done'),
-  word(ICON.failed, COLORS.bad, 'error'),
-  word(ICON.advisor, CLAUDE, 'advisor asked'),
-  word(ICON.you, TEXT, 'you'),
-  word(ICON.step, QUIET, 'a step'),
-  word('×8', QUIET, 'the same line again'),
-]
+const logGroup = (): Row[] => {
+  const words = tr().legend
+  return [
+    [...skyline([2, 5, 3, 8], 8, () => mix(TRACK, CLAUDE, 0.8)), seg(` ${words.minuteOfLines}`, LABEL)],
+    word(ICON.done, GOOD, words.done),
+    word(ICON.failed, COLORS.bad, words.error),
+    word(ICON.advisor, CLAUDE, words.advisorAsked),
+    word(ICON.you, TEXT, words.you),
+    word(ICON.step, QUIET, words.step),
+    word('×8', QUIET, words.sameLine),
+  ]
+}
 
-const signsGroup = (): Row[] => [
-  word(ICON.alert, COLORS.bad, 'needs you'),
-  word(`${moon(15)} ${moon(50)} ${moon(100)}`, CLAUDE, 'context fills up'),
-  word(ICON.reset, QUIET, 'when the limit starts anew'),
-  word(ICON.dirty, TEXT, 'not saved or not committed'),
-  word(ICON.changed, QUIET, 'changed files'),
-  word(ICON.fresh, QUIET, 'new files'),
-  word(ICON.push, QUIET, 'commits to push'),
-  word(ICON.pull, QUIET, 'to pull'),
-  word(ICON.locked, GOOD, 'asks first'),
-  word(ICON.unlocked, COLORS.warn, 'acts without asking'),
-  word(ICON.opens, QUIET, 'opens on a click'),
-  word(ICON.notifyOn, LABEL, 'tells you when Claude waits'),
-  word(ICON.soundOn, LABEL, 'and chimes; a click: off'),
-  [seg('by keys ', QUIET), seg('ctrl+x tab', LABEL)],
-  [seg('tab', LABEL)],
-  [seg('enter', LABEL)],
-]
+const signsGroup = (): Row[] => {
+  const words = tr().legend
+  return [
+    word(ICON.alert, COLORS.bad, words.needsYou),
+    word(`${moon(15)} ${moon(50)} ${moon(100)}`, CLAUDE, words.contextFills),
+    word(ICON.reset, QUIET, words.limitAnew),
+    word(ICON.dirty, TEXT, words.notSaved),
+    word(ICON.changed, QUIET, words.changedFiles),
+    word(ICON.fresh, QUIET, words.newFiles),
+    word(ICON.push, QUIET, words.toPush),
+    word(ICON.pull, QUIET, words.toPull),
+    word(ICON.locked, GOOD, words.asksFirst),
+    word(ICON.unlocked, COLORS.warn, words.actsFreely),
+    word(ICON.opens, QUIET, words.opensOnClick),
+    word(ICON.notifyOn, LABEL, words.tellsWhenWaits),
+    word(ICON.soundOn, LABEL, words.chimes),
+    [seg(`${words.byKeys} `, QUIET), seg('ctrl+x tab', LABEL)],
+    [seg('tab', LABEL)],
+    [seg('enter', LABEL)],
+  ]
+}
 
-const fontGroup = (): Row[] =>
-  lookOf().icons === 'nerd'
-    ? [[seg('boxes instead of icons? ', LABEL), seg('/wavedeck font', TEXT)]]
-    : [[seg('nicer ones: ', LABEL), seg('/wavedeck font', TEXT)]]
+const fontGroup = (): Row[] => {
+  const words = tr().legend
+  return lookOf().icons === 'nerd'
+    ? [[seg(`${words.boxesInstead} `, LABEL), seg('/wavedeck font', TEXT)]]
+    : [[seg(`${words.nicerOnes} `, LABEL), seg('/wavedeck font', TEXT)]]
+}
 
 export const legendRows = (width: number, span: string, hasCodex = true): Row[] => {
+  const words = tr().legend
   const groups: [string, Row[]][] = [
-    ['Icons', fontGroup()],
-    ['Bars', barsGroup(span)],
-    ['Colours', coloursGroup(hasCodex)],
-    ['Agents', agentsGroup(hasCodex)],
-    ['Allowed', checksGroup()],
-    ['Log', logGroup()],
-    ['Signs', signsGroup()],
+    [words.icons, fontGroup()],
+    [words.bars, barsGroup(span)],
+    [words.colours, coloursGroup(hasCodex)],
+    [words.agents, agentsGroup(hasCodex)],
+    [words.allowed, checksGroup()],
+    [words.log, logGroup()],
+    [words.signs, signsGroup()],
   ]
   return groups.flatMap(([name, parts]) =>
     flow(parts, width - LEAD_WIDTH).map((row, index): Row => [seg(`  ${padTo(index === 0 ? name : '', NAME_WIDTH)}`, QUIET), ...row]),

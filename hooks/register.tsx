@@ -2,7 +2,7 @@ import type { EngineInterface, Register } from 'claude-code'
 
 import { collect, refreshStatus, resetAll } from './collect'
 import { faultKey, parseConfig } from './core'
-import { languageOf, setLanguage } from './text'
+import { languageOf, setLanguage, tr } from './text'
 import { FONT_HELP } from './font'
 import { openPane, paint, PANE } from './pane'
 import type { Env } from './pane'
@@ -24,8 +24,6 @@ async function keepDotnetRun($: EngineInterface, ran: { result?: unknown; text?:
   if (project) await $.store.set(`dotnet:${project}`, run)
 }
 
-const USAGE = 'Usage: /wavedeck open shows the pane, close hides it, reset starts its agents, log and counts again, font tells how to get the icons.'
-
 export const register: Register = (on, options) => {
   const cfg = parseConfig(options)
   setLook({ icons: cfg.icons, palette: cfg.palette })
@@ -38,20 +36,21 @@ export const register: Register = (on, options) => {
 
   on('command.run', { command: 'wavedeck' }, async ($, e) => {
     const verb = e.args.trim().split(/\s+/)[0] || 'open'
+    const words = tr().commands
     if (verb === 'close') {
       await $.ui.close({ id: PANE })
-      return { text: 'Wavedeck closed. /wavedeck opens it again.' }
+      return { text: words.closed }
     }
     if (verb === 'reset') {
       await resetAll($)
       await refreshStatus($, cfg)
-      return { text: 'Wavedeck forgot this session: agents, log, checks and counts start again.' }
+      return { text: words.forgot }
     }
     if (verb === 'font') return { text: FONT_HELP }
-    if (verb !== 'open') return { text: USAGE }
+    if (verb !== 'open') return { text: words.usage }
     const opened = await openPane($, cfg.paneColumns)
-    if (!opened.isPlaced) return { text: `Wavedeck is not shown yet: ${opened.reason}` }
-    return { text: 'Wavedeck opened. Press a row for its details, or focus the pane with ctrl+x tab.' }
+    if (!opened.isPlaced) return { text: words.notShown(opened.reason) }
+    return { text: words.opened }
   })
 
   // The API types are written per system, and only those of Windows know PowerShell.
@@ -103,7 +102,7 @@ export const register: Register = (on, options) => {
       const reason = error instanceof Error ? error.message : String(error)
       $.ui.log(`wavedeck: drawing failed: ${reason}`)
       const { Text } = els
-      return <Text color="warning">{`Wavedeck could not draw this: ${reason}`}</Text>
+      return <Text color="warning">{tr().commands.couldNotDraw(reason)}</Text>
     }
   })
 }

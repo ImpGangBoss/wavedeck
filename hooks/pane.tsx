@@ -18,6 +18,7 @@ import { contextItem, gitItem, limitItems, working } from './session'
 import { fitRow, LEAD_WIDTH, lengthOf, present, seg, widthOf } from './row'
 import type { Item } from './row'
 import { getDotnet, getOpen, getSnap, getSwitches, readDeck } from './store'
+import { tr } from './text'
 
 export type { Env } from './frame'
 
@@ -114,7 +115,7 @@ const inlinePanel = (panel: Panel): Built => {
   const jobs = [...drawing.jobs, ...drawing.codexJobs].filter(isRunningJob)
   const shownJobs = jobs.length > room ? jobs.slice(0, Math.max(0, room - 1)) : jobs
   const hidden = jobs.length - shownJobs.length
-  const more = hidden > 0 && room > 0 ? [inside(panel, pieces(drawing, [seg(`+${hidden} more running`, QUIET)]))] : []
+  const more = hidden > 0 && room > 0 ? [inside(panel, pieces(drawing, [seg(tr().commands.moreRunning(hidden), QUIET)]))] : []
   const rows = [...alerts, ...gauges, ...shownJobs.flatMap(job => jobRows(panel, job)), ...more].slice(0, MOST_INLINE_ROWS)
   const top: Head = { title: TITLE, icon: ICON.wavedeck, color: CLAUDE, right: working(drawing.deck, drawing.now, headRoom(panel, TITLE)) }
   return { ...built(panel, [<Box width={panel.width}>{bareHeading(panel, top)}</Box>, ...rows], top), bottomOf: () => null }
@@ -158,7 +159,7 @@ const rowsShown = (panel: Panel, section: Section, isLean: boolean, { charts, en
 /** The frame is always closed: its bottom line has the last row, whatever the rows above need. */
 const closeBody = (panel: Panel, body: unknown[]) => {
   if (body.splice(Math.max(1, panel.drawing.room - 1)).length > 0 && body.length > 0) {
-    body[body.length - 1] = line(panel, [seg('… the window is too low for the rest', QUIET)])
+    body[body.length - 1] = line(panel, [seg(`… ${tr().commands.tooLow}`, QUIET)])
   }
 }
 
@@ -193,7 +194,7 @@ const fullPanel = (panel: Panel, names: Name[], matchHeight: number): Built => {
     body.push(heading(panel, section, body.length === 0), ...spaced)
   })
   if (legend.length > 0) {
-    const legendHead: Head = { title: 'Legend', icon: ICON.legend, color: UNITY, right: [] }
+    const legendHead: Head = { title: tr().commands.legend, icon: ICON.legend, color: UNITY, right: [] }
     body.push(...(hasAir ? [blank()] : []), heading(panel, legendHead, body.length === 0), ...legend)
   }
   closeBody(panel, body)
