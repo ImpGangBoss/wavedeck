@@ -1,4 +1,20 @@
 import { status } from './status'
+import { session } from './session'
+import { limits } from './limits'
+import { core } from './core'
+import { log } from './log'
+import { notify } from './notify'
+import { reader } from './reader'
+import { legend } from './legend'
+import { frame } from './frame'
+import { commands } from './commands'
+import { alerts } from './alerts'
+import { machine } from './machine'
+import { charts } from './charts'
+import { agents } from './agents'
+import { sections } from './sections'
+import { results } from './results'
+import { common } from './common'
 
-/** Every word the pane says, in English: the shape each other language fills. */
-export const en = { status }
+/** Every word the pane says, in English, by area: the shape each other language fills. */
+export const en = { status, session, limits, core, log, notify, reader, legend, frame, commands, alerts, machine, charts, agents, sections, results, common }
