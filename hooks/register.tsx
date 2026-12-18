@@ -6,7 +6,7 @@ import { FONT_HELP } from './font'
 import { openPane, paint, PANE } from './pane'
 import type { Env } from './pane'
 import { noteDrawn } from './start'
-import { getSnap, updateDotnet, updateOpen } from './store'
+import { flipSwitch, getSnap, updateDotnet, updateOpen } from './store'
 import { dotnetRun, setLook } from './view'
 
 const toggle = ($: EngineInterface, row: string) => updateOpen($, open => ({ row: open.row === row ? null : row }))
@@ -87,7 +87,15 @@ export const register: Register = (on, options) => {
     const els = $.ui.resolve(e)
     try {
       noteDrawn(await $.clock.now())
-      const env: Env = { isStill, faulted, icons: cfg.icons, advisorLabel: cfg.architectLabel, press: row => toggle($, row) }
+      const env: Env = {
+        isStill,
+        faulted,
+        icons: cfg.icons,
+        advisorLabel: cfg.architectLabel,
+        press: row => toggle($, row),
+        flip: name => flipSwitch($, name),
+        isNotifying: cfg.notify !== 'off',
+      }
       return await paint($, e, els, env)
     } catch (error) {
       const reason = error instanceof Error ? error.message : String(error)

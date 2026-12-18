@@ -3,8 +3,8 @@ import type { Deck } from './deck'
 import { TEXT, LABEL, QUIET, CLAUDE, GOOD, ICON, COLORS, moon } from './look'
 import { budget, pairOf } from './bars'
 import type { Grid } from './grid'
-import { contextFill } from './core'
-import { ENDED, HOUR, limitMore, limitName, limitNow, passed, resets } from './limits'
+import { cacheShare, contextFill, waitWords } from './core'
+import { agoWord, ENDED, HOUR, limitMore, limitName, limitNow, passed, recentFact, resets, SPEND } from './limits'
 import { clock, shimmer, sign } from './live'
 import {
   count,
@@ -63,7 +63,15 @@ const turnTail = (deck: Deck, isShort: boolean): Row[] => {
   ]
 }
 
+/** While the session waits on the person the heading says so in the colour of a warning, with how long it has waited. */
+const waitHeading = (waiting: NonNullable<Deck['main']['waiting']>, now: number, isShort: boolean): Row[] => {
+  const time: Row = [seg(' '), clock('wait', waiting.since, now, took(now - waiting.since + 60_000).length, COLORS.warn)]
+  const what = waitWords(waiting.on).short
+  return [[sign('wait', ICON.pending, COLORS.warn), seg(' '), seg(isShort ? 'waits' : 'waits for you', COLORS.warn), ...time], [seg(what, TEXT)]]
+}
+
 const turnHeading = (deck: Deck, now: number, isShort: boolean): Row[] => {
+  if (deck.main.waiting) return waitHeading(deck.main.waiting, now, isShort)
   if (!deck.main.isRunning) {
     const last = deck.receipt ? [[seg(`last turn ${took(deck.receipt.durationMs)}`, QUIET)]] : []
     return [[seg(`${ICON.idle} idle`, QUIET)], ...last, ...turnTail(deck, isShort)]
@@ -100,6 +108,20 @@ const timeWord = (minutes: number) => (minutes < 60 ? `${Math.round(minutes)} mi
 export const paceFact = (minutes: number | null, verb: 'compacts' | 'full'): Row[] =>
   minutes !== null && minutes < 600 ? [fact('At this pace', `${verb} in about ${timeWord(minutes)}`)] : []
 
+const MOST_PARTS = 5
+const PART_NAME_WIDTH = 13
+
+/** What fills the context, the biggest first, the rest summed: the breakdown estimates it, so it says so. */
+const partsFacts = (usage: Deck['usage'], room: number): (Row | string)[] => {
+  const { parts } = usage
+  if (parts.length === 0) return []
+  const shown = parts.slice(0, MOST_PARTS)
+  const rest = parts.slice(MOST_PARTS).reduce((sum, part) => sum + part.tokens, 0)
+  const share = (amount: number) => (room > 0 ? `  ${Math.round((amount * 100) / room)}%` : '')
+  const lines = [...shown.map(part => ({ name: part.name, tokens: part.tokens })), ...(rest > 0 ? [{ name: 'The rest', tokens: rest }] : [])]
+  return ['What fills it, estimated:', ...lines.map(line => fact(cut(line.name, PART_NAME_WIDTH), `${tokens(line.tokens)}${share(line.tokens)}`))]
+}
+
 const compactedFact = (usage: Deck['usage']): Row[] => {
   if (usage.compactions <= 0) return []
   const estimate = usage.isCompactEstimate ? ' (estimated)' : ''
@@ -135,6 +157,7 @@ export const contextItem = (deck: Deck, grid: Grid, trend?: Trend): Item | null 
       ...paceFact(left, compactAt ? 'compacts' : 'full'),
       ...(room < deck.usage.window ? [fact('Model window', tokens(deck.usage.window))] : []),
       ...compactedFact(deck.usage),
+      ...partsFacts(deck.usage, room),
     ],
   }
 }
@@ -183,24 +206,45 @@ export const gitItem = (place: Place, room: number): Item | null => {
   return { key: 'git', row: [...lead(ICON.git, 'Git'), ...summaryRow], more: rowsOrNull(lines) }
 }
 
+/** Limits come with each response of this session; past this, other sessions may have used more meanwhile. */
+const STALE_LIMITS_MS = 10 * 60_000
+
+const SPEND_NOTE = "The gateway's estimate from token counts, not a bill."
+
+const limitIcon = (name: string, lengthMs: number) => {
+  if (name === SPEND) return ICON.cost
+  return lengthMs > 24 * HOUR ? ICON.days : ICON.hours
+}
+
+/** `lengthMs` 0: a window of no known length, the gateway's spend limit, with no pace to measure. */
 const limitItem = (deck: Deck, grid: Grid, now: number, name: string, lengthMs: number): Item | null => {
   const limit = deck.usage.limits.find(candidate => limitName(candidate.kind) === name)
   if (!limit) return null
   const key = `claude-${name}`
   const reading = limitNow(limit, now)
-  const details = reading.isReset ? [seg('reset', QUIET)] : resets(reading.resetsAt, now)
+  const { limitsAt } = deck.usage
+  const isStale = limitsAt !== null && now - limitsAt > STALE_LIMITS_MS
+  const asOf = isStale ? [fact('Reading', `at ${hhmm(limitsAt)}, ${agoWord(now - limitsAt)} ago; other sessions may have used more`)] : []
+  const trail = deck.usage.limitTrail[limit.kind] ?? []
+  const pace = lengthMs > 0 ? recentFact(trail, reading.pct, reading.resetsAt, now) : []
+  const note = name === SPEND ? [SPEND_NOTE] : []
+  const lines = reading.isReset ? [fact('Window', ENDED)] : [...limitMore(reading.pct, reading.resetsAt, lengthMs, now), ...pace]
+  const details = (() => {
+    if (reading.isReset) return [seg('reset', QUIET)]
+    return isStale ? [seg(`as of ${hhmm(limitsAt)}`, QUIET)] : resets(reading.resetsAt, now)
+  })()
   return {
     key,
-    more: rowsOrNull(reading.isReset ? [fact('Window', ENDED)] : limitMore(reading.pct, reading.resetsAt, lengthMs, now)),
+    more: rowsOrNull([...lines, ...asOf, ...note]),
     row: budget(
       {
         key,
-        icon: lengthMs > 24 * HOUR ? ICON.days : ICON.hours,
+        icon: limitIcon(name, lengthMs),
         name,
         pct: reading.pct,
         details,
         own: CLAUDE,
-        mark: passed(reading.resetsAt, lengthMs, now),
+        mark: lengthMs > 0 ? passed(reading.resetsAt, lengthMs, now) : null,
       },
       grid,
     ),
@@ -212,7 +256,21 @@ const lastTurnWord = (receipt: NonNullable<Deck['receipt']>) => {
   return `${cost}${took(receipt.durationMs)}, ${count(receipt.edits, 'edit')}, ${count(receipt.errors, 'error')}`
 }
 
-const costItem = (deck: Deck, room: number): Item | null => {
+const percentWord = (share: number | null) => (share === null ? null : `${Math.round(share)}%`)
+
+/** How much of the input the prompt cache served, and whether it is warm: a cold cache sends the whole context again at full price. */
+const cacheFacts = (deck: Deck, now: number): Row[] => {
+  const session = percentWord(cacheShare(deck.main.input))
+  if (session === null) return []
+  const lastTurn = deck.receipt ? percentWord(cacheShare(deck.receipt.input)) : null
+  const share = lastTurn ? `${session} this session, ${lastTurn} last turn` : `${session} this session`
+  const { warmUntil, ttl, missedFor } = deck.usage.cache
+  const warm = warmUntil !== null && warmUntil > now ? [fact('Cache warm', `until ${hhmm(warmUntil)}${ttl ? `, kept ${ttl}` : ''}`)] : []
+  const missed = missedFor.length > 0 ? [fact('Last miss', missedFor.map(cause => cause.replace(/_/g, ' ')).join(', '))] : []
+  return [fact('From cache', `${share} of the input`), ...warm, ...missed]
+}
+
+const costItem = (deck: Deck, room: number, now: number): Item | null => {
   const { costUsd } = deck.usage
   const parts: Row[] = [
     ...(costUsd !== null ? [[seg(usd(costUsd), TEXT)]] : []),
@@ -224,7 +282,7 @@ const costItem = (deck: Deck, room: number): Item | null => {
   const isCut = lengthOf(dotted(parts, 999)) > room
   const lastTurn = last ? [fact('Last turn', lastTurnWord(last))] : []
   const session = fact('This session', `${usd(costUsd ?? 0)} for ${count(deck.main.steps, 'request')}`)
-  return { key: 'cost', row, more: moreOf(row, room + LEAD_WIDTH, [...(isCut ? [session] : []), ...lastTurn]) }
+  return { key: 'cost', row, more: moreOf(row, room + LEAD_WIDTH, [...(isCut ? [session] : []), ...lastTurn, ...cacheFacts(deck, now)]) }
 }
 
 const modelItem = (deck: Deck, grid: Grid): Item | null => {
@@ -273,7 +331,8 @@ export const sessionRows = (deck: Deck, snap: Snap | null, now: number, grid: Gr
     contextItem(deck, grid, snap?.trend),
     limitItem(deck, grid, now, '5 hours', 5 * HOUR),
     limitItem(deck, grid, now, '7 days', 168 * HOUR),
-    costItem(deck, grid.half - LEAD_WIDTH),
+    limitItem(deck, grid, now, SPEND, 0),
+    costItem(deck, grid.half - LEAD_WIDTH, now),
   ]),
   right: present([modelItem(deck, grid), ...placeItems(deck, snap, grid, isShort)]),
 })

@@ -1,11 +1,11 @@
 import type { EngineInterface } from 'claude-code'
 
-import type { Snap, TestRun } from '../types'
+import type { Snap, Switches, TestRun } from '../types'
 import type { Job, Table } from './agents'
 import { faultKey } from './core'
 import type { Deck } from './deck'
 import type { Grid } from './grid'
-import { EDGE, CLAUDE, ICON, QUIET } from './look'
+import { EDGE, CLAUDE, ICON, LABEL, QUIET } from './look'
 import { lineOf, waveOf } from './live'
 import type { Corner, Ring } from './live'
 import { barsPicture } from './bars'
@@ -31,6 +31,10 @@ export type Env = {
   /** `surface:module` of the moving parts that faulted. */
   faulted: ReadonlySet<string>
   press: (row: string) => unknown
+  /** Flips one of the switches on the frame; absent where nobody can press (a test, a still picture). */
+  flip?: (name: keyof Switches) => unknown
+  /** Whether `notify` is on, so that the frame has its switches. */
+  isNotifying?: boolean
   advisorLabel?: string
 }
 
@@ -53,6 +57,8 @@ export type Drawing = {
   hidden: number
   /** How often each moving part's key has been used in this drawing: a tree takes each key once. */
   keys: Map<string, number>
+  /** The switches of the notifications, drawn on the frame by the legend; null with `notify` off. */
+  switches: Switches | null
 }
 
 export type Head = { title: string; icon: string; color: string; right: Row }
@@ -415,14 +421,65 @@ const waveBit = (panel: Panel, ring: Ring | null, start: number, length: number,
   return pieces(panel.drawing, [waveOf('bottom', start, length, ring, CLAUDE, { corner })])
 }
 
+type Switch = { name: keyof Switches; word: string; on: string; off: string }
+
+const SWITCHES = (): Switch[] => [
+  { name: 'notifications', word: 'notify', on: ICON.notifyOn, off: ICON.notifyOff },
+  { name: 'sound', word: 'sound', on: ICON.soundOn, off: ICON.soundOff },
+]
+
+/** A switch says what it is and, when off, that it is: `✉ notify`, `♪ sound off`. */
+export const switchText = (item: Switch, isOn: boolean, fit: Exclude<Fit, 'none'>) => {
+  const sign = isOn ? item.on : item.off
+  const words = isOn ? item.word : `${item.word} off`
+  if (fit === 'named') return words
+  return fit === 'signs' ? sign : `${sign} ${words}`
+}
+
+/** The fewest cells of the rule left of the buttons before the switches give up their words. */
+const LEAST_RULE = 4
+const SWITCH_GAP = 2
+
+const switchesWidth = (switches: Switches | null, fit: Exclude<Fit, 'none'>) =>
+  switches ? SWITCHES().reduce((sum, item) => sum + lengthOf([seg(switchText(item, switches[item.name], fit))]) + SWITCH_GAP, 0) : 0
+
+/** The richest form that leaves `least` cells of the room, else nothing: `forms` from the richest down. */
+const fitOf = (switches: Switches | null, room: number, least: number, forms: Exclude<Fit, 'none'>[]): Fit =>
+  forms.find(form => room - switchesWidth(switches, form) >= least) ?? 'none'
+
+/** `named`: the words alone, where the editor's face draws a button as a name. */
+type Fit = 'words' | 'signs' | 'named' | 'none'
+
+/** The switches by the legend, each a button that flips it; nothing where notifications are off or there is no room. */
+const switchButtons = (panel: Panel, fit: Fit): unknown[] => {
+  const { Button, Text } = panel.drawing.elements
+  const { switches, env } = panel.drawing
+  const { Box } = panel.drawing.elements
+  if (!switches || fit === 'none') return []
+  return SWITCHES().flatMap(item => {
+    const isOn = switches[item.name]
+    const text = switchText(item, isOn, fit)
+    // A plain button is as wide as its label: the label is what it shows.
+    return [
+      <Button key={`switch-${item.name}`} plain label={text} onPress={() => env.flip?.(item.name)}>
+        <Text color={isOn ? LABEL : QUIET}>{text}</Text>
+      </Button>,
+      // A gap of cells, not of spaces, which a proportional face would narrow.
+      <Box key={`switch-gap-${item.name}`} width={SWITCH_GAP} flexShrink={0} />,
+    ]
+  })
+}
+
 export const bottomOf = (panel: Panel, ring: Ring | null, offset: number) => {
   const { Box, Text, Button } = panel.drawing.elements
   const { width, padding } = panel
+  const { switches } = panel.drawing
   if (isFramedBySurface(panel.drawing)) {
     if (!panel.hasLegend) return null
     const hint = panel.drawing.unfolded === LEGEND ? ' hide legend' : ' legend'
     return (
       <Box width={width} justifyContent="flex-end" paddingRight={padding}>
+        {switchButtons(panel, fitOf(switches, width - 2 * padding - hint.length - 1, 0, ['named'])) as never}
         <Button key={LEGEND} plain label="legend" onPress={() => panel.drawing.env.press(LEGEND)}>
           <Text color={QUIET}>{`${ICON.legend}${hint}`}</Text>
         </Button>
@@ -431,11 +488,14 @@ export const bottomOf = (panel: Panel, ring: Ring | null, offset: number) => {
   }
   if (panel.hasLegend) {
     const hint = panel.drawing.unfolded === LEGEND ? ' hide legend' : ' legend'
-    const rule = Math.max(0, width - padding - hint.length - 4)
+    const bare = width - padding - hint.length - 4
+    const fit = fitOf(switches, bare, LEAST_RULE, ['words', 'signs'])
+    const rule = Math.max(0, bare - (fit === 'none' ? 0 : switchesWidth(switches, fit)))
     return (
       <Box width={width}>
         {waveBit(panel, ring, offset, rule + 1, `╰${'─'.repeat(rule)}`, 'first')}
         <Text> </Text>
+        {switchButtons(panel, fit) as never}
         <Button key={LEGEND} plain label="legend" onPress={() => panel.drawing.env.press(LEGEND)}>
           <Text color={QUIET}>{`${ICON.legend}${hint}`}</Text>
         </Button>

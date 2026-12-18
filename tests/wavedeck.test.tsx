@@ -15,7 +15,7 @@ import { cellsOf } from '../hooks/bars'
 import { activity, chartRows, logTrend, tallChart, trendOf } from '../hooks/charts'
 import { gridOf, planOf } from '../hooks/grid'
 import { legendRows, logItem } from '../hooks/legend'
-import { agoWord, limitNow } from '../hooks/limits'
+import { agoWord, limitNow, recentFact, recentRate } from '../hooks/limits'
 import { lightAt, lineOf, placeOf, roundOf, waveOf } from '../hooks/live'
 import { COLORS, GLYPH, ICON, PALETTES, setLook, SIGN_SETS } from '../hooks/look'
 import { appsItem, machineItem, machineRows } from '../hooks/machine'
@@ -1150,6 +1150,9 @@ test('the legend names Codex and its child agents only where Codex exists', () =
   expect([/Codex/.test(text(false)), text(false).includes('agent of the run above')]).toEqual([false, false])
 })
 
+/** The legend and the switches are the frame's buttons, not rows'. */
+const isFrames = (key: string) => key === 'legend' || key.startsWith('switch-')
+
 const POINTER_CASES = [
   ['with everything', DECK, reading(25)],
   ['with little', {}, POOR_SNAP],
@@ -1161,7 +1164,7 @@ for (const [label, deck, snap] of POINTER_CASES) {
     for (const columns of [62, 83]) {
       const ui = await $.ui.mount(pane(columns))
       const pointers = (await ui.findAll({ type: 'Text', text: new RegExp(`^${ICON.opens}$`) })).length
-      const buttons = (await ui.findAll({ type: 'Button' })).filter((button: any) => !/:\d+$/.test(button.key) && button.key !== 'legend')
+      const buttons = (await ui.findAll({ type: 'Button' })).filter((button: any) => !/:\d+$/.test(button.key) && !isFrames(button.key))
       expect([columns, pointers > 0, pointers]).toEqual([columns, true, buttons.length])
       await ui.unmount()
     }
@@ -1290,7 +1293,7 @@ test('a pointer stands once at a chart, whatever its height', async ($, on) => {
   expect(chartRows.length).toBeGreaterThan(1)
   const pointers = await ui.findAll({ type: 'Text', text: new RegExp(`^${ICON.opens}$`) })
   const buttons = (await ui.findAll({ type: 'Button' })).filter(
-    (button: any) => !/:\d+$/.test(button.key) && button.key !== 'legend' && !/^chart-.*-[1-9]\d*$/.test(button.key),
+    (button: any) => !/:\d+$/.test(button.key) && !isFrames(button.key) && !/^chart-.*-[1-9]\d*$/.test(button.key),
   )
   expect(pointers.length).toBe(buttons.length)
   await ui.unmount()
@@ -1504,4 +1507,110 @@ test('a named row gives up the cells of its button chrome: spaces first, then it
   expect(text(shortenRow([piece('RAM  ', 'a'), piece('45%   ', 'b')], 4, 0))).toEqual(['RAM', '45% '])
   const clock = { live: 'clock' as const, key: 'c', width: 7, props: {}, still: [piece('   1:35', 'c')] }
   expect(text(shortenRow([piece('● ', 'a'), piece('Read the docs', 'b'), piece(' ', 'c'), clock], 4, 1))).toEqual(['● ', 'Read the…', ' ', '[clock]'])
+})
+
+// ---------------------------------------------------------------- waits, limits over time, parts, cache, share, switches
+
+const saidAll = (rows: (Row | string)[]) => rows.map(line => (typeof line === 'string' ? line : plain(line))).join('\n')
+const detailsOf = (item: Item | null | undefined) => saidAll(item?.more?.() ?? [])
+
+test('a wait on the person turns the heading yellow at once and stands on top once it has gone on a while', () => {
+  const waiting = (ms: number) => deckOf({ ...DECK, main: { ...(DECK.main as object), waiting: { on: 'permission prompt', since: NOW - ms } } } as never)
+  const heading = plain(working(waiting(3000), NOW, 100))
+  const alertKeys = (ms: number) => alertItems(waiting(ms), null, [], NOW, 100).map(item => item.key)
+  expect([
+    /waits for you/.test(heading),
+    /permission/.test(heading),
+    /working/.test(heading),
+    working(waiting(3000), NOW, 100).some(piece => !isLive(piece) && piece.color === COLORS.warn),
+    alertKeys(3000).includes('alert-waiting'),
+    alertKeys(20_000)[0],
+    plain(alertItems(waiting(20_000), null, [], NOW, 100)[0]!.row),
+  ]).toEqual([true, true, false, true, false, 'alert-waiting', expect.stringMatching(/Claude waits for your permission/)])
+})
+
+test("a limit's recent pace tells a burst after a quiet hour that the average over the window misses", () => {
+  const quietThenBusy = [{ at: NOW - 60 * MIN, pct: 10 }, { at: NOW - 20 * MIN, pct: 12 }, { at: NOW - MIN, pct: 40 }]
+  const resetsAt = NOW + 3 * 60 * MIN
+  expect([
+    recentRate(quietThenBusy, NOW)?.minutes,
+    saidAll(recentFact(quietThenBusy, 40, resetsAt, NOW)),
+    saidAll(recentFact([{ at: NOW - 40 * MIN, pct: 40 }], 40, resetsAt, NOW)),
+    recentRate([{ at: NOW - 2 * MIN, pct: 5 }], NOW),
+    saidAll(recentFact(quietThenBusy, 40, NOW - MIN, NOW)),
+  ]).toEqual([30, expect.stringMatching(/^Last 30 min +at that pace it runs out at /), expect.stringMatching(/nothing used/), null, ''])
+})
+
+test('limits read long ago say as of when, the spend limit of a gateway is a row of its own, both with details', () => {
+  const usage = DECK.usage as Record<string, unknown>
+  const limits = [...(usage.limits as object[]), { kind: 'spend_limit', pct: 64, resetsAt: NOW + 20 * 1440 * MIN }]
+  const deck = (limitsAt: number) => deckOf({ ...DECK, usage: { ...usage, limits, limitsAt } } as never)
+  const rows = (limitsAt: number) => sessionRows(deck(limitsAt), null, NOW, gridOf(120)).left
+  const five = (limitsAt: number) => rows(limitsAt).find(item => item.key === 'claude-5 hours')
+  const spend = rows(NOW).find(item => item.key === 'claude-Spend')
+  expect([
+    plain(five(NOW - 40 * MIN)!.row).includes(`as of`),
+    plain(five(NOW - MIN)!.row).includes('as of'),
+    detailsOf(five(NOW - 40 * MIN)).includes('other sessions may have used more'),
+    plain(spend!.row).includes('64%'),
+    detailsOf(spend).includes('not a bill'),
+    detailsOf(spend).includes('At this pace'),
+  ]).toEqual([true, false, true, true, true, false])
+})
+
+test('the details of the context name what fills it, estimated, the biggest first and the rest summed', () => {
+  const parts = [
+    { id: 'messages', name: 'Messages', tokens: 200_000 },
+    { id: 'system_tools', name: 'System tools', tokens: 40_000 },
+    { id: 'mcp_tools', name: 'MCP tools', tokens: 30_000 },
+    { id: 'memory_files', name: 'Memory files', tokens: 20_000 },
+    { id: 'skills', name: 'Skills', tokens: 6000 },
+    { id: 'system_prompt', name: 'System prompt', tokens: 2000 },
+  ]
+  const deck = deckOf({ ...DECK, usage: { ...(DECK.usage as object), parts } } as never)
+  const text = detailsOf(contextItem(deck, gridOf(120)))
+  expect([
+    text.includes('What fills it, estimated:'),
+    /Messages +200k {2}50%/.test(text),
+    /The rest +2k/.test(text),
+    text.indexOf('Messages') < text.indexOf('System tools'),
+    detailsOf(contextItem(deckOf(DECK as never), gridOf(120))).includes('What fills it'),
+  ]).toEqual([true, true, true, true, false])
+})
+
+test("the cost's details say how much of the input the cache served and whether it is warm; an agent's say its share", () => {
+  const deck = deckOf({
+    ...DECK,
+    main: { ...(DECK.main as object), input: { read: 900, written: 50, fresh: 50 } },
+    receipt: { durationMs: 1000, agents: 0, edits: 0, errors: 0, costDelta: null, reason: 'answer', input: { read: 10, written: 0, fresh: 90 } },
+    usage: { ...(DECK.usage as object), cache: { warmUntil: NOW + 4 * MIN, ttl: '5m', missedFor: ['ttl_expired_5m'] } },
+  } as never)
+  const cost = sessionRows(deck, null, NOW, gridOf(120)).left.find(item => item.key === 'cost')
+  const card = jobOfCard(agent('a', 'Keeper A', { sent: 250 }) as never, 1000)
+  expect([
+    detailsOf(cost).includes('90% this session, 10% last turn of the input'),
+    detailsOf(cost).includes('Cache warm'),
+    detailsOf(cost).includes('ttl expired 5m'),
+    saidAll(card.more()).includes("25% of the session's input tokens"),
+    saidAll(jobOfCard(agent('a', 'Keeper A') as never, 0).more()).includes('Share'),
+  ]).toEqual([true, true, true, true, false])
+})
+
+test('the frame has a switch for notifications and one for sound; a press flips one and the frame says it is off', async ($, on) => {
+  const mine = seat(on, DECK, reading(25))
+  let ui = await $.ui.mount(pane(83))
+  await expectAll(ui, [/^✉ notify$/, /^♪ sound$/])
+  await ui.press({ key: 'switch-sound' })
+  await ui.unmount()
+  ui = await $.ui.mount(pane(83))
+  await expectAll(ui, [/^✉ notify$/, /^⊗ sound off$/])
+  expect((mine.switches as { value: unknown }).value).toEqual({ notifications: true, sound: false })
+  await ui.unmount()
+})
+
+test('with notify off the frame has no switches', { options: { notify: 'off' } }, async ($, on) => {
+  seat(on, DECK, reading(25))
+  const ui = await $.ui.mount(pane(83))
+  await expectAll(ui, [/notify/, /sound/], false)
+  await ui.unmount()
 })

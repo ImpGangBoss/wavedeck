@@ -118,6 +118,8 @@ const signsGroup = (): Row[] => [
   word(ICON.locked, GOOD, 'asks first'),
   word(ICON.unlocked, COLORS.warn, 'acts without asking'),
   word(ICON.opens, QUIET, 'opens on a click'),
+  word(ICON.notifyOn, LABEL, 'tells you when Claude waits'),
+  word(ICON.soundOn, LABEL, 'and chimes; a click: off'),
   [seg('by keys ', QUIET), seg('ctrl+x tab', LABEL)],
   [seg('tab', LABEL)],
   [seg('enter', LABEL)],

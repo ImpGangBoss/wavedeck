@@ -46,7 +46,11 @@ const cardState = (card: Card): Job['state'] => {
   return card.status === 'done' ? 'done' : 'failed'
 }
 
-export const jobOfCard = (card: Card): Job => ({
+/** An agent's part of every input token of the session; null before the session has any. */
+const shareOf = (card: Card, sessionInput: number) =>
+  sessionInput > 0 && card.sent > 0 ? [fact('Share', `${Math.max(1, Math.round((card.sent * 100) / sessionInput))}% of the session's input tokens`)] : []
+
+export const jobOfCard = (card: Card, sessionInput = 0): Job => ({
   id: card.id,
   name: flat(card.description || card.type || 'agent'),
   depth: 0,
@@ -59,6 +63,7 @@ export const jobOfCard = (card: Card): Job => ({
     ...(card.description ? [card.description] : []),
     ...(card.type || card.model ? [fact('Kind', [card.type, card.model ? modelName(card.model) : ''].filter(Boolean).join(', '))] : []),
     fact('Started', `${hhmm(card.spawnedAt)}, ${count(card.steps, 'step')}${card.out > 0 ? `, wrote ${tokens(card.out)} tokens` : ''}`),
+    ...shareOf(card, sessionInput),
     ...card.tools
       .slice(-TOOLS_SHOWN)
       .map((tool): Row => [

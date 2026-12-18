@@ -26,7 +26,7 @@ Inside Claude Code 2.1.331 or later:
 /wavedeck
 ```
 
-Git, tests and the computer need **Python 3.9 or newer** on the PATH, with nothing to install on top. Without it the rest of the pane works as usual.
+Git, tests, the computer and the chime on Windows and Linux need **Python 3.9 or newer** on the PATH, with nothing to install on top. Without it the rest of the pane works as usual.
 
 ### Icons
 
@@ -82,6 +82,17 @@ Memory, processor, graphics card and free disk space, with ten minutes of histor
 
 What needs you stands at the top in red: a failed test, a limit, memory or a disk about to run out.
 
+### Is Claude waiting for me?
+
+When Claude waits for your permission or an answer, the heading turns yellow and says so at once, with how long it has waited. After 15 seconds the wait stands on top in red, and Wavedeck tells you by a notification and a short chime, so a session does not stand still while you are away. The frame has a switch for each: press `✉ notify` or `♪ sound` to turn it off, again to turn it on. They stay as you leave them.
+
+### Where did the usage go?
+
+- **Context** unfolds into what fills it: messages, tools, MCP, memory files, as Claude Code estimates them.
+- **5 hours** and **7 days** also give the pace of the last half hour, which catches a burst that the average over the window hides. A limit read more than 10 minutes ago says `as of` and its time: other sessions may have used more since. A gateway's spend limit has a row of its own.
+- **Cost** unfolds into how much of the input the prompt cache served, this session and last turn, until when the cache is warm and why it last missed.
+- **An agent** unfolds into its share of the session's input tokens.
+
 ## Reading the pane
 
 - **Colours say whose a number is:** violet Claude, teal Codex, blue the computer. Yellow is high or faster than an even pace, red is from 90% or failed, green runs or passed.
@@ -113,6 +124,7 @@ In `/config`, or in your user `settings.json` under `pluginConfigs["wavedeck@wav
 | `palette` | `dark` | `light` for a light terminal background |
 | `motion` | `while-active` | `off` draws everything still |
 | `paneColumns` | `66` | the width asked for beside the chat, 40 or more; Claude Code gives at most 45% of the window |
+| `notify` | `waiting` | tells you when Claude has waited on you for 15 seconds; `waiting-and-done` also when a turn of a minute or more ends; `off` |
 | `openOnStart` | `true` | opens the pane when a session starts |
 | `statusLine` | `true` | context, agents, the advisor and denied calls in the status line |
 | `architectPattern` | `advisor\|architect` | agents whose name matches count as your advisor |
@@ -131,6 +143,7 @@ In `/config`, or in your user `settings.json` under `pluginConfigs["wavedeck@wav
 | RAM, processor, disks, programs | yes | yes | yes |
 | Commit or swap | commit | swap | swap |
 | Graphics card | NVIDIA | no | NVIDIA |
+| Chime | yes | yes | with `paplay`, `pw-play` or `aplay` |
 
 Wavedeck is made and used on Windows. On macOS and Linux automated tests run its readers and draw the pane in a real session; reports from everyday use there are welcome.
 
@@ -147,7 +160,7 @@ Wavedeck only watches. Every hook passes its event on unchanged: it never denies
 | `~/.codex` session files, and the folder in `codexLogs` if you set it | Codex limits and runs |
 | with `unity` on: the project's test results and log (`Logs/Editor.log` in the project before the editor's own), and the [Unity MCP](https://github.com/CoplayDev/unity-mcp) bridge on this computer, if it runs | the Unity section |
 
-While the pane is on screen, a Python script reads the computer every three seconds; it stops when the pane is closed. Credentials are masked before anything is kept. Session data ends with the session; only the last `dotnet test` result of a project is kept for the next one.
+While the pane is on screen, a Python script reads the computer every three seconds; it stops when the pane is closed. A notification goes through your own notification channel in Claude Code; a chime plays one of the plugin's own sounds, by Python on Windows and Linux and by Claude Code on macOS. Credentials are masked before anything is kept. Session data ends with the session; only the last `dotnet test` result of a project is kept for the next one.
 
 ## Good to know
 

@@ -1,10 +1,11 @@
 import type { Snap, TestRun, Unity } from '../types'
 import type { Deck } from './deck'
 import { TEXT, ICON, COLORS } from './look'
-import { HOUR, limitMore, limitNow, limitName, spanOf } from './limits'
+import { LONG_WAIT_MS, waitWords } from './core'
+import { HOUR, limitMore, limitNow, limitName, spanOf, SPEND } from './limits'
 import { isTight, programs } from './machine'
 import { testMore } from './results'
-import { adds, count, flat, rowsOrNull, seg, size } from './row'
+import { adds, count, flat, hhmm, rowsOrNull, seg, size } from './row'
 import type { Item, Row, Seg } from './row'
 import { contextOf, minutesLeft, paceFact } from './session'
 
@@ -45,6 +46,14 @@ const errorLine = (raw: string) => {
   const line = lineInParens ?? lineAfterColon
   const file = `${(path ?? '').split(/[\\/]/).pop()}${line ? `:${line}` : ''}`
   return message ? `${message} · ${file}` : file
+}
+
+/** A wait on the person that has gone on a while stands first: everything else waits on it. */
+const waitAlerts = (deck: Deck, now: number): Alert[] => {
+  const { waiting } = deck.main
+  if (!waiting || now - waiting.since < LONG_WAIT_MS) return []
+  const { sentence } = waitWords(waiting.on)
+  return [alert('waiting', sentence, 'Waits for you', `since ${hhmm(waiting.since)}`, ['Answer it in the chat; the session goes on from there.'])]
 }
 
 const memoryAlerts = (snap: Snap | null): Alert[] => {
@@ -103,6 +112,7 @@ const limitAlerts = (deck: Deck, snap: Snap | null, now: number): Alert[] => {
     const name = limitName(limit.kind)
     if (!name) return []
     const reading = limitNow(limit, now)
+    if (name === SPEND) return [{ name: 'Claude spend limit', pct: reading.pct, resetsAt: reading.resetsAt, lengthMs: 0 }]
     return [{ name: `Claude ${name}`, pct: reading.pct, resetsAt: reading.resetsAt, lengthMs: (name === '5 hours' ? 5 : 168) * HOUR }]
   })
   const codex = (snap?.codex?.limits ?? []).map((limit): LimitReading => {
@@ -131,6 +141,7 @@ const diskAlerts = (snap: Snap | null): Alert[] =>
 
 export const alertItems = (deck: Deck, snap: Snap | null, runs: TestRun[], now: number, width = Infinity): Item[] => {
   const alerts = [
+    ...waitAlerts(deck, now),
     ...memoryAlerts(snap),
     ...unityAlerts(snap?.unity),
     ...testAlerts(runs, now),

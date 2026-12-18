@@ -4,7 +4,10 @@ import type {
   Architect,
   Bucket,
   Check,
+  ContextPart,
   Gate,
+  Input,
+  LimitPoint,
   LogLine,
   Loop,
   Main,
@@ -17,7 +20,17 @@ import type {
   Usage,
 } from '../types'
 
-export const DEFAULT_MAIN: Main = { model: '', effort: '', mode: '', steps: 0, isRunning: false, speed: null }
+export const NO_INPUT: Input = { read: 0, written: 0, fresh: 0 }
+export const DEFAULT_MAIN: Main = {
+  model: '',
+  effort: '',
+  mode: '',
+  steps: 0,
+  isRunning: false,
+  speed: null,
+  waiting: null,
+  input: NO_INPUT,
+}
 export const DEFAULT_USAGE: Usage = {
   pct: null,
   tokens: null,
@@ -33,13 +46,25 @@ export const DEFAULT_USAGE: Usage = {
   isCompactEstimate: false,
   isCompactHooked: false,
   hasFill: false,
+  limitsAt: null,
+  limitTrail: {},
+  parts: [],
+  cache: { warmUntil: null, ttl: '', missedFor: [] },
 }
 export const DEFAULT_ARCHITECT: Architect = { consults: [], ids: [], seen: [], lastAdvice: '' }
 const NO_TALLY: Tally = { rule: 0, ask: 0, cleared: 0, deny: 0 }
 export const DEFAULT_GATE: Gate = { recent: [], totals: { file: NO_TALLY, shell: NO_TALLY, other: NO_TALLY } }
-export const DEFAULT_TURN: Turn = { edits: 0, errorStreak: 0, errors: 0, isReviewing: false, startedAt: 0, costAtStart: null }
+export const DEFAULT_TURN: Turn = {
+  edits: 0,
+  errorStreak: 0,
+  errors: 0,
+  isReviewing: false,
+  startedAt: 0,
+  costAtStart: null,
+  input: NO_INPUT,
+}
 export const DEFAULT_ROSTER: Roster = { architectTypes: [] }
-const NO_RECEIPT: Receipt = { durationMs: 0, agents: 0, edits: 0, errors: 0, costDelta: null, reason: '' }
+const NO_RECEIPT: Receipt = { durationMs: 0, agents: 0, edits: 0, errors: 0, costDelta: null, reason: '', input: NO_INPUT }
 const NEW_CARD: AgentCard = {
   id: '',
   type: 'agent',
@@ -50,6 +75,7 @@ const NEW_CARD: AgentCard = {
   endedAt: null,
   ctx: 0,
   out: 0,
+  sent: 0,
   steps: 0,
   lastStop: null,
   tools: [],
@@ -74,7 +100,24 @@ export const listOf = <T>(stored: unknown): T[] => (Array.isArray(stored) ? (sto
 
 export const normalizeUsage = (stored: unknown): Usage => {
   const usage = normalize(DEFAULT_USAGE, stored)
-  return { ...usage, limits: listOf(usage.limits) }
+  const trail = isObject(usage.limitTrail) ? usage.limitTrail : {}
+  return {
+    ...usage,
+    limits: listOf(usage.limits),
+    limitTrail: Object.fromEntries(Object.entries(trail).map(([kind, points]) => [kind, listOf<LimitPoint>(points)])),
+    parts: listOf<ContextPart>(usage.parts),
+    cache: normalize(DEFAULT_USAGE.cache, usage.cache),
+  }
+}
+
+export const normalizeMain = (stored: unknown): Main => {
+  const main = normalize(DEFAULT_MAIN, stored)
+  return { ...main, input: normalize(NO_INPUT, main.input), waiting: isObject(main.waiting) ? main.waiting : null }
+}
+
+export const normalizeTurn = (stored: unknown): Turn => {
+  const turn = normalize(DEFAULT_TURN, stored)
+  return { ...turn, input: normalize(NO_INPUT, turn.input) }
 }
 
 export const normalizeArchitect = (stored: unknown): Architect => {
@@ -84,7 +127,11 @@ export const normalizeArchitect = (stored: unknown): Architect => {
 
 export const normalizeRoster = (stored: unknown): Roster => ({ architectTypes: listOf(normalize(DEFAULT_ROSTER, stored).architectTypes) })
 
-export const normalizeReceipt = (stored: unknown): Receipt | null => (stored ? normalize(NO_RECEIPT, stored) : null)
+export const normalizeReceipt = (stored: unknown): Receipt | null => {
+  if (!stored) return null
+  const receipt = normalize(NO_RECEIPT, stored)
+  return { ...receipt, input: normalize(NO_INPUT, receipt.input) }
+}
 
 export const normalizeGate = (stored: unknown): Gate => {
   const gate = normalize(DEFAULT_GATE, stored)
@@ -123,7 +170,11 @@ export type Config = {
   palette: 'dark' | 'light'
   codexLogs: string
   unity: boolean
+  /** When to tell the person: once the session has waited on them a while, and also when a long turn ends. The frame's switches say how. */
+  notify: 'off' | 'waiting' | 'waiting-and-done'
 }
+
+const NOTIFY_VALUES: Config['notify'][] = ['off', 'waiting', 'waiting-and-done']
 
 const DEFAULT_PANE_COLUMNS = 66
 // The body clamps its drawing at 40 columns, so a narrower dock would only clip it.
@@ -162,6 +213,7 @@ export const parseConfig = (options: Readonly<Record<string, unknown>>): Config 
     palette: text('palette', 'dark') === 'light' ? 'light' : 'dark',
     codexLogs: text('codexLogs', ''),
     unity: flag('unity', false),
+    notify: NOTIFY_VALUES.find(value => value === options.notify) ?? 'waiting',
   }
 }
 
@@ -192,7 +244,12 @@ export const fmtDuration = (ms: number) => {
 export const stepSpeed = (sentAt: number, firstAt: number | null) =>
   firstAt === null ? null : { ttftMs: Math.max(0, firstAt - sentAt) }
 
-type Compaction = { rawMaxTokens: number; isAutoCompactEnabled: boolean; autoCompactThreshold?: number }
+type Compaction = {
+  rawMaxTokens: number
+  isAutoCompactEnabled: boolean
+  autoCompactThreshold?: number
+  categories?: { id?: string; name: string; tokens: number; kind: string }[]
+}
 
 export const compactWindowOf = (breakdown: Compaction | null | undefined, window: number): number | null =>
   breakdown && breakdown.isAutoCompactEnabled && breakdown.rawMaxTokens > 0 && breakdown.rawMaxTokens < window
@@ -221,6 +278,7 @@ export const afterCompactRead = (usage: Usage, window: number, breakdown: Compac
     compactWindow: compactWindowOf(breakdown, window),
     compactAt: (breakdown.isAutoCompactEnabled && breakdown.autoCompactThreshold) || null,
     compactMisses: 0,
+    parts: partsOf(breakdown),
   }
 }
 
@@ -394,6 +452,7 @@ export const receiptOf = (
     errors: turn.errors,
     costDelta: spent >= MIN_COST_SHOWN ? spent : null,
     reason: end.reason,
+    input: turn.input,
   }
 }
 
@@ -404,19 +463,101 @@ type StepUsage = {
   output_tokens?: number
 } | null
 
+/** One request's input by how the prompt cache served it. */
+export const inputOf = (usage: StepUsage): Input => ({
+  read: usage?.cache_read_input_tokens ?? 0,
+  written: usage?.cache_creation_input_tokens ?? 0,
+  fresh: usage?.input_tokens ?? 0,
+})
+
+export const addInput = (total: Input, more: Input): Input => ({
+  read: total.read + more.read,
+  written: total.written + more.written,
+  fresh: total.fresh + more.fresh,
+})
+
+export const inputTotal = (input: Input) => input.read + input.written + input.fresh
+
+/** The percent of input read from the cache, the part a request is billed least for; null before any input. */
+export const cacheShare = (input: Input): number | null => {
+  const total = inputTotal(input)
+  return total > 0 ? (input.read * 100) / total : null
+}
+
 /** A card after one of its model requests: its context is the latest step's whole input; output adds up. */
 export const applyStep = (card: AgentCard, step: { model: string; usage: StepUsage; stopReason: string | null }): AgentCard => {
   const usage = step.usage ?? {}
-  const ctx = (usage.input_tokens ?? 0) + (usage.cache_read_input_tokens ?? 0) + (usage.cache_creation_input_tokens ?? 0)
+  const ctx = inputTotal(inputOf(usage))
   return {
     ...card,
     model: card.model || step.model,
     steps: card.steps + 1,
     ctx: ctx > 0 ? ctx : card.ctx,
     out: card.out + (usage.output_tokens ?? 0),
+    sent: card.sent + ctx,
     lastStop: step.stopReason,
   }
 }
+
+/** A wait this long is no longer a moment's: the pane puts it on top, and a notification may go out. */
+export const LONG_WAIT_MS = 15_000
+
+const WAITS: Record<string, { short: string; sentence: string }> = {
+  'permission prompt': { short: 'permission', sentence: 'Claude waits for your permission' },
+  'input needed': { short: 'an answer', sentence: 'Claude waits for your answer' },
+  'dialog open': { short: 'a dialog', sentence: 'A dialog waits for you' },
+  'goal proposal': { short: 'a goal', sentence: 'Claude proposes a goal and waits for you' },
+  'sandbox request': { short: 'sandbox', sentence: 'Claude asks to work outside the sandbox' },
+  'worker request': { short: 'a worker', sentence: 'A worker waits for you' },
+}
+
+/** What a wait is on, in a word for the heading and in a sentence for an alert or a notification. */
+export const waitWords = (on: string) => WAITS[on] ?? { short: 'you', sentence: 'Claude waits for you' }
+
+/** The session's wait on the person, from `session.state`: a wait that goes on keeps its start. */
+export const waitingAfter = (
+  waiting: Main['waiting'],
+  state: { status: string; waitingFor?: string },
+  now: number,
+): Main['waiting'] => {
+  if (state.status !== 'waiting') return null
+  const on = state.waitingFor ?? 'input needed'
+  return waiting && waiting.on === on ? waiting : { on, since: now }
+}
+
+const TRAIL_MS = 90 * 60_000
+const MOST_TRAIL_POINTS = 40
+
+/** Each window's trail after a reading: a point where its percent moved, a fresh trail where it fell (a new window). */
+export const trailAfter = (
+  trails: Usage['limitTrail'],
+  limits: Usage['limits'],
+  now: number,
+): Usage['limitTrail'] =>
+  Object.fromEntries(
+    limits.map(limit => {
+      const points = (trails[limit.kind] ?? []).filter(point => now - point.at <= TRAIL_MS)
+      const last = points[points.length - 1]
+      if (last && last.pct === limit.pct) return [limit.kind, points]
+      const kept = last && limit.pct < last.pct ? [] : points
+      return [limit.kind, [...kept, { at: now, pct: limit.pct }].slice(-MOST_TRAIL_POINTS)]
+    }),
+  )
+
+type PromptCache = { isWarm: boolean; expiresAt?: number; ttl: string; lastMissCauses?: string[] }
+
+/** The prompt cache as a measurement reports it; a measurement without one keeps what was known. */
+export const cacheAfter = (cache: Usage['cache'], reported: PromptCache | undefined): Usage['cache'] =>
+  reported
+    ? { warmUntil: reported.isWarm ? (reported.expiresAt ?? null) : null, ttl: reported.ttl, missedFor: reported.lastMissCauses ?? [] }
+    : cache
+
+/** The used categories of a breakdown, the biggest first; the free space, the compaction reserve and deferred tools are no fill. */
+export const partsOf = (breakdown: { categories?: { id?: string; name: string; tokens: number; kind: string }[] } | null | undefined) =>
+  (breakdown?.categories ?? [])
+    .filter(category => category.kind === 'used' && category.tokens > 0)
+    .map((category): ContextPart => ({ id: category.id ?? category.name, name: category.name, tokens: category.tokens }))
+    .sort((a, b) => b.tokens - a.tokens)
 
 export const noteTool = (card: AgentCard, note: ToolNote): AgentCard => ({ ...card, tools: [...card.tools, note].slice(-MAX_TOOL_NOTES) })
 

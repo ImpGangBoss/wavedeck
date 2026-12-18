@@ -1,6 +1,5 @@
 import {
-  DEFAULT_MAIN, DEFAULT_TURN, listOf, normalize, normalizeArchitect, normalizeCard, normalizeGate, normalizeLog, normalizeReceipt,
-  normalizeUsage,
+  listOf, normalizeArchitect, normalizeCard, normalizeGate, normalizeLog, normalizeMain, normalizeReceipt, normalizeTurn, normalizeUsage,
 } from './core'
 import type { AgentCard, Architect, Gate, LogLine, Loop, Main, Receipt, Turn, Usage } from '../types'
 
@@ -28,13 +27,13 @@ export const sessionStart = (deck: Deck) => {
 
 /** A deck from stored values as they come, whatever shape they were saved in. */
 export const deckOf = (raw: Partial<Record<keyof Deck, unknown>>): Deck => ({
-  main: normalize(DEFAULT_MAIN, raw.main),
+  main: normalizeMain(raw.main),
   usage: normalizeUsage(raw.usage),
   gate: normalizeGate(raw.gate),
   agents: listOf<unknown>(raw.agents).map(normalizeCard),
   loops: listOf<Loop>(raw.loops),
   log: normalizeLog(raw.log),
-  turn: normalize(DEFAULT_TURN, raw.turn),
+  turn: normalizeTurn(raw.turn),
   receipt: normalizeReceipt(raw.receipt),
   architect: normalizeArchitect(raw.architect),
 })

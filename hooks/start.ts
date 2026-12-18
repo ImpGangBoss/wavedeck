@@ -4,7 +4,7 @@ import type { Snap, TestRun } from '../types'
 import type { Config } from './core'
 import { openPane } from './pane'
 import { FRESH, mergeSnap, readOnce, shownOf } from './reader'
-import { EMPTY, getDotnet, getSnap, readDeck, updateDotnet, updateSnap } from './store'
+import { EMPTY, getDotnet, getSnap, readDeck, restoreSwitches, updateDotnet, updateSnap } from './store'
 import { parseSnap, trendOf } from './view'
 
 const PERIOD_MS = 3000
@@ -17,6 +17,9 @@ const running = { reader: FRESH, isBusy: false, drawnAt: 0, keptFor: '' }
 export const noteDrawn = (at: number) => {
   running.drawnAt = at
 }
+
+/** The Python the computer reader found, if it has found one. */
+export const knownPython = () => running.reader.name
 
 const readerOptions = (cfg: Config) => [...(cfg.unity ? ['--unity'] : []), ...(cfg.codexLogs ? ['--codex-logs', cfg.codexLogs] : [])]
 
@@ -65,6 +68,7 @@ export async function afterStart($: EngineInterface, cfg: Config) {
     description: 'Wavedeck, the live dashboard: open, close, reset, or help with the icon font',
     argumentHint: '[open|close|reset|font]',
   })
+  await restoreSwitches($).catch(() => undefined)
   if (cfg.openOnStart) void openPane($, cfg.paneColumns).catch(() => undefined)
   const root = (await $.process.hookEnv()).CLAUDE_PLUGIN_ROOT ?? ''
   $.clock.every(PERIOD_MS, () => tick($, root, cfg))

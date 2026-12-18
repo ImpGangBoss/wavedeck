@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.13.0
+
+What users of such panes ask for most: to know when the session waits for them, and where the usage went.
+
+- **Waits.** When Claude waits for your permission or an answer, the heading turns yellow and says so at once, with how long it has waited, instead of `working`. After 15 seconds the wait stands on top, and Wavedeck tells you by a notification and a short chime of its own. `notify` chooses when: `waiting` (the default), `waiting-and-done` for long turns too, or `off`.
+- **Switches on the frame.** `✉ notify` and `♪ sound` by the legend turn the notification and the chime off and on with a press, and stay as you leave them.
+- **Limits you can trust.** A limit read more than 10 minutes ago says `as of` and its time, since other sessions may have used more. Its details give the pace of the last half hour beside the one of the whole window, which catches a burst after a quiet hour. A gateway's spend limit has a row of its own.
+- **What fills the context.** Context unfolds into its categories as Claude Code estimates them: messages, tools, MCP, memory files and more, the biggest first.
+- **The cache.** Cost unfolds into how much of the input the prompt cache served this session and last turn, until when it is warm and why it last missed. An agent unfolds into its share of the session's input tokens.
+
 ## 0.12.1
 
 The pane is unchanged; the repository is easier to find and to help with.

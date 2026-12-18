@@ -1,3 +1,4 @@
+import type { LimitPoint } from '../types'
 import { TEXT, QUIET, COLORS, ICON } from './look'
 import { fact, hhmm, isSameDay, seg, shade } from './row'
 import type { Row } from './row'
@@ -39,12 +40,39 @@ export const limitMore = (percent: number, resetsAt: number | null | undefined, 
   return [fact('Resets', `${dayTime(resetsAt, now)}, in ${untilWord(minutesLeft)}`), ...(hasPace ? [paceFact()] : [])]
 }
 
+const PACE_SPAN_MS = 30 * MINUTE
+const LEAST_PACE_SPAN_MS = 5 * MINUTE
+
+/** Percent per ms over the last half hour of a window's trail, or since its first reading; null over too short a span. */
+export const recentRate = (trail: LimitPoint[], now: number): { rate: number; minutes: number } | null => {
+  const from = now - PACE_SPAN_MS
+  const before = [...trail].reverse().find(point => point.at <= from)
+  const start = before ? { at: from, pct: before.pct } : trail[0]
+  const last = trail[trail.length - 1]
+  if (!start || !last || now - start.at < LEAST_PACE_SPAN_MS) return null
+  return { rate: Math.max(0, last.pct - start.pct) / (now - start.at), minutes: Math.round((now - start.at) / MINUTE) }
+}
+
+/** The forecast of a window from its recent pace, beside the one from its whole length: a burst after a quiet hour shows here first. */
+export const recentFact = (trail: LimitPoint[], percent: number, resetsAt: number | null | undefined, now: number): Row[] => {
+  const recent = recentRate(trail, now)
+  if (!recent || !resetsAt || resetsAt <= now) return []
+  const name = `Last ${recent.minutes} min`
+  if (recent.rate === 0) return [fact(name, 'nothing used')]
+  const atReset = percent + recent.rate * (resetsAt - now)
+  if (atReset > 100) return [fact(name, `at that pace it runs out at ${dayTime(now + (100 - percent) / recent.rate, now)}`, COLORS.bad)]
+  return [fact(name, `at that pace ${Math.round(atReset)}% used by then`, shade(atReset, TEXT))]
+}
+
 export const passed = (resetsAt: number | null | undefined, lengthMs: number, now: number) =>
   !resetsAt || resetsAt <= now ? null : 100 - ((resetsAt - now) / lengthMs) * 100
+
+export const SPEND = 'Spend'
 
 export const limitName = (kind: string): string | null => {
   if (/five|5.?h/i.test(kind)) return '5 hours'
   if (/^seven[_ -]?days?$|^7.?d$/i.test(kind)) return '7 days'
+  if (/^spend/i.test(kind)) return SPEND
   return null
 }
 

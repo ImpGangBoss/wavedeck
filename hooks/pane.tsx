@@ -3,7 +3,7 @@ import type { EngineInterface } from 'claude-code'
 import { agentsShown, jobOfCard, jobsOfCodex, tableOf } from './agents'
 import { alertItems } from './alerts'
 import { chartRows, spanWord } from './charts'
-import { faultKey } from './core'
+import { faultKey, inputTotal } from './core'
 import { sessionStart } from './deck'
 import { LEGEND, TITLE, bottomOf, crest, drawn, drawnBare, drawnElements, headRoom, heading, inside, isFramedBySurface, isLabelOnly, line, pieces, stretch } from './frame'
 import type { Built, Drawing, Env, Head, Panel, Render } from './frame'
@@ -17,7 +17,7 @@ import type { Name, Section } from './sections'
 import { contextItem, working } from './session'
 import { fitRow, lengthOf, seg } from './row'
 import type { Item } from './row'
-import { getDotnet, getOpen, getSnap, readDeck } from './store'
+import { getDotnet, getOpen, getSnap, getSwitches, readDeck } from './store'
 
 export type { Env } from './frame'
 
@@ -187,7 +187,9 @@ const fullPanel = (panel: Panel, names: Name[], matchHeight: number): Built => {
 
 async function drawingOf($: EngineInterface, render: Render, surfaceElements: Elements, env: Env): Promise<Drawing> {
   const elements = drawnElements(render.surface, surfaceElements)
-  const [deck, snap, open, dotnet, now] = await Promise.all([readDeck($), getSnap($), getOpen($), getDotnet($), $.clock.now()])
+  const [deck, snap, open, dotnet, now, switches] = await Promise.all([
+    readDeck($), getSnap($), getOpen($), getDotnet($), $.clock.now(), getSwitches($),
+  ])
   const codex = snap?.codex ?? null
   const { shown, hidden } = agentsShown(deck.agents)
   const unityRun = snap?.unity?.test ?? null
@@ -204,11 +206,12 @@ async function drawingOf($: EngineInterface, render: Render, surfaceElements: El
     width: Math.max(24, render.props.bodyColumns),
     room: render.props.scroll?.bodyRows ?? 40,
     isWave: deck.main.isRunning && !env.isStill && 'Client' in elements && !env.faulted.has(faultKey(render.surface, 'wave.tsx')),
-    jobs: shown.map(jobOfCard),
+    jobs: shown.map(card => jobOfCard(card, inputTotal(deck.main.input))),
     codexJobs: codex ? jobsOfCodex(codex.runs) : [],
     runs: [unityRun, dotnet].filter(run => run !== null),
     alertRuns: [unityRun, keptDotnet].filter(run => run !== null),
     keys: new Map(),
+    switches: env.isNotifying ? switches : null,
   }
 }
 

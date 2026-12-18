@@ -1,6 +1,6 @@
 import type { EngineInterface, Hook, On } from 'claude-code'
 
-import type { AgentCard, Check, LogLine, Loop } from '../types'
+import type { AgentCard, Check, LogLine, Loop, Main } from '../types'
 import {
   DEFAULT_ARCHITECT,
   DEFAULT_GATE,
@@ -8,6 +8,7 @@ import {
   DEFAULT_TURN,
   EDIT_TOOLS,
   addCard,
+  addInput,
   adviceLine,
   afterCall,
   afterCompactHooked,
@@ -17,6 +18,7 @@ import {
   applyStep,
   askCompactAgain,
   bucketOf,
+  cacheAfter,
   cardTitle,
   claimCompactRead,
   contextFill,
@@ -26,16 +28,18 @@ import {
   forgetCompactRead,
   gateSummary,
   handbackOf,
+  inputOf,
   isAdvising,
   limitOf,
   listOf,
   momentOf,
-  normalize,
   normalizeArchitect,
   normalizeCard,
   normalizeGate,
   normalizeLog,
+  normalizeMain,
   normalizeRoster,
+  normalizeTurn,
   normalizeUsage,
   noteTool,
   promptLine,
@@ -49,8 +53,11 @@ import {
   stepLoop,
   stepSpeed,
   stripControl,
+  trailAfter,
+  waitingAfter,
 } from './core'
 import type { Config } from './core'
+import { followWait, tellTurnEnd } from './notify'
 import { afterStart } from './start'
 import {
   CLOSED, getArchitect, getCards, getGate, getRoster, getTurn, getUsage,
@@ -104,12 +111,12 @@ const mapCards = ($: EngineInterface, change: (card: AgentCard) => AgentCard) =>
 const dropLoop = ($: EngineInterface, id: string) => updateLoops($, loops => listOf<Loop>(loops).filter(loop => loop.id !== id))
 
 async function noteMode($: EngineInterface, mode: string | undefined) {
-  if (mode) await updateMain($, main => ({ ...normalize(DEFAULT_MAIN, main), mode }))
+  if (mode) await updateMain($, main => ({ ...normalizeMain(main), mode }))
 }
 
 export async function resetAll($: EngineInterface) {
   await updateMain($, stored => {
-    const main = normalize(DEFAULT_MAIN, stored)
+    const main = normalizeMain(stored)
     return { ...DEFAULT_MAIN, model: main.model, mode: main.mode }
   })
   await updateArchitect($, () => DEFAULT_ARCHITECT)
@@ -140,7 +147,7 @@ async function consultStarted($: EngineInterface, cfg: Config, id: string, via: 
   const moment = momentOf(await getTurn($))
   const at = await $.clock.now()
   await updateArchitect($, architect => startConsult(normalizeArchitect(architect), { id, at, moment, via }))
-  if (moment === 'before done') await updateTurn($, turn => ({ ...normalize(DEFAULT_TURN, turn), isReviewing: true }))
+  if (moment === 'before done') await updateTurn($, turn => ({ ...normalizeTurn(turn), isReviewing: true }))
   await say($, advisorName(cfg), cfg.moments ? `${moment} · ${via}` : `consulted · ${via}`, 'consult')
   await refreshStatus($, cfg)
 }
@@ -150,7 +157,7 @@ async function consultEnded($: EngineInterface, cfg: Config, advice: string | nu
   const firstLine = advice ? (redact(advice).split('\n').find(line => line.trim()) ?? null) : null
   const text = firstLine ? shorten(firstLine.replace(/^[#>*\s-]+/, ''), ADVICE_MAX) : null
   await updateArchitect($, architect => endConsult(normalizeArchitect(architect), at, text, id))
-  await updateTurn($, turn => ({ ...normalize(DEFAULT_TURN, turn), isReviewing: false }))
+  await updateTurn($, turn => ({ ...normalizeTurn(turn), isReviewing: false }))
   await say($, advisorName(cfg), text ? `advice: ${shorten(text, 60)}` : 'advice returned', 'consult')
   await refreshStatus($, cfg)
 }
@@ -213,6 +220,8 @@ function watchSession(on: On, cfg: Config) {
     // The compaction window is read once per turn and model window (a breakdown estimates every category each
     // time): claimed in the same write, so no two reads overlap.
     let isClaimed = false
+    const now = await $.clock.now()
+    const limits = e.rateLimits.map(limitOf)
     await updateUsage($, stored => {
       const claim = claimCompactRead(normalizeUsage(stored), e.context.window)
       isClaimed = claim.isClaimed
@@ -222,7 +231,9 @@ function watchSession(on: On, cfg: Config) {
         tokens: e.context.tokens ?? null,
         window: e.context.window,
         costUsd: e.cost?.usd ?? null,
-        limits: e.rateLimits.map(limitOf),
+        limits,
+        limitTrail: trailAfter(claim.usage.limitTrail, limits, now),
+        cache: cacheAfter(claim.usage.cache, e.promptCache),
       }
     })
     if (e.changed.includes('context')) await refreshStatus($, cfg)
@@ -250,6 +261,21 @@ function watchSession(on: On, cfg: Config) {
     return done
   })
 
+  on('session.state', async ($, e, next) => {
+    const done = await next(e)
+    const now = await $.clock.now()
+    let waiting: Main['waiting'] = null
+    let isChanged = false
+    await updateMain($, stored => {
+      const main = normalizeMain(stored)
+      waiting = waitingAfter(main.waiting, e, now)
+      isChanged = waiting !== main.waiting
+      return isChanged ? { ...main, waiting } : main
+    })
+    if (isChanged) followWait($, cfg, waiting)
+    return done
+  })
+
   on('classic.UserPromptSubmit', async ($, e, next) => {
     await noteMode($, e.permission_mode)
     return next(e)
@@ -259,7 +285,7 @@ function watchSession(on: On, cfg: Config) {
 async function noteMainModel($: EngineInterface, e: StepEvent): Promise<boolean> {
   let isNewModel = false
   await updateMain($, stored => {
-    const main = normalize(DEFAULT_MAIN, stored)
+    const main = normalizeMain(stored)
     isNewModel = main.model !== '' && main.model !== e.model
     return { ...main, model: e.model, effort: String(e.effort ?? main.effort), steps: main.steps + 1 }
   })
@@ -286,6 +312,21 @@ async function followFill($: EngineInterface): Promise<boolean> {
   return read.usage.hasFill
 }
 
+/** One answered request's input, for the session and the turn; its response also carried the limits as of now. */
+async function noteInput($: EngineInterface, usage: Parameters<typeof inputOf>[0]) {
+  const input = inputOf(usage)
+  const now = await $.clock.now()
+  await updateMain($, stored => {
+    const main = normalizeMain(stored)
+    return { ...main, input: addInput(main.input, input) }
+  })
+  await updateTurn($, stored => {
+    const turn = normalizeTurn(stored)
+    return { ...turn, input: addInput(turn.input, input) }
+  })
+  await updateUsage($, usage => ({ ...normalizeUsage(usage), limitsAt: now }))
+}
+
 async function* stepOfMain($: EngineInterface, e: StepEvent, next: StepNext) {
   // The model is known when the request starts; a long first request shouldn't read "—".
   if (await noteMainModel($, e)) await updateUsage($, usage => forgetCompactRead(normalizeUsage(usage)))
@@ -301,7 +342,8 @@ async function* stepOfMain($: EngineInterface, e: StepEvent, next: StepNext) {
   }
   const result = await response.result
   const speed = result.usage ? stepSpeed(sentAt, firstAt) : null
-  if (speed) await updateMain($, main => ({ ...normalize(DEFAULT_MAIN, main), speed }))
+  if (speed) await updateMain($, main => ({ ...normalizeMain(main), speed }))
+  if (result.usage) await noteInput($, result.usage)
   // Marked here, not at the next request: two compactions can come with one response between them.
   if (result.usage && !hadFill) await updateUsage($, usage => afterResponse(normalizeUsage(usage)))
   return result
@@ -326,6 +368,7 @@ async function resumeFinishedCard($: EngineInterface, cfg: Config, id: string) {
 async function* stepOfAgent($: EngineInterface, cfg: Config, e: StepEvent, next: StepNext, id: string) {
   await resumeFinishedCard($, cfg, id)
   const result = yield* next(e)
+  if (result.usage) await noteInput($, result.usage)
   const [cards, architect] = await Promise.all([getCards($), getArchitect($)])
   if (cards.some(card => card.id === id)) {
     const step = { model: e.model, usage: result.usage, stopReason: result.stopReason }
@@ -360,8 +403,10 @@ async function finishMainTurn($: EngineInterface, cfg: Config, e: { durationMs: 
     reason: e.reason,
   })
   await updateReceipt($, () => receipt)
-  await updateMain($, main => ({ ...normalize(DEFAULT_MAIN, main), isRunning: false }))
+  await updateMain($, main => ({ ...normalizeMain(main), isRunning: false }))
   await refreshStatus($, cfg)
+  // Not awaited: a chime plays for a second, and the turn's end must not wait for it.
+  void tellTurnEnd($, cfg, e).catch(() => undefined)
 }
 
 function agentStatusOf(reason: string) {
@@ -396,7 +441,7 @@ function watchTurns(on: On, cfg: Config) {
     if (e.agentId !== undefined) return next(e)
     const [now, cost] = await Promise.all([$.clock.now(), costNow($)])
     await updateTurn($, () => ({ ...DEFAULT_TURN, startedAt: now, costAtStart: cost }))
-    await updateMain($, main => ({ ...normalize(DEFAULT_MAIN, main), isRunning: true }))
+    await updateMain($, main => ({ ...normalizeMain(main), isRunning: true }))
     await updateUsage($, usage => askCompactAgain(normalizeUsage(usage)))
     if (e.text) await logOpeningText($, cfg, e.text)
     return next(e)
@@ -486,7 +531,7 @@ function watchTools(on: On, cfg: Config) {
     const isEdit = !hasFailed && didRun && EDIT_TOOLS.has(e.tool)
     const inMain = !e.agentId
     if (isEdit || hasFailed || (inMain && (await getTurn($)).errorStreak > 0)) {
-      await updateTurn($, turn => afterCall(normalize(DEFAULT_TURN, turn), { inSubagent: !inMain, hasFailed, isEdit }))
+      await updateTurn($, turn => afterCall(normalizeTurn(turn), { inSubagent: !inMain, hasFailed, isEdit }))
     }
     const text = shorten(describeInput(e.tool, e), 64)
     if (e.agentId) {

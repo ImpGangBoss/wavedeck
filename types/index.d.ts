@@ -13,7 +13,23 @@ export type Main = {
   isRunning: boolean
   /** The main loop's last answered request: time to its first piece of response; null until one is measured. */
   speed?: { ttftMs: number } | null
+  /** What the session waits on the person for (`session.state`'s `waitingFor`), and since when; null while it works or rests. */
+  waiting: { on: string; since: number } | null
+  /** The input tokens of every request of this session, main loop and agents, by how the prompt cache served them. */
+  input: Input
 }
+
+/** The person's switches on the pane's frame: whether the waits are told by a notification and by a chime. Kept across sessions. */
+export type Switches = { notifications: boolean; sound: boolean }
+
+/** Input tokens by how the prompt cache served them: read from it, written to it, or neither. */
+export type Input = { read: number; written: number; fresh: number }
+
+/** A limit's reading at a moment: the trail its recent pace is measured on. */
+export type LimitPoint = { at: number; pct: number }
+
+/** One category of the context as /context lists it (`System tools`, `Messages`), estimated. */
+export type ContextPart = { id: string; name: string; tokens: number }
 
 export type Usage = {
   pct: number | null
@@ -38,6 +54,14 @@ export type Usage = {
   isCompactHooked: boolean
   /** A main-loop response has come back since the context last started over, so `$.session.usage()` reports a fill. */
   hasFill: boolean
+  /** When a response last came back: the limits are as of then, and another session may have used them since. */
+  limitsAt: number | null
+  /** Each window's readings of about the last hour, by `kind`, one point per change. */
+  limitTrail: Record<string, LimitPoint[]>
+  /** What fills the context, from the last breakdown; empty before one. */
+  parts: ContextPart[]
+  /** The prompt cache: until when it is warm (null when cold or unknown), its lifetime, and why it last missed. */
+  cache: { warmUntil: number | null; ttl: string; missedFor: string[] }
 }
 
 export type Consult = { id: string; at: number; endAt: number | null; moment: Moment; via: string }
@@ -72,6 +96,8 @@ export type AgentCard = {
   ctx: number
   /** Output tokens summed over its steps. */
   out: number
+  /** Input tokens summed over its steps, cached or not: its share of the session's. */
+  sent: number
   steps: number
   lastStop: string | null
   tools: ToolNote[]
@@ -96,6 +122,7 @@ export type Turn = {
   isReviewing: boolean
   startedAt: number
   costAtStart: number | null
+  input: Input
 }
 
 export type Receipt = {
@@ -105,6 +132,7 @@ export type Receipt = {
   errors: number
   costDelta: number | null
   reason: string
+  input: Input
 }
 
 export type Roster = { architectTypes: string[] }
@@ -205,6 +233,7 @@ declare module 'claude-code' {
       snap: Shaped<Snap | null>
       open: Shaped<Open>
       dotnet: Shaped<TestRun | null>
+      switches: Shaped<Switches>
     }
   }
 }

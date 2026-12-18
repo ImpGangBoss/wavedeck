@@ -123,6 +123,10 @@ const NERD = {
   opens: '▸',
   opened: '▾',
   approved: '▪',
+  notifyOn: '\u{F009A}',
+  notifyOff: '\u{F009B}',
+  soundOn: '\u{F057E}',
+  soundOff: '\u{F0581}',
 }
 const PLAIN: typeof NERD = {
   wavedeck: '◆',
@@ -173,6 +177,10 @@ const PLAIN: typeof NERD = {
   opens: '▸',
   opened: '▾',
   approved: '▪',
+  notifyOn: '✉',
+  notifyOff: '⊘',
+  soundOn: '♪',
+  soundOff: '⊗',
 }
 export const ICON: typeof NERD = { ...PLAIN }
 

@@ -9,11 +9,14 @@ import {
   DEFAULT_TURN,
   DEFAULT_USAGE,
   addCard,
+  addInput,
   adviceLine,
   afterCall,
   afterCompactRead,
   askCompactAgain,
   applyStep,
+  cacheAfter,
+  cacheShare,
   claimCompactRead,
   compactWindowOf,
   contextFill,
@@ -22,12 +25,16 @@ import {
   forgetCompactRead,
   gateSummary,
   handbackOf,
+  inputOf,
   limitOf,
   momentOf,
   normalizeCard,
   normalizeGate,
   normalizeLog,
+  normalizeMain,
+  normalizeUsage,
   parseConfig,
+  partsOf,
   promptLine,
   receiptOf,
   recordCheck,
@@ -38,7 +45,10 @@ import {
   startConsult,
   stepSpeed,
   stripControl,
+  trailAfter,
   trimRecent,
+  waitingAfter,
+  waitWords,
 } from '../hooks/core'
 import { deckOf } from '../hooks/deck'
 import type { Deck } from '../hooks/deck'
@@ -956,4 +966,167 @@ hook('a failed edit counts as an error in the turn, a good one as an edit; the l
   const turn = (await stored($)).turn
   expect([turn.errors, turn.edits, turn.errorStreak]).toEqual([1, 1, 0])
   expect((await logOf($)).map(l => l.kind)).toEqual(['info', 'error', 'info'])
+})
+
+// ---------------------------------------------------------------- waits, limits over time, the context's parts, the cache
+
+test('a wait keeps its start while it goes on, starts anew on another question, and ends when the session works or rests', () => {
+  const asked = waitingAfter(null, { status: 'waiting', waitingFor: 'permission prompt' }, 1000)
+  expect([
+    asked,
+    waitingAfter(asked, { status: 'waiting', waitingFor: 'permission prompt' }, 5000),
+    waitingAfter(asked, { status: 'waiting', waitingFor: 'input needed' }, 6000),
+    waitingAfter(asked, { status: 'busy' }, 7000),
+    waitingAfter(asked, { status: 'idle' }, 7000),
+    waitingAfter(null, { status: 'waiting' }, 8000),
+    waitWords('permission prompt').sentence,
+    waitWords('something new').short,
+  ]).toEqual([
+    { on: 'permission prompt', since: 1000 },
+    { on: 'permission prompt', since: 1000 },
+    { on: 'input needed', since: 6000 },
+    null,
+    null,
+    { on: 'input needed', since: 8000 },
+    'Claude waits for your permission',
+    'you',
+  ])
+})
+
+test("a limit's trail gains a point where its percent moves, forgets the old ones, and starts over in a new window", () => {
+  const five = (pct: number) => [{ kind: 'five_hour', pct, resetsAt: null }]
+  const first = trailAfter({}, five(10), 0)
+  const same = trailAfter(first, five(10), 60_000)
+  const moved = trailAfter(same, five(12), 120_000)
+  const later = trailAfter(moved, five(13), 100 * 60_000)
+  const reset = trailAfter(later, five(1), 101 * 60_000)
+  expect([first, same === first || same.five_hour, moved.five_hour, later.five_hour, reset.five_hour]).toEqual([
+    { five_hour: [{ at: 0, pct: 10 }] },
+    [{ at: 0, pct: 10 }],
+    [{ at: 0, pct: 10 }, { at: 120_000, pct: 12 }],
+    [{ at: 100 * 60_000, pct: 13 }],
+    [{ at: 101 * 60_000, pct: 1 }],
+  ])
+})
+
+test('the context is filled by its used categories, the biggest first; free space, the reserve and deferred tools are no fill', () => {
+  const breakdown = {
+    categories: [
+      { id: 'system_prompt', name: 'System prompt', tokens: 3000, kind: 'used' },
+      { id: 'messages', name: 'Messages', tokens: 120_000, kind: 'used' },
+      { name: 'Unknown row', tokens: 500, kind: 'used' },
+      { id: 'mcp_tools', name: 'MCP tools', tokens: 0, kind: 'used' },
+      { id: 'free_space', name: 'Free space', tokens: 600_000, kind: 'free' },
+      { id: 'autocompact_buffer', name: 'Autocompact buffer', tokens: 45_000, kind: 'buffer' },
+      { id: 'system_tools_deferred', name: 'System tools (deferred)', tokens: 9000, kind: 'deferred' },
+    ],
+  }
+  expect(partsOf(breakdown).map(part => [part.id, part.tokens])).toEqual([
+    ['messages', 120_000],
+    ['system_prompt', 3000],
+    ['Unknown row', 500],
+  ])
+  expect([partsOf(null), partsOf({})]).toEqual([[], []])
+  const read = afterCompactRead({ ...DEFAULT_USAGE, compactFor: 1_000_000 }, 1_000_000, { rawMaxTokens: 1_000_000, isAutoCompactEnabled: true, ...breakdown })
+  expect(read.parts.length).toBe(3)
+})
+
+test("input adds up by how the cache served it, an agent's input is its share, and the cache's state is kept", () => {
+  const step = { input_tokens: 100, cache_read_input_tokens: 900, cache_creation_input_tokens: 0, output_tokens: 5 }
+  const input = addInput(inputOf(step), inputOf({ input_tokens: 0, cache_read_input_tokens: 0, cache_creation_input_tokens: 1000 }))
+  const card = applyStep(applyStep(normalizeCard({}), { model: 'm', usage: step, stopReason: null }), { model: 'm', usage: step, stopReason: null })
+  const warm = cacheAfter(DEFAULT_USAGE.cache, { isWarm: true, expiresAt: 5000, ttl: '5m', lastMissCauses: ['ttl_expired_5m'] })
+  expect([
+    input,
+    cacheShare(input),
+    cacheShare({ read: 0, written: 0, fresh: 0 }),
+    card.sent,
+    warm,
+    cacheAfter(warm, undefined) === warm,
+    cacheAfter(warm, { isWarm: false, ttl: '1h' }).warmUntil,
+  ]).toEqual([{ read: 900, written: 1000, fresh: 100 }, 45, null, 2000, { warmUntil: 5000, ttl: '5m', missedFor: ['ttl_expired_5m'] }, true, null])
+})
+
+test('state saved before waits, input, trails, parts and the cache existed still reads', () => {
+  const usage = normalizeUsage({ pct: 5, limitTrail: { five_hour: 'junk' }, cache: { ttl: '1h' } })
+  const main = normalizeMain({ model: 'm', input: { read: 3 }, waiting: 'junk' })
+  expect([usage.limitTrail, usage.parts, usage.cache, usage.limitsAt, main.input, main.waiting]).toEqual([
+    { five_hour: [] },
+    [],
+    { warmUntil: null, ttl: '1h', missedFor: [] },
+    null,
+    { read: 3, written: 0, fresh: 0 },
+    null,
+  ])
+})
+
+test('notify is on for waits by default; off and waits-and-ends are chosen, anything else is the default', () => {
+  expect([parseConfig({}).notify, parseConfig({ notify: 'off' }).notify, parseConfig({ notify: 'waiting-and-done' }).notify, parseConfig({ notify: 'loud' }).notify]).toEqual(
+    ['waiting', 'off', 'waiting-and-done', 'waiting'],
+  )
+})
+
+hook('the session state says what the session waits on and since when, and a measurement keeps the trail and the cache', async ($, on) => {
+  const clock = engine(on)
+  on('session.state', (_$, e) => ({ status: e.status }))
+  on('session.measure', (_$, e) => ({ changed: e.changed }))
+  await clock.advance(10_000)
+  await $.session.state({ status: 'waiting', waitingFor: 'permission prompt' } as never)
+  const waiting = (await stored($)).main.waiting
+  await clock.advance(5000)
+  await $.session.state({ status: 'busy' } as never)
+  const busy = (await stored($)).main.waiting
+  await $.session.measure({
+    context: { window: 1_000_000, tokens: 1000, percent: 0.1 },
+    rateLimits: [{ kind: 'five_hour', percentUsed: 20 }],
+    promptCache: { isWarm: true, expiresAt: 400_000, ttl: '5m' },
+    changed: ['rateLimits', 'promptCache'],
+  } as never)
+  const usage = (await stored($)).usage
+  expect([waiting, busy, usage.limitTrail.five_hour?.length, usage.cache.warmUntil]).toEqual([
+    { on: 'permission prompt', since: 10_000 },
+    null,
+    1,
+    400_000,
+  ])
+})
+
+hook("each answered request adds its input to the session and the turn, and dates the limits", async ($, on) => {
+  const clock = engine(on)
+  answerSteps(on, 'T1', stepUsage('claude-opus-5-5', 900))
+  await clock.advance(42_000)
+  await $.turn.start({ text: 'go', turnId: 'T1' })
+  await runStep($, 'T1', 'claude-opus-5-5')
+  await runStep($, 'T1', 'claude-opus-5-5')
+  const deck = await stored($)
+  expect([deck.main.input, deck.turn.input, deck.usage.limitsAt]).toEqual([
+    { read: 1800, written: 0, fresh: 20 },
+    { read: 1800, written: 0, fresh: 20 },
+    42_000,
+  ])
+})
+
+hook('a wait that goes on is told once after a while; one answered before then is never told', { options: { notify: 'waiting' } }, async ($, on) => {
+  const clock = engine(on)
+  const told: string[] = []
+  on('session.state', (_$, e) => ({ status: e.status }))
+  on('ui.notify', (_$, e) => (told.push(e.text), { value: { isSent: true as const, channel: 'terminal_bell' as const } }))
+  await $.session.state({ status: 'waiting', waitingFor: 'input needed' } as never)
+  await clock.advance(5000)
+  await $.session.state({ status: 'busy' } as never)
+  await clock.advance(30_000)
+  const early = [...told]
+  await $.session.state({ status: 'waiting', waitingFor: 'permission prompt' } as never)
+  await clock.advance(16_000)
+  expect([early, told]).toEqual([[], ['Claude waits for your permission']])
+})
+
+hook('with notify off nothing is told, however long the wait', { options: { notify: 'off' } }, async ($, on) => {
+  const clock = engine(on)
+  const told: string[] = []
+  on('session.state', (_$, e) => ({ status: e.status }))
+  on('ui.notify', (_$, e) => (told.push(e.text), { value: { isSent: true as const, channel: 'terminal_bell' as const } }))
+  await $.session.state({ status: 'waiting', waitingFor: 'permission prompt' } as never)
+  await clock.advance(120_000)
+  expect(told).toEqual([])
 })
