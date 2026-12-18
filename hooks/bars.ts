@@ -121,7 +121,8 @@ export const budget = (spec: Bar, grid: Grid) => {
   return bar(GLYPH.square, { ...spec, warn: spec.warn || (isOnPace ? 90 : WARN_FROM) }, grid)
 }
 
-export const load = (name: string, icon: string, pct: number, details: Row, grid: Grid) =>
-  bar('━', { key: name, icon, name, pct, details, own: COMPUTER }, grid)
+/** `key` stays the same in every language; it is the name where the name is no word (CPU). */
+export const load = (name: string, icon: string, pct: number, details: Row, grid: Grid, key = name) =>
+  bar('━', { key, icon, name, pct, details, own: COMPUTER }, grid)
 
 export const pairOf = (used: string, total: string): Row => [seg(used, TEXT), seg(` / ${total}`, QUIET)]

@@ -5,9 +5,10 @@ import { LONG_WAIT_MS, waitWords } from './core'
 import { HOUR, limitMore, limitNow, limitName, spanOf, SPEND } from './limits'
 import { isTight, programs } from './machine'
 import { testMore } from './results'
-import { adds, count, flat, hhmm, padTo, rowsOrNull, seg, size, took, widthOf } from './row'
+import { adds, flat, hhmm, padTo, rowsOrNull, seg, size, took, widthOf } from './row'
 import type { Item, Row, Seg } from './row'
 import { contextOf, minutesLeft, paceFact } from './session'
+import { tr } from './text'
 
 type Alert = {
   /** Names what the alert is about, so that open details stay with it and not with its place in the list. */
@@ -55,31 +56,36 @@ const waitAlerts = (deck: Deck, now: number): Alert[] => {
   const { waiting } = deck.main
   if (!waiting || now - waiting.since < LONG_WAIT_MS) return []
   const { sentence } = waitWords(waiting.on)
-  const tail = `for ${took(now - waiting.since)}, since ${hhmm(waiting.since)}`
-  return [{ ...alert('waiting', sentence, 'Waits for you', tail, ['Answer it in the chat; the session goes on from there.']), isWarning: true }]
+  const words = tr().alerts
+  const tail = words.waitedFor(took(now - waiting.since), hhmm(waiting.since))
+  return [{ ...alert('waiting', sentence, words.waitsForYou, tail, [words.answerInChat]), isWarning: true }]
 }
 
 const memoryAlerts = (snap: Snap | null): Alert[] => {
   if (!snap || !isTight(snap) || !snap.commit) return []
   const [used, total] = snap.commit
   const biggest = snap.top[0]
-  const holder = biggest ? `, ${biggest.name} holds ${size(biggest.bytes)}` : ''
-  return [alert('memory', 'Memory is running out', 'Memory', `${size(used)} of ${size(total)} GB${holder}`, programs(snap))]
+  const words = tr().alerts
+  const tail = biggest
+    ? words.memoryHeld(size(used), size(total), biggest.name, size(biggest.bytes))
+    : words.memoryUsed(size(used), size(total))
+  return [alert('memory', words.memoryRunsOut, words.memory, tail, programs(snap))]
 }
 
 const unityAlerts = (unity: Unity | null | undefined): Alert[] => {
   if (!unity) return []
+  const words = tr().alerts
   return [
-    ...(unity.state === 'dialog' ? [alert('unity-dialog', 'Unity waits for an answer', 'Unity waits', unity.detail)] : []),
-    ...(unity.state === 'not responding' ? [alert('unity-stuck', 'Unity is not responding', 'Unity stuck', '')] : []),
+    ...(unity.state === 'dialog' ? [alert('unity-dialog', words.unityWaitsForAnswer, words.unityWaits, unity.detail)] : []),
+    ...(unity.state === 'not responding' ? [alert('unity-stuck', words.unityNotResponding, words.unityStuck, '')] : []),
     ...(unity.errors > 0
       ? [
           alert(
             'unity-errors',
-            count(unity.errors, 'script error'),
-            `${unity.errors} CS ${unity.errors === 1 ? 'error' : 'errors'}`,
+            words.scriptErrors(unity.errors),
+            words.compileErrors(unity.errors),
             errorLine(unity.firstError),
-            [unity.firstError, 'Unity keeps running the last scripts that compiled.'],
+            [unity.firstError, words.lastScriptsRun],
           ),
         ]
       : []),
@@ -92,8 +98,8 @@ const testAlerts = (runs: TestRun[], now: number): Alert[] =>
     .map(run =>
       alert(
         `tests-${run.name}`,
-        `${count(run.failed, `${run.name} test`)} failed`,
-        `${run.failed} failed`,
+        tr().alerts.testsFailed(run.failed, run.name),
+        tr().alerts.failed(run.failed),
         run.names.join(', '),
         testMore(run, now),
       ),
@@ -105,31 +111,36 @@ const contextAlerts = (deck: Deck, snap: Snap | null): Alert[] => {
   if (!context || context.compactAt || context.pct < context.badFrom) return []
   const percent = Math.round(context.pct)
   const left = minutesLeft(snap?.trend, context.room)
-  return [alert('context', `Context is ${percent}% full`, `Context ${percent}%`, 'run /compact to make room', paceFact(left, 'full'))]
+  const words = tr().alerts
+  return [alert('context', words.contextFull(percent), words.context(percent), words.runCompact, paceFact(left, 'full'))]
 }
 
-type LimitReading = { name: string; pct: number; resetsAt: number | null | undefined; lengthMs: number }
+/** `id` names the limit the same in every language, so that its open details stay with it. */
+type LimitReading = { id: string; name: string; pct: number; resetsAt: number | null | undefined; lengthMs: number }
 
 const limitAlerts = (deck: Deck, snap: Snap | null, now: number): Alert[] => {
+  const words = tr().alerts
   const claude = deck.usage.limits.flatMap((limit): LimitReading[] => {
     const name = limitName(limit.kind)
     if (!name) return []
     const reading = limitNow(limit, now)
-    if (name === SPEND) return [{ name: 'Claude spend limit', pct: reading.pct, resetsAt: reading.resetsAt, lengthMs: 0 }]
-    return [{ name: `Claude ${name}`, pct: reading.pct, resetsAt: reading.resetsAt, lengthMs: (name === '5 hours' ? 5 : 168) * HOUR }]
+    if (name === SPEND) return [{ id: 'Claude spend limit', name: words.claudeSpend, pct: reading.pct, resetsAt: reading.resetsAt, lengthMs: 0 }]
+    const lengthMs = (name === '5 hours' ? 5 : 168) * HOUR
+    return [{ id: `Claude ${name}`, name: words.claudeLimit(name), pct: reading.pct, resetsAt: reading.resetsAt, lengthMs }]
   })
   const codex = (snap?.codex?.limits ?? []).map((limit): LimitReading => {
     const reading = limitNow(limit, now)
-    return { name: `Codex ${spanOf(limit.minutes)}`, pct: reading.pct, resetsAt: reading.resetsAt, lengthMs: limit.minutes * 60_000 }
+    const span = spanOf(limit.minutes)
+    return { id: `Codex ${span}`, name: words.codexLimit(span), pct: reading.pct, resetsAt: reading.resetsAt, lengthMs: limit.minutes * 60_000 }
   })
   return [...claude, ...codex]
     .filter(limit => limit.pct >= LIMIT_ALERT_FROM)
     .map(limit =>
       alert(
-        `limit-${limit.name}`,
+        `limit-${limit.id}`,
         limit.name,
         limit.name,
-        `${Math.round(limit.pct)}% used`,
+        words.used(Math.round(limit.pct)),
         limitMore(limit.pct, limit.resetsAt, limit.lengthMs, now),
       ),
     )
@@ -139,7 +150,7 @@ const diskAlerts = (snap: Snap | null): Alert[] =>
   (snap?.disks ?? [])
     .filter(disk => disk.free / disk.total < DISK_ALERT_BELOW)
     .map(disk =>
-      alert(`disk-${disk.letter}`, `Disk ${disk.letter} has ${size(disk.free)} GB left`, `Disk ${disk.letter} ${size(disk.free)} GB`, ''),
+      alert(`disk-${disk.letter}`, tr().alerts.diskLeft(disk.letter, size(disk.free)), tr().alerts.disk(disk.letter, size(disk.free)), ''),
     )
 
 export const alertItems = (deck: Deck, snap: Snap | null, runs: TestRun[], now: number, width = Infinity): Item[] => {
