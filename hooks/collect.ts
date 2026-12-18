@@ -261,14 +261,18 @@ function watchSession(on: On, cfg: Config) {
     return done
   })
 
-  on('session.state', async ($, e, next) => {
+  // session.state came with Claude Code 2.1.333. A build that lacks an event refuses a module naming it,
+  // but loads one hooking a glob: there this hears only the others, and the pane goes without waits.
+  on('session.*', async ($, e, next) => {
+    if (next.event !== 'session.state') return next(e)
     const done = await next(e)
     const now = await $.clock.now()
+    const state = e as { status: string; waitingFor?: string }
     let waiting: Main['waiting'] = null
     let isChanged = false
     await updateMain($, stored => {
       const main = normalizeMain(stored)
-      waiting = waitingAfter(main.waiting, e, now)
+      waiting = waitingAfter(main.waiting, state, now)
       isChanged = waiting !== main.waiting
       return isChanged ? { ...main, waiting } : main
     })

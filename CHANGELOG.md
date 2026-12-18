@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.13.1
+
+- **Loads on older Claude Code again.** 0.13.0 named the `session.state` event, which Claude Code before 2.1.333 does not know, so those builds refused the whole plugin; the gallery at statuslin.es checks with such a build. Wavedeck now hears it through `session.*`, the way the mod API gives to span versions: before 2.1.333 the pane loads and goes without waits, from 2.1.333 on it is as in 0.13.0.
+
 ## 0.13.0
 
 What users of such panes ask for most: to know when the session waits for them, and where the usage went.
