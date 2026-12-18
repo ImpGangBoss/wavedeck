@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.15.2
 
 - **`engines` is out of plugin.json again**: the gallery at statuslin.es takes no plugin that has it. Wavedeck still needs Claude Code 2.1.333 or later; an older build says that its hooks module did not load, and Troubleshooting in the README says what to check.
 
