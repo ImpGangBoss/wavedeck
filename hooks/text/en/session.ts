@@ -60,7 +60,6 @@ export const session = {
 
   // The cost
   cost: 'Cost',
-  requests: (amount: number) => `${amount} ${plural(amount, { one: 'request', other: 'requests' })}`,
   lastTurn: 'Last turn',
   /** `cost` null: the turn cost nothing that was counted. */
   lastTurnWas: (cost: string | null, took: string, edits: number, errors: number) =>
@@ -80,23 +79,8 @@ export const session = {
   firstToken: 'First token',
   firstTokenAfter: (seconds: string) => `after ${seconds} s`,
 
-  // The project and its access
+  // The project and its branch
   project: 'Project',
   branch: 'Branch',
   lastCommit: 'Last commit',
-  access: 'Access',
-  /** The permission mode of Claude Code, by its id. */
-  modes: {
-    default: 'asks first',
-    plan: 'plan only',
-    acceptEdits: 'edits without asking',
-    auto: 'auto',
-    dontAsk: 'allowed tools only',
-    bypassPermissions: 'full access',
-  },
-  modeNotes: {
-    acceptEdits: 'Commands still ask first.',
-    auto: 'A classifier approves safe actions and asks you about the rest.',
-    bypassPermissions: 'Only the deny rules of the settings stop it.',
-  },
 }

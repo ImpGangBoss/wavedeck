@@ -4,7 +4,7 @@ import type { Job } from './agents'
 import { activity, logTrend, spanWord } from './charts'
 import { TITLE, headRoom, inside, isLabelOnly, isLoose, line, pieces } from './frame'
 import type { Head, Panel } from './frame'
-import { appsItem, machineItem, machineRows } from './machine'
+import { machineItem, machineRows } from './machine'
 import { checkItem, checksOf, testItem } from './results'
 import { logItems } from './legend'
 import { sessionRows, working } from './session'
@@ -258,7 +258,6 @@ const unitySection = (panel: Panel, rowsAbove: number): Section | null => {
 
 const computerSection = (panel: Panel, rowsAbove: number): Section => {
   const { snap } = panel.drawing
-  const apps = snap && appsItem(snap, panel.innerWidth)
   // A computer that could not be read is no alert: one quiet line, here.
   const words = tr().sections
   const failed = snap?.error ? [line(panel, [...lead(ICON.computer, words.noReading, QUIET), seg(flat(snap.error), QUIET)])] : []
@@ -268,7 +267,7 @@ const computerSection = (panel: Panel, rowsAbove: number): Section => {
     head: () => ({ title: words.computer, icon: ICON.computer, color: COMPUTER, right: [] }),
     full: () => {
       if (!snap) return [line(panel, [seg(words.readingComputer, QUIET)])]
-      return [...columns(panel, machineRows(snap, panel.grid)), ...(apps ? rowOf(panel, apps) : []), ...failed]
+      return [...columns(panel, machineRows(snap, panel.grid)), ...failed]
     },
     lean: () => (snap ? [...rowOf(panel, machineItem(snap, panel.innerWidth)), ...failed] : []),
     rowsAbove,

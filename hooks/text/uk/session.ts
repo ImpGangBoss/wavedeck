@@ -60,7 +60,6 @@ export const session: Catalogue['session'] = {
   asOf: (time: string) => `станом на ${time}`,
 
   cost: 'Вартість',
-  requests,
   lastTurn: 'Останній хід',
   lastTurnWas: (cost: string | null, took: string, editCount: number, errors: number) =>
     `${cost ? `${cost}, ` : ''}${took}, ${edits(editCount)}, ${errors} ${plural(errors, { one: 'помилка', few: 'помилки', many: 'помилок', other: 'помилки' })}`,
@@ -80,18 +79,4 @@ export const session: Catalogue['session'] = {
   project: 'Проєкт',
   branch: 'Гілка',
   lastCommit: 'Останній коміт',
-  access: 'Доступ',
-  modes: {
-    default: 'спершу питає',
-    plan: 'лише план',
-    acceptEdits: 'правки без питань',
-    auto: 'авто',
-    dontAsk: 'лише дозволені інструменти',
-    bypassPermissions: 'повний доступ',
-  },
-  modeNotes: {
-    acceptEdits: 'Команди все одно спершу питають.',
-    auto: 'Класифікатор схвалює безпечні дії, а про решту питає вас.',
-    bypassPermissions: 'Зупинити можуть лише правила заборони в налаштуваннях.',
-  },
 }

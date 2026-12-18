@@ -4,9 +4,6 @@ import { pluralFor } from '../plural'
 const plural = pluralFor('zh-Hans')
 
 export const alerts: Catalogue['alerts'] = {
-  waitedFor: (duration: string, since: string) => `已等 ${duration}，自 ${since} 起`,
-  waitsForYou: '等你回复',
-  answerInChat: '请在聊天中回复，会话会从那里继续。',
   memoryRunsOut: '内存即将耗尽',
   memory: '内存',
   memoryUsed: (used: string, total: string) => `${used} / ${total} GB`,

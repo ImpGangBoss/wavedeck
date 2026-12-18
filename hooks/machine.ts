@@ -29,7 +29,9 @@ type Pair = [number, number]
 type Disk = Snap['disks'][number]
 
 const GPU_TEMP_WIDTH = 4
-const APPS_SHOWN = 6
+/** Video memory and disks have rows of their own only when they run short; until then they are in the details. */
+const VRAM_ROW_FROM = 75
+const DISK_ROW_FROM = 85
 
 export const isTight = (snap: Snap) => snap.commit !== null && snap.commit[0] / snap.commit[1] >= RED_FROM / 100
 
@@ -47,6 +49,20 @@ export const programs = (snap: Snap): Row[] => {
 const usedPercent = (disk: Disk) => 100 - (100 * disk.free) / disk.total
 
 const freeFact = (pair: Pair | null | undefined) => fact(tr().machine.free, tr().machine.gigabytes(pair ? size(pair[1] - pair[0]) : '0'))
+
+const usedFact = (name: string, pair: Pair | null | undefined): Row[] =>
+  pair ? [fact(name, `${size(pair[0])} / ${tr().machine.gigabytes(size(pair[1]))}`)] : []
+
+const pctOf = (pair: Pair | null | undefined) => (pair ? (pair[0] / pair[1]) * 100 : 0)
+
+const diskRows = (disks: Disk[]): Row[] => {
+  const words = tr().machine
+  return disks.map((disk): Row => [
+    seg(`${words.disk(disk.letter)}  `, LABEL),
+    barOf(`disk-${disk.letter}`, '━', usedPercent(disk), 8, COMPUTER),
+    seg(`  ${words.diskFree(size(disk.free), size(disk.total))}`, shade(usedPercent(disk), TEXT, RED_FROM)),
+  ])
+}
 
 /** `key` names the row the same in every language. */
 const pairItem = (key: string, name: string, icon: string, pair: Pair | null | undefined, more: (Row | string)[], grid: Grid): Item | null => {
@@ -71,16 +87,7 @@ const disksItem = (disks: Disk[], width: number): Item | null => {
       ...(isLong ? [] : [seg(` ${words.gb}`, QUIET)]),
     ]
   }
-  return {
-    key: 'disks',
-    row: lengthOf(rowOf(true)) <= width ? rowOf(true) : rowOf(false),
-    more: () =>
-      disks.map((disk): Row => [
-        seg(`${words.disk(disk.letter)}  `, LABEL),
-        barOf(`disk-${disk.letter}`, '━', usedPercent(disk), 8, COMPUTER),
-        seg(`  ${words.diskFree(size(disk.free), size(disk.total))}`, shade(usedPercent(disk), TEXT, RED_FROM)),
-      ]),
-  }
+  return { key: 'disks', row: lengthOf(rowOf(true)) <= width ? rowOf(true) : rowOf(false), more: () => diskRows(disks) }
 }
 
 const processorItems = (snap: Snap, grid: Grid): (Item | null)[] => {
@@ -106,14 +113,27 @@ const processorItems = (snap: Snap, grid: Grid): (Item | null)[] => {
   ]
 }
 
-/** `hasCharts`: the loads have charts below that say all their rows would. */
+/**
+ * RAM, CPU and GPU, and video memory or disks once they run short. The rest of memory (what is committed, video memory,
+ * disks, the programs that hold the most) is in the details of RAM: one row says how memory stands, a press says why.
+ * `hasCharts`: the loads have charts below that say all their rows would.
+ */
 export const machineRows = (snap: Snap, grid: Grid, hasCharts = false): Columns => {
-  const ram = pairItem('RAM', 'RAM', ICON.ram, snap.ram, [freeFact(snap.ram)], grid)
-  const commit = pairItem('Commit', tr().machine.commit, ICON.commit, snap.commit, [freeFact(snap.commit), ...programs(snap)], grid)
-  const vram = pairItem('VRAM', 'VRAM', ICON.vram, snap.gpu?.vram, [freeFact(snap.gpu?.vram)], grid)
-  const disks = disksItem(snap.disks, grid.half)
-  if (hasCharts) return { left: present([ram, commit]), right: present([vram, disks]) }
-  return { left: present([ram, commit, disks]), right: present([...processorItems(snap, grid), vram]) }
+  const vramPair = snap.gpu?.vram
+  const isVramShort = pctOf(vramPair) >= VRAM_ROW_FROM
+  const isDiskShort = snap.disks.some(disk => usedPercent(disk) >= DISK_ROW_FROM)
+  const ramMore = [
+    freeFact(snap.ram),
+    ...usedFact(tr().machine.commit, snap.commit),
+    ...(isVramShort ? [] : usedFact('VRAM', vramPair)),
+    ...(isDiskShort ? [] : diskRows(snap.disks)),
+    ...programs(snap),
+  ]
+  const ram = pairItem('RAM', 'RAM', ICON.ram, snap.ram, ramMore, grid)
+  const vram = isVramShort ? pairItem('VRAM', 'VRAM', ICON.vram, vramPair, [freeFact(vramPair)], grid) : null
+  const disks = isDiskShort ? disksItem(snap.disks, grid.half) : null
+  if (hasCharts) return { left: present([ram]), right: present([vram, disks]) }
+  return { left: present([ram, disks]), right: present([...processorItems(snap, grid), vram]) }
 }
 
 /** `key` names the reading the same in every language. */
@@ -121,7 +141,8 @@ type Reading = { key: string; name: string; icon: string; pct: number }
 
 const readingsOf = (snap: Snap): Reading[] => {
   const all: [string, string, string, number | null][] = [
-    ['Commit', tr().machine.commit, ICON.commit, snap.commit && (snap.commit[0] / snap.commit[1]) * 100],
+    // Committed memory says something RAM does not only when it runs short.
+    ['Commit', tr().machine.commit, ICON.commit, isTight(snap) && snap.commit ? (snap.commit[0] / snap.commit[1]) * 100 : null],
     ['RAM', 'RAM', ICON.ram, snap.ram && (snap.ram[0] / snap.ram[1]) * 100],
     ['CPU', 'CPU', ICON.cpu, snap.cpu],
     ['GPU', 'GPU', ICON.gpu, snap.gpu?.pct ?? null],
@@ -151,18 +172,6 @@ export const machineItem = (snap: Snap, room: number): Item => {
   )
   const row = options.find(option => lengthOf(option) <= room) ?? joined(partsOf(0, false), 1)
   return { key: 'computer', row, more: rowsOrNull(programs(snap)) }
-}
-
-export const appsItem = (snap: Snap, room: number): Item | null => {
-  if (snap.top.length === 0) return null
-  const shown = dotted(
-    snap.top.slice(0, APPS_SHOWN).map(program => [seg(`${program.name} `, LABEL), seg(size(program.bytes), LABEL), seg(` ${tr().machine.gb}`, QUIET)]),
-    room - LEAD_WIDTH,
-  )
-  const shownCount = shown.filter(piece => !isLive(piece) && piece.text === ' · ').length + 1
-  // The list adds the number of processes behind a name and the programs that did not fit.
-  const isMore = snap.top.length > shownCount || snap.top.some(program => program.count > 1)
-  return { key: 'top', row: [...lead(ICON.top, tr().machine.top, COMPUTER), ...shown], more: isMore ? () => programs(snap) : null }
 }
 
 export const parseSnap = (text: string): Snap | null => {

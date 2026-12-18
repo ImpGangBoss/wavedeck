@@ -12,7 +12,6 @@ export const log = {
   compactedEstimated: 'context compacted (estimated)',
   resumed: 'resumed',
   hitMaxTokens: 'hit max_tokens',
-  spawned: (type: string) => `spawned · ${type}`,
   done: (took: string) => `done · ${took}`,
   stopped: 'stopped',
   failed: 'failed',

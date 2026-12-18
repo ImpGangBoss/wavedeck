@@ -11,7 +11,7 @@ import { gridOf, planOf } from './grid'
 import { legendRows } from './legend'
 import { waveOf } from './live'
 import { CLAUDE, EDGE, ICON, iconsFor, QUIET, setLook, UNITY } from './look'
-import { appsItem, machineRows } from './machine'
+import { machineRows } from './machine'
 import { columns, isRunningJob, jobRows, rowOf, sectionsOf, unfold } from './sections'
 import type { Name, Section } from './sections'
 import { contextItem, gitItem, limitItems, working } from './session'
@@ -149,8 +149,7 @@ const rowsShown = (panel: Panel, section: Section, isLean: boolean, { charts, en
   const { snap } = panel.drawing
   if (isLean) return section.lean
   if (snap && charts.length > 0 && section.name === 'computer') {
-    const apps = appsItem(snap, panel.innerWidth)
-    return [...columns(panel, machineRows(snap, panel.grid, true)), ...charts, ...(apps ? rowOf(panel, apps) : [])]
+    return [...columns(panel, machineRows(snap, panel.grid, true)), ...charts]
   }
   if (section.name === 'log') return entries.slice(-logLines).flatMap(item => rowOf(panel, item))
   return section.full

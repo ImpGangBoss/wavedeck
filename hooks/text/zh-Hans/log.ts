@@ -19,7 +19,6 @@ export const log: Catalogue['log'] = {
   compactedEstimated: '上下文已压缩（估计）',
   resumed: '已恢复',
   hitMaxTokens: '达到 max_tokens',
-  spawned: type => `已启动 · ${type}`,
   done: took => `完成 · ${took}`,
   stopped: '已停止',
   failed: '失败',

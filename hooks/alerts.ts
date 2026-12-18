@@ -1,7 +1,6 @@
 import type { Snap, TestRun, Unity } from '../types'
 import type { Deck } from './deck'
 import { TEXT, ICON, COLORS } from './look'
-import { LONG_WAIT_MS, waitWords } from './core'
 import { HOUR, limitLabel, limitMore, limitNow, limitName, spanOf, SPEND } from './limits'
 import { isTight, programs } from './machine'
 import { testMore } from './results'
@@ -49,16 +48,6 @@ const errorLine = (raw: string) => {
   const line = lineInParens ?? lineAfterColon
   const file = `${(path ?? '').split(/[\\/]/).pop()}${line ? `:${line}` : ''}`
   return message ? `${message} · ${file}` : file
-}
-
-/** A wait on the person that has gone on a while stands first: everything else waits on it. */
-const waitAlerts = (deck: Deck, now: number): Alert[] => {
-  const { waiting } = deck.main
-  if (!waiting || now - waiting.since < LONG_WAIT_MS) return []
-  const { sentence } = waitWords(waiting.on)
-  const words = tr().alerts
-  const tail = words.waitedFor(took(now - waiting.since), hhmm(waiting.since))
-  return [{ ...alert('waiting', sentence, words.waitsForYou, tail, [words.answerInChat]), isWarning: true }]
 }
 
 const memoryAlerts = (snap: Snap | null): Alert[] => {
@@ -155,7 +144,6 @@ const diskAlerts = (snap: Snap | null): Alert[] =>
 
 export const alertItems = (deck: Deck, snap: Snap | null, runs: TestRun[], now: number, width = Infinity): Item[] => {
   const alerts = [
-    ...waitAlerts(deck, now),
     ...memoryAlerts(snap),
     ...unityAlerts(snap?.unity),
     ...testAlerts(runs, now),

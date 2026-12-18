@@ -18,7 +18,7 @@ import { legendRows, logItem } from '../hooks/legend'
 import { agoWord, limitNow, recentFact, recentRate } from '../hooks/limits'
 import { lightAt, lineOf, placeOf, roundOf, waveOf } from '../hooks/live'
 import { COLORS, GLYPH, ICON, PALETTES, setLook, SIGN_SETS } from '../hooks/look'
-import { appsItem, machineItem, machineRows } from '../hooks/machine'
+import { machineItem, machineRows } from '../hooks/machine'
 import { checkItem, dotnetRun, testItem } from '../hooks/results'
 import { cut, fitRow, flow, isLive, lengthOf, padLeft, padTo, RED_FROM, seg as piece, shortenRow, widthOf, wrap } from '../hooks/row'
 import { gridParts } from '../hooks/frame'
@@ -189,15 +189,12 @@ test('one look holds the session, the agents, Codex, Unity, the tests and the co
     const ui = await $.ui.mount(pane(columns))
     await expectAll(ui, [
       /^Wavedeck $/,
-      /Opus 5\.5/,
       /Context/,
       /75%/,
       /298k/,
       /working/,
-      /^lighthouse *$/,
       /^feature\/harbour-lights$/,
       /Allowed/,
-      /^ +212$/,
       /^(Claude agents|Agents) $/,
       /^Codex $/,
       /gpt-6\.1-sol/,
@@ -211,11 +208,10 @@ test('one look holds the session, the agents, Codex, Unity, the tests and the co
       /dotnet/,
       /^3099$/,
       /^Computer $/,
-      /Commit/,
-      /Blender/,
       /^Log $/,
     ])
-    await expectAll(ui, [/running out/, /[а-яіїєґ]/i], false)
+    // What Claude Code shows itself, and what only explains a row, is in the details.
+    await expectAll(ui, [/running out/, /[а-яіїєґ]/i, /Opus 5\.5/, /^lighthouse *$/, /^ +212$/, /Commit/, /Blender/, /Access/], false)
     await ui.unmount()
   }
 })
@@ -258,17 +254,17 @@ test('a press on any row unfolds its details, the next one folds them', async ($
   const cases: [string, RegExp][] = [
     ['context', /2 times/],
     ['claude-5 hours', /At this pace/],
-    ['project', /C:\\code/],
+    ['branch', /C:\\code/],
     ['branch', /Lamp room/],
     ['git', /Fix tide table/],
-    ['access', /deny rules/],
     ['checks', /rm -rf/],
+    ['cost', /Opus 5\.5/],
     ['job-a', /src\/lamp\.py/],
     ['job-c1', /The beam reads well/],
     ['codex-300', /Resets/],
-    ['Commit', /3 processes/],
-    ['disks', /221 of 700 GB free/],
-    ['top', /3 processes/],
+    ['RAM', /3 processes/],
+    ['RAM', /Commit/],
+    ['RAM', /221 of 700 GB free/],
   ]
   for (const [key, text] of cases) {
     for (const isThere of [true, false]) {
@@ -784,7 +780,6 @@ const itemsOf = (scenario: Scenario, width: number): [Item, number][] => {
     ...both(chartRows(snap, grid, 4)),
     ...both(snap.codex ? codexRows(snap.codex, NOW, grid) : { left: [], right: [] }),
     ...alone(machineItem(snap, width)),
-    ...alone(appsItem(snap, width)),
     ...alone(checkItem(deck, width, grid)),
     ...alertItems(deck, snap, runs, NOW, width).flatMap(item => alone(item)),
     ...runs.flatMap(run => alone(testItem(run, NOW, width, runs))),
@@ -1049,7 +1044,7 @@ test('in one look no colour that only the other one has is drawn', () => {
 test('a row without details is no button and a press on its place changes nothing', async ($, on) => {
   const mine = seat(on, DECK, reading(25))
   const ui = await $.ui.mount(pane(83))
-  for (const key of ['cost', 'model', 'test-EditMode']) {
+  for (const key of ['test-EditMode']) {
     const found = await ui.findAll({ type: 'Button', key })
     expect([key, found.length]).toEqual([key, 0])
   }
@@ -1435,7 +1430,7 @@ test('on VS Code every sign of a piece of art stands in a cell of its own, and w
   }
   walk(await ui.drawn(), false)
   expect([held > 20 && held < 1000, loose]).toEqual([true, []])
-  expect(await has(ui, /Opus 5\.5/)).toBe(true)
+  expect(await has(ui, /75%/)).toBe(true)
 })
 
 test('the text of a row is cut into runs on the grid and single signs', () => {
@@ -1514,7 +1509,7 @@ test('a named row gives up the cells of its button chrome: spaces first, then it
 const saidAll = (rows: (Row | string)[]) => rows.map(line => (typeof line === 'string' ? line : plain(line))).join('\n')
 const detailsOf = (item: Item | null | undefined) => saidAll(item?.more?.() ?? [])
 
-test('a wait on the person turns the heading yellow at once and stands on top once it has gone on a while', () => {
+test('a wait on the person turns the heading yellow at once, and adds no alert: the heading, the sound and the notification say it', () => {
   const waiting = (ms: number) => deckOf({ ...DECK, main: { ...(DECK.main as object), waiting: { on: 'permission prompt', since: NOW - ms } } } as never)
   const heading = plain(working(waiting(3000), NOW, 100))
   const alertKeys = (ms: number) => alertItems(waiting(ms), null, [], NOW, 100).map(item => item.key)
@@ -1524,9 +1519,8 @@ test('a wait on the person turns the heading yellow at once and stands on top on
     /working/.test(heading),
     working(waiting(3000), NOW, 100).some(piece => !isLive(piece) && piece.color === COLORS.warn),
     alertKeys(3000).includes('alert-waiting'),
-    alertKeys(20_000)[0],
-    plain(alertItems(waiting(20_000), null, [], NOW, 100)[0]!.row),
-  ]).toEqual([true, true, false, true, false, 'alert-waiting', expect.stringMatching(/Claude waits for your permission/)])
+    alertKeys(60_000).includes('alert-waiting'),
+  ]).toEqual([true, true, false, true, false, false])
 })
 
 test("a limit's recent pace tells a burst after a quiet hour that the average over the window misses", () => {
@@ -1633,18 +1627,10 @@ test('above the prompt running work that fits is not counted as more', async ($,
   await ui.unmount()
 })
 
-test('at rest the heading says how many agents still run; a long wait stands on top in the colour of a warning', () => {
+test('at rest the heading says how many agents still run', () => {
   const rest = plain(working(deckOf(AT_REST as never), NOW, 100))
   const still = plain(working(deckOf({ ...AT_REST, agents: [] } as never), NOW, 100))
-  const waiting = deckOf({ ...DECK, main: { ...(DECK.main as object), waiting: { on: 'permission prompt', since: NOW - 40_000 } } } as never)
-  const [first] = alertItems(waiting, null, [], NOW, 100)
-  const badgeOf = (row: Row) => row.find(piece => !isLive(piece) && 'back' in piece) as { back?: string } | undefined
-  expect([/1 agent running/.test(rest), /running/.test(still), badgeOf(first!.row)?.back, plain(first!.row).includes('for 0:40')]).toEqual([
-    true,
-    false,
-    COLORS.warn,
-    true,
-  ])
+  expect([/1 agent running/.test(rest), /running/.test(still)]).toEqual([true, false])
 })
 
 // ---------------------------------------------------------------- cells, not characters

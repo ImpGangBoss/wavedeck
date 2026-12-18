@@ -60,8 +60,6 @@ const checkOf = (verdict: string): CheckLook => (checks() as Record<string, Chec
 
 const totalOf = (totals: Totals) => totals.rule + totals.cleared + totals.ask + totals.deny
 
-const allowedOf = (totals: Totals) => totals.rule + totals.cleared
-
 const checkWords = ({ ask, deny }: Totals): Seg[] => [
   ...(ask > 0 ? [seg(`  ${tr().results.asks(ask)}`, COLORS.warn)] : []),
   ...(deny > 0 ? [seg(`  ${tr().results.deniedCount(deny)}`, COLORS.bad)] : []),
@@ -72,7 +70,8 @@ const checkStrip = (deck: Deck, width: number, barWidth: number): Seg[] => {
   const totals = checksOf(deck)
   const words = checkWords(totals)
   const room = Math.max(0, Math.min(barWidth, width - 5 - lengthOf(words)))
-  const counts = [seg(String(allowedOf(totals)).padStart(5), TEXT, true), ...words]
+  // How many were allowed is in the details: the strip shows them, the words what needs a look.
+  const counts = words
   const squares = (room > 0 ? deck.gate.recent.slice(-room) : []).reduce<Seg[]>((out, check) => {
     const { mark, color } = checkOf(check.verdict)
     const last = out[out.length - 1]

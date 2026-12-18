@@ -52,8 +52,6 @@ export const legend: Catalogue['legend'] = {
   newFiles: 'нові файли',
   toPush: 'коміти для push',
   toPull: 'для pull',
-  asksFirst: 'спершу питає',
-  actsFreely: 'діє без запиту',
   opensOnClick: 'відкривається кліком',
   tellsWhenWaits: 'сповіщає, коли Claude чекає',
   chimes: 'і дзвонить; клік: вимкнути',

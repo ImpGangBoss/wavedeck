@@ -579,16 +579,15 @@ function watchAgents(on: On, cfg: Config) {
       spawnedAt: await $.clock.now(),
     }
     // Decided in the write: a resume whose first step already put its card back to running is not logged again.
-    let isNew = true
     let isResumed = false
     await updateAgents($, stored => {
       const cards = listOf<unknown>(stored).map(normalizeCard)
       const known = cards.find(existing => existing.id === id)
-      isNew = known === undefined
       isResumed = known !== undefined && known.status !== 'running'
       return addCard(cards, card)
     })
-    if (isNew || isResumed) await say($, shorten(cardTitle(card), 12), isNew ? tr().log.spawned(card.type) : tr().log.resumed, 'info', id)
+    // A new agent is in the agents' section; the log keeps that one came back.
+    if (isResumed) await say($, shorten(cardTitle(card), 12), tr().log.resumed, 'info', id)
     await refreshStatus($, cfg)
     return started
   })

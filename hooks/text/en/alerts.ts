@@ -4,9 +4,6 @@ const plural = pluralFor('en')
 
 /** The alerts on top of the pane: a head, a short one for a narrow pane, and what follows it. */
 export const alerts = {
-  waitedFor: (duration: string, since: string) => `for ${duration}, since ${since}`,
-  waitsForYou: 'Waits for you',
-  answerInChat: 'Answer it in the chat; the session goes on from there.',
   memoryRunsOut: 'Memory is running out',
   memory: 'Memory',
   memoryUsed: (used: string, total: string) => `${used} of ${total} GB`,

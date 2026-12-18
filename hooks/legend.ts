@@ -134,8 +134,6 @@ const signsGroup = (): Row[] => {
     word(ICON.fresh, QUIET, words.newFiles),
     word(ICON.push, QUIET, words.toPush),
     word(ICON.pull, QUIET, words.toPull),
-    word(ICON.locked, GOOD, words.asksFirst),
-    word(ICON.unlocked, COLORS.warn, words.actsFreely),
     word(ICON.opens, QUIET, words.opensOnClick),
     word(ICON.notifyOn, LABEL, words.tellsWhenWaits),
     word(ICON.soundOn, LABEL, words.chimes),

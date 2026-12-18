@@ -470,7 +470,7 @@ hook('/clear starts the session fresh: agents, log, gate, turn and receipt are e
   expect(cleared).toEqual([[], [], [], false, 0, null])
 })
 
-hook('subagents become cards with their task and model, and the log says so', async ($, on) => {
+hook('subagents become cards with their task and model; the log leaves their start to the cards', async ($, on) => {
   engine(on)
   let n = 0
   on('agent.spawn', () => ({ model: 'claude-sonnet-5-5', agentId: `ag${++n}` }))
@@ -482,10 +482,7 @@ hook('subagents become cards with their task and model, and the log says so', as
     ['ag1', 'general-purpose', 'Write the parser tests', 'claude-sonnet-5-5', 'running'],
     ['ag2', 'Explore', 'Map the call sites', 'claude-sonnet-5-5', 'running'],
   ])
-  expect((await logOf($)).filter(l => l.text.startsWith('spawned')).map(l => [l.text, l.agentId])).toEqual([
-    ['spawned · general-purpose', 'ag1'],
-    ['spawned · Explore', 'ag2'],
-  ])
+  expect((await logOf($)).filter(l => l.agentId !== null).map(l => [l.text, l.agentId])).toEqual([])
 })
 
 hook('the server-side advisor is read from assistant rows: consulting, then on call', async ($, on) => {

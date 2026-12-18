@@ -307,17 +307,13 @@ test("the log shows one agent's lines when the pane views that agent", async ($,
   await $.turn.start({ text: 'fan out', turnId: 'T1' })
   await $.agent.spawn(spawn('general-purpose', 'Write the parser tests'))
   await $.agent.spawn(spawn('Explore', 'Map the call sites'))
+  await $.turn.complete({ answer: 'ok', durationMs: 10, isAborted: false, turnId: 'A1', agentId: 'ag1', reason: 'answer' })
+  await $.turn.complete({ answer: '', durationMs: 10, isAborted: true, turnId: 'A2', agentId: 'ag2', reason: 'aborted' })
   const all = await mountAt($, 64, 'terminal')
-  expect([
-    (await all.find({ text: /spawned · general-purpose/ })) !== undefined,
-    (await all.find({ text: /spawned · Explore/ })) !== undefined,
-  ]).toEqual([true, true])
+  expect([(await all.find({ text: /done · / })) !== undefined, (await all.find({ text: /stopped/ })) !== undefined]).toEqual([true, true])
   await all.unmount()
   const one = await mountAt($, 64, 'terminal', 'dock', { agentId: 'ag1' })
-  expect([
-    (await one.find({ text: /spawned · general-purpose/ })) !== undefined,
-    (await one.find({ text: /spawned · Explore/ })) !== undefined,
-  ]).toEqual([true, false])
+  expect([(await one.find({ text: /done · / })) !== undefined, (await one.find({ text: /stopped/ })) !== undefined]).toEqual([true, false])
   expect(await one.find({ text: /this agent/ })).toBeDefined()
   await one.unmount()
 })

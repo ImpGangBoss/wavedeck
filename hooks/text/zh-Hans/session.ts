@@ -51,7 +51,6 @@ export const session: Catalogue['session'] = {
   asOf: (time: string) => `截至 ${time}`,
 
   cost: '费用',
-  requests: (amount: number) => `${amount} 次请求`,
   lastTurn: '上一轮',
   lastTurnWas: (cost: string | null, took: string, edits: number, errors: number) =>
     `${cost ? `${cost}，` : ''}${took}，${edits} 处编辑，${errors} 个错误`,
@@ -71,18 +70,4 @@ export const session: Catalogue['session'] = {
   project: '项目',
   branch: '分支',
   lastCommit: '最近提交',
-  access: '权限',
-  modes: {
-    default: '先询问',
-    plan: '仅规划',
-    acceptEdits: '编辑免确认',
-    auto: '自动',
-    dontAsk: '仅限允许的工具',
-    bypassPermissions: '完全访问',
-  },
-  modeNotes: {
-    acceptEdits: '命令仍会先询问。',
-    auto: '分类器批准安全操作，其余的会询问你。',
-    bypassPermissions: '只有设置中的拒绝规则能阻止它。',
-  },
 }

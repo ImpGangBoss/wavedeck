@@ -6,7 +6,6 @@ const plural = pluralFor('en')
 export const machine = {
   commit: 'Commit',
   free: 'Free',
-  top: 'Top',
   gb: 'GB',
   gigabytes: (amount: string) => `${amount} GB`,
   processes: (amount: number) => `${amount} ${plural(amount, { one: 'process', other: 'processes' })}`,

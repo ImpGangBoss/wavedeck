@@ -19,7 +19,6 @@ export const log: Catalogue['log'] = {
   compactedEstimated: 'контекст стиснуто (оцінка)',
   resumed: 'відновлено',
   hitMaxTokens: 'досягнуто max_tokens',
-  spawned: type => `запущено · ${type}`,
   done: took => `готово · ${took}`,
   stopped: 'зупинено',
   failed: 'збій',

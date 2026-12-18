@@ -53,8 +53,6 @@ export const legend = {
   newFiles: 'new files',
   toPush: 'commits to push',
   toPull: 'to pull',
-  asksFirst: 'asks first',
-  actsFreely: 'acts without asking',
   opensOnClick: 'opens on a click',
   tellsWhenWaits: 'tells you when Claude waits',
   chimes: 'and chimes; a click: off',

@@ -27,22 +27,6 @@ import {
 import type { Columns, Ink, Item, Row } from './row'
 import { tr } from './text'
 
-/** Built at each call: the colours follow the look, which may change. */
-const accessOf = (mode: string): [string, Ink] | undefined => {
-  const word = (tr().session.modes as Record<string, string>)[mode]
-  const ink = (
-    {
-      default: GOOD,
-      plan: GOOD,
-      acceptEdits: COLORS.warn,
-      auto: COLORS.warn,
-      dontAsk: GOOD,
-      bypassPermissions: COLORS.warn,
-    } as Record<string, Ink>
-  )[mode]
-  return word !== undefined && ink !== undefined ? [word, ink] : undefined
-}
-
 export const modelName = (id: string) => {
   const match = /claude-([a-z]+)-(\d+)(?:-(\d{1,2}))?(?!\d)/i.exec(id)
   const [, family, major, minor] = match ?? []
@@ -274,63 +258,50 @@ const cacheFacts = (deck: Deck, now: number): Row[] => {
   return [fact(words.fromCache, words.cacheShare(session, lastTurn || null)), ...warm, ...missed]
 }
 
+/** The model, which Claude Code shows below the prompt, is said here only in the details of the cost it makes. */
+const modelFacts = (deck: Deck): Row[] => {
+  const { model, effort, speed } = deck.main
+  if (!model) return []
+  const words = tr().session
+  const firstToken = speed ? [fact(words.firstToken, words.firstTokenAfter((speed.ttftMs / 1000).toFixed(1)))] : []
+  return [fact(words.model, `${modelName(model)}${effort ? ` · ${effort}` : ''}`), ...firstToken]
+}
+
+/** What the session cost, in one figure: the requests, the last turn, the cache and the model are its details. */
 const costItem = (deck: Deck, room: number, now: number): Item | null => {
   const { costUsd } = deck.usage
   const words = tr().session
-  const parts: Row[] = [
-    ...(costUsd !== null ? [[seg(usd(costUsd), TEXT)]] : []),
-    ...(deck.main.steps > 0 ? [[seg(words.requests(deck.main.steps), QUIET)]] : []),
-  ]
-  if (parts.length === 0) return null
+  if (costUsd === null && deck.main.steps === 0) return null
+  const row: Row = [...lead(ICON.cost, words.cost), seg(costUsd !== null ? usd(costUsd) : '—', TEXT)]
   const last = deck.receipt
-  const row: Row = [...lead(ICON.cost, words.cost), ...dotted(parts, room)]
-  const isCut = lengthOf(dotted(parts, 999)) > room
   const lastTurn = last ? [fact(words.lastTurn, lastTurnWord(last))] : []
-  const session = fact(words.thisSession, words.sessionCost(usd(costUsd ?? 0), deck.main.steps))
-  return { key: 'cost', row, more: moreOf(row, room + LEAD_WIDTH, [...(isCut ? [session] : []), ...lastTurn, ...cacheFacts(deck, now)]) }
+  const session = deck.main.steps > 0 ? [fact(words.thisSession, words.sessionCost(usd(costUsd ?? 0), deck.main.steps))] : []
+  return { key: 'cost', row, more: moreOf(row, room + LEAD_WIDTH, [...session, ...lastTurn, ...cacheFacts(deck, now), ...modelFacts(deck)]) }
 }
 
-const modelItem = (deck: Deck, grid: Grid): Item | null => {
-  const { model, effort, speed } = deck.main
-  if (!model) return null
-  const words = tr().session
-  const row: Row = [...lead(ICON.model, words.model), seg(modelName(model)), ...(effort ? [seg(' '), seg(`· ${effort}`, LABEL)] : [])]
-  const firstToken = speed ? [fact(words.firstToken, words.firstTokenAfter((speed.ttftMs / 1000).toFixed(1)))] : []
-  return { key: 'model', row, more: moreOf(row, grid.half, [fact(words.model, model.replace(/^claude-/, '')), ...firstToken]) }
-}
-
-const accessItem = (deck: Deck): Item | null => {
-  const access = accessOf(deck.main.mode)
-  if (!access) return null
-  const [word, color] = access
-  const note = (tr().session.modeNotes as Record<string, string>)[deck.main.mode]
-  return {
-    key: 'access',
-    row: [...lead(color === GOOD ? ICON.locked : ICON.unlocked, tr().session.access, color), seg(word)],
-    more: note ? () => [note] : null,
-  }
-}
-
-/** The project, branch, git and access rows. `isShort`: there is no room for the row of git, so a star by the branch says that
- * something is not committed. */
-const placeItems = (deck: Deck, snap: Snap | null, grid: Grid, isShort: boolean): (Item | null)[] => {
+/**
+ * The branch and git rows; the project, whose folder the person knows, is in the details of the branch, and a row of its own
+ * only where there is no branch. The permission mode is not repeated: Claude Code shows it below the prompt.
+ * `isShort`: there is no room for the row of git, so a star by the branch says that something is not committed.
+ */
+const placeItems = (snap: Snap | null, grid: Grid, isShort: boolean): (Item | null)[] => {
   const room = grid.half - LEAD_WIDTH
   const place = snap?.place
-  if (!place) return [accessItem(deck)]
+  if (!place) return []
   const words = tr().session
-  const project: Row = [...lead(ICON.project, words.project), seg(cut(place.folder, room))]
+  const projectFact = fact(words.project, place.root || place.folder)
+  if (!place.branch) {
+    const project: Row = [...lead(ICON.project, words.project), seg(cut(place.folder, room))]
+    return [{ key: 'project', row: project, more: moreOf(project, grid.half, [place.root]) }, isShort ? null : gitItem(place, room)]
+  }
   const star = isShort && isDirty(place) ? [seg(ICON.dirty, TEXT, true)] : []
-  const branch: Row | null = place.branch ? [...lead(ICON.branch, words.branch), seg(cut(place.branch, room - 1)), ...star] : null
+  const branch: Row = [...lead(ICON.branch, words.branch), seg(cut(place.branch, room - 1)), ...star]
   const branchLines = [
     ...(widthOf(place.branch) > room - 1 ? [place.branch] : []),
+    projectFact,
     ...(place.lastCommit ? [fact(words.lastCommit, place.lastCommit)] : []),
   ]
-  return [
-    { key: 'project', row: project, more: moreOf(project, grid.half, [place.root]) },
-    branch ? { key: 'branch', row: branch, more: rowsOrNull(branchLines) } : null,
-    isShort ? null : gitItem(place, room),
-    accessItem(deck),
-  ]
+  return [{ key: 'branch', row: branch, more: rowsOrNull(branchLines) }, isShort ? null : gitItem(place, room)]
 }
 
 /** The limits by name, for the strip above the prompt: each is null where Claude Code has not reported it. */
@@ -348,5 +319,5 @@ export const sessionRows = (deck: Deck, snap: Snap | null, now: number, grid: Gr
     limitItem(deck, grid, now, SPEND, 0),
     costItem(deck, grid.half - LEAD_WIDTH, now),
   ]),
-  right: present([modelItem(deck, grid), ...placeItems(deck, snap, grid, isShort)]),
+  right: present(placeItems(snap, grid, isShort)),
 })

@@ -51,8 +51,6 @@ export const legend: Catalogue['legend'] = {
   newFiles: '新文件',
   toPush: '待推送的提交',
   toPull: '待拉取',
-  asksFirst: '先询问',
-  actsFreely: '不询问直接执行',
   opensOnClick: '点击打开',
   tellsWhenWaits: 'Claude 等待时通知你',
   chimes: '并响铃；点击关闭',

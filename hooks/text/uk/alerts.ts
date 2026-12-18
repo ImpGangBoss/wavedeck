@@ -4,9 +4,6 @@ import { pluralFor } from '../plural'
 const plural = pluralFor('uk')
 
 export const alerts: Catalogue['alerts'] = {
-  waitedFor: (duration: string, since: string) => `уже ${duration}, з ${since}`,
-  waitsForYou: 'Чекає на вас',
-  answerInChat: 'Дайте відповідь у чаті — звідти сесія й продовжиться.',
   memoryRunsOut: 'Памʼять закінчується',
   memory: 'Памʼять',
   memoryUsed: (used: string, total: string) => `${used} з ${total} ГБ`,
