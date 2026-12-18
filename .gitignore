@@ -3,3 +3,6 @@
 node_modules/
 .DS_Store
 __pycache__/
+
+# Worktrees of agents working in parallel
+.claude/worktrees/
