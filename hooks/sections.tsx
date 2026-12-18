@@ -9,8 +9,9 @@ import { checkItem, checksOf, testItem } from './results'
 import { logItems } from './legend'
 import { sessionRows, working } from './session'
 import { CLAUDE, CODEX, COMPUTER, EDGE, GOOD, ICON, LABEL, lookOf, QUIET, TEXT, TRACK, UNITY } from './look'
-import { count, cut, dotted, fitRow, flat, isLive, lead, lengthOf, seg, wrap } from './row'
+import { cut, dotted, fitRow, flat, isLive, lead, lengthOf, seg, wrap } from './row'
 import type { Columns, Item, Row, Seg } from './row'
+import { tr } from './text'
 
 export type Name = 'deck' | 'agents' | 'codex' | 'unity' | 'computer' | 'log'
 
@@ -74,7 +75,7 @@ const details = (panel: Panel, item: Item | undefined) => {
     .flatMap(detail => (typeof detail === 'string' ? wrap(detail, panel.innerWidth - 4).map((text): Row => [seg(text, LABEL)]) : [detail]))
     .map((row, index) => unfold(panel, `${item.key}-${index}`, fitRow(row, panel.innerWidth - 4), index))
   if (rows.length <= panel.mostDetails) return rows
-  const note = line(panel, [seg('  │ ', EDGE), seg('… make the window taller for the rest', QUIET)])
+  const note = line(panel, [seg('  │ ', EDGE), seg(tr().sections.taller, QUIET)])
   return [...rows.slice(0, Math.max(0, panel.mostDetails - 1)), note].slice(0, panel.mostDetails)
 }
 
@@ -149,15 +150,15 @@ const runningJobRows = (panel: Panel, jobs: Job[]) => withLastChildren(jobs.filt
 
 /** The lanes are an axis without numbers, so the first table that has them says how long it is. */
 const axis = (panel: Panel, isShown: boolean): Row[] =>
-  isShown && panel.table.lane > 0 ? [[seg(`last ${spanWord(panel.table, panel.drawing.now)}`, QUIET)]] : []
+  isShown && panel.table.lane > 0 ? [[seg(tr().sections.last(spanWord(panel.table, panel.drawing.now)), QUIET)]] : []
 
-const advisorName = (label?: string) => (label ? cut(`${label.charAt(0).toUpperCase()}${label.slice(1).toLowerCase()}`, 12) : 'Advisor')
+const advisorName = (label?: string) => (label ? cut(`${label.charAt(0).toUpperCase()}${label.slice(1).toLowerCase()}`, 12) : tr().sections.advisor)
 
 const advisorItem = (panel: Panel): Item[] => {
   const { architect } = panel.drawing.deck
   if (architect.consults.length === 0) return []
   const isThinking = architect.consults.some(consult => consult.endAt === null)
-  const advice = isThinking ? 'thinking' : flat(architect.lastAdvice) || 'on call'
+  const advice = isThinking ? tr().sections.thinking : flat(architect.lastAdvice) || tr().sections.onCall
   const name = advisorName(panel.drawing.env.advisorLabel)
   return [{ key: 'advisor', row: [...lead(ICON.advisor, name, isThinking ? CLAUDE : QUIET), seg(advice, QUIET)], more: () => [advice] }]
 }
@@ -190,15 +191,16 @@ const agentsSection = (panel: Panel, rowsAbove: number): Section => {
   const { drawing } = panel
   const loops = drawing.deck.loops.filter(loop => !loop.isDone).length
   const running = drawing.jobs.filter(isRunningJob).length
+  const words = tr().sections
   const work: Row[] = [
-    [seg(`${running} running`, running > 0 ? GOOD : QUIET)],
-    ...(loops > 0 ? [[seg(count(loops, 'background loop'), QUIET)]] : []),
-    ...(drawing.hidden > 0 ? [[seg(`${drawing.hidden} earlier`, QUIET)]] : []),
+    [seg(tr().common.running(running), running > 0 ? GOOD : QUIET)],
+    ...(loops > 0 ? [[seg(words.loops(loops), QUIET)]] : []),
+    ...(drawing.hidden > 0 ? [[seg(words.earlier(drawing.hidden), QUIET)]] : []),
     ...axis(panel, drawing.jobs.length > 0),
   ]
   // Whose agents they are, where the heading has room for that without losing a word of its right part.
-  const long = 'Claude agents'
-  const title = lengthOf(dotted(work, headRoom(panel, long))) === lengthOf(dotted(work, headRoom(panel, 'Agents'))) ? long : 'Agents'
+  const long = words.claudeAgents
+  const title = lengthOf(dotted(work, headRoom(panel, long))) === lengthOf(dotted(work, headRoom(panel, words.agents))) ? long : words.agents
   return sectionOf(panel, {
     name: 'agents',
     rank: 2,
@@ -233,8 +235,9 @@ const unitySection = (panel: Panel, rowsAbove: number): Section | null => {
   const { drawing } = panel
   const unity = drawing.snap?.unity ?? null
   if (!unity && drawing.runs.length === 0) return null
-  const title = unity ? 'Unity' : 'Tests'
-  const none = line(panel, [...lead(ICON.tests, 'Tests'), seg('none yet', QUIET)])
+  const words = tr().sections
+  const title = unity ? 'Unity' : words.tests
+  const none = line(panel, [...lead(ICON.tests, words.tests), seg(words.noneYet, QUIET)])
   const tests = (list: TestRun[]) =>
     list.length > 0 ? list.flatMap(run => rowOf(panel, testItem(run, drawing.now, panel.innerWidth, drawing.runs))) : [none]
   return sectionOf(panel, {
@@ -256,13 +259,14 @@ const computerSection = (panel: Panel, rowsAbove: number): Section => {
   const { snap } = panel.drawing
   const apps = snap && appsItem(snap, panel.innerWidth)
   // A computer that could not be read is no alert: one quiet line, here.
-  const failed = snap?.error ? [line(panel, [...lead(ICON.computer, 'No reading', QUIET), seg(flat(snap.error), QUIET)])] : []
+  const words = tr().sections
+  const failed = snap?.error ? [line(panel, [...lead(ICON.computer, words.noReading, QUIET), seg(flat(snap.error), QUIET)])] : []
   return sectionOf(panel, {
     name: 'computer',
     rank: 5,
-    head: () => ({ title: 'Computer', icon: ICON.computer, color: COMPUTER, right: [] }),
+    head: () => ({ title: words.computer, icon: ICON.computer, color: COMPUTER, right: [] }),
     full: () => {
-      if (!snap) return [line(panel, [seg('Reading the computer…', QUIET)])]
+      if (!snap) return [line(panel, [seg(words.readingComputer, QUIET)])]
       return [...columns(panel, machineRows(snap, panel.grid)), ...(apps ? rowOf(panel, apps) : []), ...failed]
     },
     lean: () => (snap ? [...rowOf(panel, machineItem(snap, panel.innerWidth)), ...failed] : []),
@@ -273,7 +277,7 @@ const computerSection = (panel: Panel, rowsAbove: number): Section => {
 const WIDTH_FOR_ACTIVITY = 50
 
 const logHeadRight = (panel: Panel, viewed: string | null): Row => {
-  if (viewed) return [seg('this agent', LABEL)]
+  if (viewed) return [seg(tr().sections.thisAgent, LABEL)]
   if (panel.width < WIDTH_FOR_ACTIVITY) return []
   const { drawing } = panel
   return activity(logTrend(drawing.snap?.trend?.log, drawing.deck.log, drawing.now), drawing.now)
@@ -285,7 +289,7 @@ const logSection = (panel: Panel, entries: Item[], rowsAbove: number): Section =
   return sectionOf(panel, {
     name: 'log',
     rank: 6,
-    head: () => ({ title: 'Log', icon: ICON.log, color: UNITY, right: logHeadRight(panel, viewed) }),
+    head: () => ({ title: tr().sections.log, icon: ICON.log, color: UNITY, right: logHeadRight(panel, viewed) }),
     full: () => entries.slice(-3).flatMap(item => rowOf(panel, item)),
     lean: () => [],
     rowsAbove,
