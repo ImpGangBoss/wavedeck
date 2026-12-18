@@ -1,6 +1,8 @@
 # Changelog
 
-## Unreleased
+## 0.15.0
+
+Wavedeck tells you less while you look, and more before it is too late.
 
 - **Quiet while you look.** A wait is told by notification and chime only when you are not looking at the window, and as soon as you look away; a terminal that does not report its focus is told as before.
 - **A limit told before it runs out.** Once the 5-hour or 7-day limit is half used and the pace of its last half hour would end it before its reset, a notification says when, once for that window.
