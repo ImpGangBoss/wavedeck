@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- **A status line that says what matters now.** Most urgent first: `waits for permission` while Claude waits on you, the context, the 5-hour limit with the time it starts anew once half is used, the 7-day limit from 50%, a gateway's spend, and the agents at work. Agents at rest are no longer counted there. It changes as soon as a wait starts or ends and as soon as the limits are read again.
+
 ## 0.13.1
 
 - **Loads on older Claude Code again.** 0.13.0 named the `session.state` event, which Claude Code before 2.1.333 does not know, so those builds refused the whole plugin; the gallery at statuslin.es checks with such a build. Wavedeck now hears it through `session.*`, the way the mod API gives to span versions: before 2.1.333 the pane loads and goes without waits, from 2.1.333 on it is as in 0.13.0.

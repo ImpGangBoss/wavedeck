@@ -13,7 +13,7 @@ const DAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat']
 
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']
 
-const dayTime = (at: number, now: number) => `${isSameDay(at, now) ? '' : `${DAYS[new Date(at).getDay()]} `}${hhmm(at)}`
+export const dayTime = (at: number, now: number) => `${isSameDay(at, now) ? '' : `${DAYS[new Date(at).getDay()]} `}${hhmm(at)}`
 
 export const resets = (at: number | null | undefined, now: number): Row =>
   !at || at <= now ? [] : [seg(`${ICON.reset} `, QUIET), seg(dayTime(at, now), TEXT)]

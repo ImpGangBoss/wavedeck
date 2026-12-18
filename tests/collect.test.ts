@@ -50,6 +50,7 @@ import {
   waitingAfter,
   waitWords,
 } from '../hooks/core'
+import { statusText } from '../hooks/status'
 import { deckOf } from '../hooks/deck'
 import type { Deck } from '../hooks/deck'
 import type { Check } from '../types'
@@ -692,9 +693,10 @@ hook('a finished agent that takes another step (resumed by SendMessage) runs aga
   await $.agent.spawn(spawn('general-purpose', 'Audit the parser'))
   await step()
   await $.turn.complete({ answer: 'ok', durationMs: 10, isAborted: false, turnId: 'R1', agentId: 'r1', reason: 'answer' })
-  expect(status[status.length - 1]).toMatch(/agents 0\/1/)
+  // An agent at rest is no news for the status line; one at work again is.
+  expect(status[status.length - 1] ?? '').not.toMatch(/agents/)
   await step()
-  expect(status[status.length - 1]).toMatch(/agents 1\/1/)
+  expect(status[status.length - 1]).toMatch(/agents 1 running/)
   const [card] = (await stored($)).agents
   expect([card?.status, card?.endedAt, card?.ctx, card?.out, card?.steps]).toEqual(['running', null, 10, 10, 2])
   expect((await logOf($)).filter(l => l.text === 'resumed').length).toBe(1)
@@ -1129,4 +1131,47 @@ hook('with notify off nothing is told, however long the wait', { options: { noti
   await $.session.state({ status: 'waiting', waitingFor: 'permission prompt' } as never)
   await clock.advance(120_000)
   expect(told).toEqual([])
+})
+
+// ---------------------------------------------------------------- the status line
+
+test('the status line says the most urgent first: a wait, the context, the limits that matter now, agents at work', () => {
+  const now = new Date(2026, 11, 18, 12, 0).getTime()
+  const base = {
+    main: { waiting: null },
+    usage: { ...DEFAULT_USAGE, tokens: 360_000, window: 1_000_000, compactWindow: null, limits: [] },
+    cards: [{ status: 'running' }, { status: 'done' }] as { status: 'running' | 'done' }[],
+    architect: { consults: [], ids: [], seen: [], lastAdvice: '' },
+    gate: DEFAULT_GATE,
+    advisor: 'advisor',
+  }
+  const limits = [
+    { kind: 'five_hour', pct: 82.4, resetsAt: now + 150 * 60_000 },
+    { kind: 'seven_day', pct: 40, resetsAt: now + 3 * 86_400_000 },
+    { kind: 'spend_limit', pct: 64, resetsAt: null },
+  ]
+  expect([
+    statusText({ ...base, main: { waiting: { on: 'permission prompt', since: now } }, usage: { ...base.usage, limits } }, now),
+    statusText({ ...base, usage: { ...base.usage, limits: [{ kind: 'five_hour', pct: 20, resetsAt: now + 60_000 }, { kind: 'seven_day', pct: 75, resetsAt: now + 2 * 86_400_000 }] } }, now),
+    statusText({ ...base, usage: { ...base.usage, limits: [{ kind: 'five_hour', pct: 90, resetsAt: now - 60_000 }] } }, now),
+    statusText({ ...base, usage: { ...DEFAULT_USAGE, limits: [] }, cards: [] }, now),
+  ]).toEqual([
+    'waits for permission · ctx 36% · 5h 82% till 14:30 · spend 64% · agents 1 running',
+    `ctx 36% · 5h 20% · 7d 75% till ${['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'][new Date(now + 2 * 86_400_000).getDay()]} 12:00 · agents 1 running`,
+    'ctx 36% · 5h 0% · agents 1 running',
+    undefined,
+  ])
+})
+
+hook('a wait on the person and a new reading of the limits reach the status line at once', async ($, on) => {
+  const statuses: (string | undefined)[] = []
+  engine(on, statuses)
+  on('session.state', (_$, e) => ({ status: e.status }))
+  on('session.measure', (_$, e) => ({ changed: e.changed }))
+  await $.session.state({ status: 'waiting', waitingFor: 'input needed' } as never)
+  const waiting = statuses[statuses.length - 1]
+  await $.session.state({ status: 'busy' } as never)
+  const busy = statuses[statuses.length - 1]
+  await $.session.measure({ context: { window: 1_000_000, tokens: 1000, percent: 0.1 }, rateLimits: [{ kind: 'five_hour', percentUsed: 55 }], changed: ['rateLimits'] } as never)
+  expect([waiting, busy, statuses[statuses.length - 1]]).toEqual(['waits for an answer', undefined, 'ctx 0% · 5h 55%'])
 })

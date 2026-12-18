@@ -21,15 +21,12 @@ import {
   cacheAfter,
   cardTitle,
   claimCompactRead,
-  contextFill,
   describeInput,
   endConsult,
   fmtDuration,
   forgetCompactRead,
-  gateSummary,
   handbackOf,
   inputOf,
-  isAdvising,
   limitOf,
   listOf,
   momentOf,
@@ -59,8 +56,9 @@ import {
 import type { Config } from './core'
 import { followWait, tellTurnEnd } from './notify'
 import { afterStart } from './start'
+import { statusText } from './status'
 import {
-  CLOSED, getArchitect, getCards, getGate, getRoster, getTurn, getUsage,
+  CLOSED, getArchitect, getCards, getGate, getMain, getRoster, getTurn, getUsage,
   updateAgents, updateArchitect, updateGate, updateLoops, updateLog, updateMain, updateOpen, updateReceipt, updateRoster, updateTurn,
   updateUsage,
 } from './store'
@@ -85,18 +83,8 @@ const advisorName = (cfg: Config) => cfg.architectLabel.toLowerCase()
 
 export async function refreshStatus($: EngineInterface, cfg: Config) {
   if (!cfg.statusLine) return $.ui.status(undefined)
-  const [usage, architect, gate, cards] = await Promise.all([getUsage($), getArchitect($), getGate($), getCards($)])
-  const running = cards.filter(card => card.status === 'running').length
-  const fill = contextFill(usage)
-  const hasAdvisor = architect.consults.length > 0 || architect.ids.length > 0
-  const denied = gateSummary(gate).deny
-  const parts = [
-    fill.pct !== null ? `ctx ${Math.round(fill.pct)}%` : null,
-    cards.length > 0 ? `agents ${running}/${cards.length}` : null,
-    hasAdvisor ? `${advisorName(cfg)} ${isAdvising(architect) ? 'advising' : architect.consults.length}` : null,
-    denied > 0 ? `denied ${denied}` : null,
-  ].filter(Boolean)
-  $.ui.status(parts.length > 0 ? parts.join(' · ') : undefined)
+  const [main, usage, architect, gate, cards, now] = await Promise.all([getMain($), getUsage($), getArchitect($), getGate($), getCards($), $.clock.now()])
+  $.ui.status(statusText({ main, usage, cards, architect, gate, advisor: advisorName(cfg) }, now))
 }
 
 async function whoIs($: EngineInterface, agentId: string | undefined) {
@@ -236,7 +224,7 @@ function watchSession(on: On, cfg: Config) {
         cache: cacheAfter(claim.usage.cache, e.promptCache),
       }
     })
-    if (e.changed.includes('context')) await refreshStatus($, cfg)
+    if (e.changed.includes('context') || e.changed.includes('rateLimits')) await refreshStatus($, cfg)
     const done = await next(e)
     if (isClaimed) {
       await readCompactWindow($, e.context.window)
@@ -276,7 +264,10 @@ function watchSession(on: On, cfg: Config) {
       isChanged = waiting !== main.waiting
       return isChanged ? { ...main, waiting } : main
     })
-    if (isChanged) followWait($, cfg, waiting)
+    if (isChanged) {
+      followWait($, cfg, waiting)
+      await refreshStatus($, cfg)
+    }
     return done
   })
 

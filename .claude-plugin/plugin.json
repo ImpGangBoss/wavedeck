@@ -118,7 +118,7 @@
     },
     "statusLine": {
       "title": "Status line",
-      "description": "Show context, agents, the advisor and denied calls in Claude Code's status line",
+      "description": "Show in Claude Code's status line, most urgent first: a wait for you, context, the limits that matter now, agents at work, the advisor and denied calls",
       "type": "boolean",
       "default": true
     }
