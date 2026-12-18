@@ -5,6 +5,7 @@ import type { Config } from './core'
 import { openPane } from './pane'
 import { FRESH, mergeSnap, readOnce, shownOf } from './reader'
 import { EMPTY, getDotnet, getSnap, readDeck, restoreSwitches, updateDotnet, updateSnap } from './store'
+import { tr } from './text'
 import { parseSnap, trendOf } from './view'
 
 const PERIOD_MS = 3000
@@ -65,7 +66,7 @@ export async function afterStart($: EngineInterface, cfg: Config) {
   // readings wait for its first drawing; under a plain `-p` run nothing ever attaches, so nothing is drawn or read.
   await $.command.register({
     name: 'wavedeck',
-    description: 'Wavedeck, the live dashboard: open, close, reset, or help with the icon font',
+    description: tr().reader.commandDescription,
     argumentHint: '[open|close|reset|font]',
   })
   await restoreSwitches($).catch(() => undefined)

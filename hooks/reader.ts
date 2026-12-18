@@ -1,4 +1,6 @@
 import type { Snap } from '../types'
+import { tr } from './text'
+import { en } from './text/en'
 
 export type Ran = { exitCode: number; stdout: string; stderr: string }
 /** Runs one command; rejects when the program is missing and when it takes too long. */
@@ -7,9 +9,10 @@ type Parse = (stdout: string) => Snap | null
 
 export const MAX_FAILS = 3
 export const AGAIN_MS = 60_000
-export const NO_PYTHON = 'Install Python 3.9 or newer to see the computer, git and tests'
-export const LATE = 'The computer did not answer in time; trying again'
-export const SILENT = 'The computer reader returned nothing; trying again'
+/** The messages in English, as the tests know them; the pane says them in its own language (shownOf). */
+export const NO_PYTHON = en.reader.noPython
+export const LATE = en.reader.late
+export const SILENT = en.reader.silent
 
 /** The name that worked, how many readings in a row failed since, and when to look for a name again. */
 type Reader = { name: string[] | null; fails: number; retryAt: number }
@@ -38,7 +41,7 @@ export const outcomeOf = (ran: Ran | null, isKnown: boolean, parse: Parse): Outc
   }
   // A Store stub or a launcher that finds no Python fails with no traceback; a script that crashed has one.
   if (!isKnown && !ran.stderr.includes('Traceback')) return { kind: 'absent' }
-  return { kind: 'crash', message: ran.stderr.trim().split('\n').pop() || 'The computer reader failed' }
+  return { kind: 'crash', message: ran.stderr.trim().split('\n').pop() || tr().reader.failed }
 }
 
 /** `-S` skips `site`: the readers need the standard library alone, and a site-packages `.pth` (pywin32's, for one) costs ms of every reading. */
@@ -70,10 +73,11 @@ export type Shown = { kind: 'snap'; snap: Snap } | { kind: 'error'; message: str
 export const shownOf = (outcome: Outcome | null, fails: number): Shown => {
   if (outcome === null) return { kind: 'keep' }
   if (outcome.kind === 'ok') return { kind: 'snap', snap: outcome.snap }
-  if (outcome.kind === 'absent') return { kind: 'error', message: NO_PYTHON }
+  const words = tr().reader
+  if (outcome.kind === 'absent') return { kind: 'error', message: words.noPython }
   if (fails < MAX_FAILS) return { kind: 'keep' }
-  if (outcome.kind === 'late') return { kind: 'error', message: LATE }
-  return { kind: 'error', message: outcome.kind === 'empty' ? SILENT : outcome.message }
+  if (outcome.kind === 'late') return { kind: 'error', message: words.late }
+  return { kind: 'error', message: outcome.kind === 'empty' ? words.silent : outcome.message }
 }
 
 /** Only a good reading adds a point to the trend; an error keeps what was read before. */

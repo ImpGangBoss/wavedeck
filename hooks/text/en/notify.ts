@@ -1,2 +1,4 @@
-/** Moved here from the code in the translation pass. */
-export const notify = {}
+/** What a notification says. */
+export const notify = {
+  doneAfter: (took: string) => `Claude is done after ${took}`,
+}

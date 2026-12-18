@@ -62,6 +62,7 @@ import {
   updateAgents, updateArchitect, updateGate, updateLoops, updateLog, updateMain, updateOpen, updateReceipt, updateRoster, updateTurn,
   updateUsage,
 } from './store'
+import { tr } from './text'
 
 type ServerBlock = { type: string; id?: string; name?: string; tool_use_id?: string }
 type StepEvent = Parameters<Hook<'turn.step'>>[1]
@@ -136,7 +137,7 @@ async function consultStarted($: EngineInterface, cfg: Config, id: string, via: 
   const at = await $.clock.now()
   await updateArchitect($, architect => startConsult(normalizeArchitect(architect), { id, at, moment, via }))
   if (moment === 'before done') await updateTurn($, turn => ({ ...normalizeTurn(turn), isReviewing: true }))
-  await say($, advisorName(cfg), cfg.moments ? `${moment} · ${via}` : `consulted · ${via}`, 'consult')
+  await say($, advisorName(cfg), cfg.moments ? tr().log.consultAt(moment, via) : tr().log.consulted(via), 'consult')
   await refreshStatus($, cfg)
 }
 
@@ -146,13 +147,13 @@ async function consultEnded($: EngineInterface, cfg: Config, advice: string | nu
   const text = firstLine ? shorten(firstLine.replace(/^[#>*\s-]+/, ''), ADVICE_MAX) : null
   await updateArchitect($, architect => endConsult(normalizeArchitect(architect), at, text, id))
   await updateTurn($, turn => ({ ...normalizeTurn(turn), isReviewing: false }))
-  await say($, advisorName(cfg), text ? `advice: ${shorten(text, 60)}` : 'advice returned', 'consult')
+  await say($, advisorName(cfg), text ? tr().log.advice(shorten(text, 60)) : tr().log.adviceReturned, 'consult')
   await refreshStatus($, cfg)
 }
 
 async function noteAdvice($: EngineInterface, cfg: Config, advice: string) {
   await updateArchitect($, architect => ({ ...normalizeArchitect(architect), lastAdvice: advice }))
-  await say($, advisorName(cfg), `advice: ${shorten(advice, 60)}`, 'consult')
+  await say($, advisorName(cfg), tr().log.advice(shorten(advice, 60)), 'consult')
 }
 
 async function noteReport($: EngineInterface, cfg: Config, report: string, lastAdvice: string) {
@@ -244,7 +245,7 @@ function watchSession(on: On, cfg: Config) {
         const usage = normalizeUsage(stored)
         return { ...usage, compactions: usage.compactions + 1, lastCompactAt: now }
       })
-      await say($, 'main', `context compacted (${e.trigger})`)
+      await say($, 'main', tr().log.compacted(e.trigger))
     }
     return done
   })
@@ -303,7 +304,7 @@ async function followFill($: EngineInterface): Promise<boolean> {
     isCompaction = again.isCompaction
     return again.usage
   })
-  if (isCompaction) await say($, 'main', 'context compacted (estimated)')
+  if (isCompaction) await say($, 'main', tr().log.compactedEstimated)
   return read.usage.hasFill
 }
 
@@ -356,7 +357,7 @@ async function resumeFinishedCard($: EngineInterface, cfg: Config, id: string) {
     return resumeCard(known)
   })
   if (!isResumed) return
-  await say($, await whoIs($, id), 'resumed', 'info', id)
+  await say($, await whoIs($, id), tr().log.resumed, 'info', id)
   await refreshStatus($, cfg)
 }
 
@@ -368,7 +369,7 @@ async function* stepOfAgent($: EngineInterface, cfg: Config, e: StepEvent, next:
   if (cards.some(card => card.id === id)) {
     const step = { model: e.model, usage: result.usage, stopReason: result.stopReason }
     await mapCards($, card => (card.id === id ? applyStep(card, step) : card))
-    if (result.stopReason === 'max_tokens') await say($, await whoIs($, id), 'hit max_tokens', 'error', id)
+    if (result.stopReason === 'max_tokens') await say($, await whoIs($, id), tr().log.hitMaxTokens, 'error', id)
   } else if (!architect.ids.includes(id)) {
     const now = await $.clock.now()
     await updateLoops($, loops => stepLoop(listOf<Loop>(loops), id, now))
@@ -425,7 +426,8 @@ async function finishAgentTurn(
   const status = agentStatusOf(e.reason)
   await mapCards($, card => (card.id === id ? { ...card, status, endedAt: now, answer: shorten(redact(e.answer), ANSWER_MAX) } : card))
   // This run's own length: a resumed agent's card clock also spans the idle time between runs.
-  const text = status === 'done' ? `done · ${fmtDuration(e.durationMs)}` : status
+  const words = tr().log
+  const text = status === 'done' ? words.done(fmtDuration(e.durationMs)) : status === 'stopped' ? words.stopped : words.failed
   await say($, await whoIs($, id), text, status === 'done' ? 'done' : 'error', id)
   await refreshStatus($, cfg)
 }
@@ -479,7 +481,7 @@ async function adoptHandback($: EngineInterface, cfg: Config, agentId: string | 
 
 /** The log keeps what is worth a glance: refusals, errors and edits; the rest is on the cards. */
 function callLine(text: string, outcome: { didRun: boolean; hasFailed: boolean; isEdit: boolean }) {
-  if (!outcome.didRun) return { text: `${text}  denied`, kind: 'error' as const }
+  if (!outcome.didRun) return { text: tr().log.callDenied(text), kind: 'error' as const }
   if (outcome.hasFailed) return { text: `${text}  ✗`, kind: 'error' as const }
   return outcome.isEdit ? { text, kind: 'info' as const } : null
 }
@@ -503,7 +505,7 @@ function watchTools(on: On, cfg: Config) {
     await updateGate($, gate => recordCheck(normalizeGate(gate), check))
     // The status line updates when the call settles; only a refusal ends here.
     if (verdict.decision === 'deny') {
-      await say($, 'gate', `denied by rule · ${check.detail}`, 'error')
+      await say($, 'gate', tr().log.deniedByRule(check.detail), 'error')
       await refreshStatus($, cfg)
     }
     return verdict
@@ -586,7 +588,7 @@ function watchAgents(on: On, cfg: Config) {
       isResumed = known !== undefined && known.status !== 'running'
       return addCard(cards, card)
     })
-    if (isNew || isResumed) await say($, shorten(cardTitle(card), 12), isNew ? `spawned · ${card.type}` : 'resumed', 'info', id)
+    if (isNew || isResumed) await say($, shorten(cardTitle(card), 12), isNew ? tr().log.spawned(card.type) : tr().log.resumed, 'info', id)
     await refreshStatus($, cfg)
     return started
   })
@@ -606,7 +608,7 @@ async function followServerConsults($: EngineInterface, cfg: Config, blocks: rea
         return { ...current, seen: [...current.seen, id].slice(-MAX_SEEN_BLOCKS) }
       })
       opened.add(id)
-      await consultStarted($, cfg, id, `${block.name} tool`)
+      await consultStarted($, cfg, id, tr().log.viaTool(block.name))
     } else if (block.type.endsWith('_tool_result') && block.tool_use_id) {
       const id = block.tool_use_id
       const isOpen = opened.has(id) || (await getArchitect($)).consults.some(consult => consult.id === id && consult.endAt === null)

@@ -19,6 +19,7 @@ import type {
   Turn,
   Usage,
 } from '../types'
+import { tr } from './text'
 
 export const NO_INPUT: Input = { read: 0, written: 0, fresh: 0 }
 export const DEFAULT_MAIN: Main = {
@@ -505,17 +506,12 @@ export const applyStep = (card: AgentCard, step: { model: string; usage: StepUsa
 /** A wait this long is no longer a moment's: the pane puts it on top, and a notification may go out. */
 export const LONG_WAIT_MS = 15_000
 
-const WAITS: Record<string, { short: string; sentence: string }> = {
-  'permission prompt': { short: 'permission', sentence: 'Claude waits for your permission' },
-  'input needed': { short: 'an answer', sentence: 'Claude waits for your answer' },
-  'dialog open': { short: 'a dialog', sentence: 'A dialog waits for you' },
-  'goal proposal': { short: 'a goal', sentence: 'Claude proposes a goal and waits for you' },
-  'sandbox request': { short: 'sandbox', sentence: 'Claude asks to work outside the sandbox' },
-  'worker request': { short: 'a worker', sentence: 'A worker waits for you' },
-}
-
 /** What a wait is on, in a word for the heading and in a sentence for an alert or a notification. */
-export const waitWords = (on: string) => WAITS[on] ?? { short: 'you', sentence: 'Claude waits for you' }
+export const waitWords = (on: string) => {
+  const words = tr().core
+  const waits: Record<string, { short: string; sentence: string } | undefined> = words.waits
+  return waits[on] ?? words.waitOther
+}
 
 /** The session's wait on the person, from `session.state`: a wait that goes on keeps its start. */
 export const waitingAfter = (
@@ -594,7 +590,7 @@ export const promptLine = (text: string): { who: string; text: string } => {
   if (!tag) return { who: 'you', text: shorten(text, PROMPT_LINE_MAX) }
   const from = /\bfrom="([^"]+)"/.exec(text)?.[1]
   const kind = tag.replace(/[-_]/g, ' ')
-  return { who: 'engine', text: shorten(from ? `${kind} from ${from.slice(0, 8)}` : kind, PROMPT_LINE_MAX) }
+  return { who: 'engine', text: shorten(from ? tr().core.taggedFrom(kind, from.slice(0, 8)) : kind, PROMPT_LINE_MAX) }
 }
 
 const isReportLine = (line: string) => line !== '' && !line.startsWith('[') && !line.startsWith('<')

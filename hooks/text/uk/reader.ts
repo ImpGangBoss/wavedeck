@@ -1,5 +1,10 @@
 import type { Catalogue } from '..'
-import { en } from '../en'
 
-/** Until translated, the English words stand in. */
-export const reader: Catalogue['reader'] = en.reader
+/** Опис команди і що каже панель, коли зчитувач комп’ютера не відповідає. */
+export const reader: Catalogue['reader'] = {
+  commandDescription: 'Wavedeck, жива панель: відкрити, закрити, скинути або допомога зі шрифтом іконок',
+  noPython: 'Встановіть Python 3.9 або новіший, щоб бачити комп’ютер, git і тести',
+  late: 'Комп’ютер не відповів вчасно; пробуємо ще раз',
+  silent: 'Зчитувач комп’ютера нічого не повернув; пробуємо ще раз',
+  failed: 'Зчитувач комп’ютера дав збій',
+}
