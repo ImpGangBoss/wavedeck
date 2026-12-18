@@ -3,6 +3,7 @@ import type { EngineInterface, Register } from 'claude-code'
 import { collect, refreshStatus, resetAll } from './collect'
 import { faultKey, parseConfig } from './core'
 import { chooseLanguage, tr } from './text'
+import { SIGN_CELLS } from './frame'
 import { FONT_HELP } from './font'
 import { openPane, paint, PANE } from './pane'
 import type { Env } from './pane'
@@ -97,7 +98,16 @@ export const register: Register = (on, options) => {
         flip: name => flipSwitch($, name),
         isNotifying: cfg.notify !== 'off',
       }
-      return await paint($, e, els, env)
+      try {
+        return await paint($, e, els, env)
+      } catch (error) {
+        // Claude Code before 2.1.352 takes no Box inside a Button: there the signs of a row stay text, as on the terminal.
+        const reason = error instanceof Error ? error.message : String(error)
+        if (e.surface !== 'desktop' || !/not <Box>/.test(reason) || faulted.has(SIGN_CELLS)) throw error
+        faulted.add(SIGN_CELLS)
+        $.ui.log('wavedeck: signs drawn as text: this Claude Code takes no Box inside a Button')
+        return await paint($, e, els, env)
+      }
     } catch (error) {
       const reason = error instanceof Error ? error.message : String(error)
       $.ui.log(`wavedeck: drawing failed: ${reason}`)

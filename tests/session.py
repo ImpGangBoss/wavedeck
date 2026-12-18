@@ -19,7 +19,7 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 ROWS, COLUMNS = 60, 200
 WAIT_SECONDS = 60
 ESCAPES = re.compile(r"\x1b\[[0-9;?<>=]*[ -/]*[@-~]|\x1b\][^\x07\x1b]*(?:\x07|\x1b\\)|\x1b[@-_]")
-EXPECTED = ("Wavedeck", "Project", "Computer", "RAM")
+EXPECTED = ("Wavedeck", "Cost", "Computer", "RAM")
 
 
 def write_settings(folder):

@@ -132,6 +132,9 @@ const moving = (drawing: Drawing, part: Live, row: string) => {
  * chrome, as Flightdeck's filters are. Nor do they run surface modules: `ui.resolve` still answers a `Client`
  * there, which draws as an empty Box, so the moving parts, the details that unfold among them, would leave blank rows. */
 const LABEL_ONLY = new Set(['vscode', 'mobile'])
+
+/** Marks, among the faults, that this Claude Code refused a sign's cell inside a row's Button (before 2.1.352). */
+export const SIGN_CELLS = 'desktop:sign-cells'
 export const isLabelOnly = (drawing: Drawing) => LABEL_ONLY.has(drawing.render.surface)
 
 /** Where the face is proportional (VS Code draws no `mono`), no frame drawn in characters lines up: there every section is a
@@ -219,7 +222,7 @@ const span = (drawing: Drawing, text: string, draw: (core: string) => unknown) =
 export const pieces = (drawing: Drawing, given: Row, key = '', id = key) => {
   const { Box, Text, Button } = drawing.elements
   const isLabels = isLabelOnly(drawing)
-  const isDesktop = drawing.render.surface === 'desktop'
+  const isDesktop = drawing.render.surface === 'desktop' && !drawing.env.faulted.has(SIGN_CELLS)
   // Where the name becomes a button with chrome, the row gives up the cells the chrome takes, so that it still fits.
   const name = key !== '' && isLabels ? given.findIndex(piece => !isLive(piece) && /[\p{L}]/u.test(piece.text)) : -1
   const named = name >= 0 ? given[name] : undefined

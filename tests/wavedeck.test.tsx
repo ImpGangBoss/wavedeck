@@ -1722,6 +1722,8 @@ test('every area of the catalogue is translated: no language borrows a word of t
 })
 
 test('on the desktop app a run of signs stands in cells of its own, words stay text, and the pane still fits', async ($, on) => {
+  const logs: string[] = []
+  on('ui.log', (_: any, e: any) => (logs.push(String(e.text)), { value: undefined }))
   seat(on, DECK, reading(25))
   const ui = await $.ui.mount({ ...pane(83), surface: 'desktop' })
   let celled = 0
@@ -1738,6 +1740,10 @@ test('on the desktop app a run of signs stands in cells of its own, words stay t
     for (const child of node.children ?? []) walk(child, isCell)
   }
   walk(await ui.drawn(), false)
-  expect([celled > 20, loose, await has(ui, /Context/), await has(ui, /75%/)]).toEqual([true, [], true, true])
+  // Claude Code before 2.1.352 takes no Box inside a Button: there the signs stay text, said once in the log, and the pane
+  // still draws whole. From 2.1.352 on, the version the desktop app 19.39161.1 bundles, they stand in cells.
+  const isText = logs.some(text => /signs drawn as text/.test(text))
+  expect([await has(ui, /Context/), await has(ui, /75%/), await has(ui, /could not draw/)]).toEqual([true, true, false])
+  expect(isText ? [celled, loose.length > 0] : [celled > 20, loose]).toEqual(isText ? [0, true] : [true, []])
   await ui.unmount()
 })
