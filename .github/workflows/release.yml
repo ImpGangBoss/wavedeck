@@ -1,0 +1,62 @@
+name: Release
+
+# Push a tag v<version> on a commit whose plugin.json has that version and whose CHANGELOG.md has a "## <version>" section.
+on:
+  push:
+    tags: ['v*']
+
+permissions:
+  contents: read
+
+jobs:
+  checks:
+    uses: ./.github/workflows/ci.yml
+
+  release:
+    needs: checks
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: The tag, plugin.json and CHANGELOG.md name one version
+        env:
+          TAG: ${{ github.ref_name }}
+        run: |
+          version="${TAG#v}"
+          manifest=$(jq -r .version .claude-plugin/plugin.json)
+          if [ "$manifest" != "$version" ]; then
+            echo "::error::The tag is $TAG, plugin.json says $manifest"
+            exit 1
+          fi
+          awk -v heading="## $version" '$0 == heading { inside = 1; next } /^## / && inside { exit } inside' CHANGELOG.md > notes.md
+          if ! grep -q '[^[:space:]]' notes.md; then
+            echo "::error::CHANGELOG.md has no section \"## $version\""
+            exit 1
+          fi
+          cat >> notes.md <<EOF
+
+          ## Install
+
+          Inside Claude Code 2.1.331 or later:
+
+          \`\`\`
+          /plugin marketplace add $GITHUB_REPOSITORY
+          /plugin install wavedeck@wavedeck
+          /reload-plugins
+          /wavedeck
+          \`\`\`
+
+          The whole history: [CHANGELOG.md]($GITHUB_SERVER_URL/$GITHUB_REPOSITORY/blob/$TAG/CHANGELOG.md)
+          EOF
+          echo "VERSION=$version" >> "$GITHUB_ENV"
+
+      - name: Publish the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+        run: gh release create "$TAG" --repo "$GITHUB_REPOSITORY" --verify-tag --title "Wavedeck $VERSION" --notes-file notes.md

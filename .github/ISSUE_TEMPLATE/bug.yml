@@ -1,0 +1,61 @@
+name: Something is wrong
+description: The pane shows a wrong number, draws badly or does not open
+labels: [bug]
+body:
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened
+      description: What you saw, and what you expected instead. A screenshot of the pane helps most.
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: How to see it again
+      placeholder: |
+        1. /wavedeck
+        2. ...
+  - type: textarea
+    id: error
+    attributes:
+      label: The wavedeck line from the transcript
+      description: After a drawing error the transcript has a line that starts with `wavedeck:`. Paste it whole.
+      render: text
+  - type: input
+    id: version
+    attributes:
+      label: Claude Code version
+      description: What `claude --version` prints
+      placeholder: 2.1.352 (Claude Code)
+    validations:
+      required: true
+  - type: dropdown
+    id: where
+    attributes:
+      label: Where the session runs
+      options:
+        - Terminal
+        - VS Code extension
+    validations:
+      required: true
+  - type: dropdown
+    id: system
+    attributes:
+      label: System
+      options:
+        - Windows
+        - macOS
+        - Linux
+    validations:
+      required: true
+  - type: input
+    id: terminal
+    attributes:
+      label: Terminal and font
+      placeholder: Windows Terminal, JetBrainsMono Nerd Font
+  - type: textarea
+    id: options
+    attributes:
+      label: Options you changed
+      description: From `/config`, if any. `icons`, `palette` and `paneColumns` matter most.

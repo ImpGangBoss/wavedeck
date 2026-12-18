@@ -1,0 +1,20 @@
+name: An idea
+description: Something the pane could show or do
+labels: [enhancement]
+body:
+  - type: textarea
+    id: question
+    attributes:
+      label: What would you like to know at a glance?
+      description: The question the pane should answer, rather than the row you picture. "Will this run finish before my limit resets?"
+    validations:
+      required: true
+  - type: textarea
+    id: source
+    attributes:
+      label: Where the answer comes from
+      description: Every number on the pane is real. Which session event, file or reading of the computer has it?
+  - type: textarea
+    id: now
+    attributes:
+      label: What you do today instead

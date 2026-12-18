@@ -1,5 +1,10 @@
 # Wavedeck
 
+[![CI](https://github.com/ImpGangBoss/wavedeck/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/ImpGangBoss/wavedeck/actions/workflows/ci.yml)
+[![Release](https://img.shields.io/github/v/release/ImpGangBoss/wavedeck)](https://github.com/ImpGangBoss/wavedeck/releases/latest)
+[![Claude Code 2.1.331 or later](https://img.shields.io/badge/Claude_Code-%E2%89%A5_2.1.331-d97757)](#install)
+[![MIT license](https://img.shields.io/github/license/ImpGangBoss/wavedeck)](LICENSE)
+
 **Your Claude Code session at a glance, beside the chat.** Context, limits, agents, permission checks, git and your computer in one calm pane, plus Codex and `dotnet` tests where you use them.
 
 ![Wavedeck: the name at the left, the live pane with context, agents, Codex and the computer at the right](docs/media/cover.png)

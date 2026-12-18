@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.12.1
+
+The pane is unchanged; the repository is easier to find and to help with.
+
+- The plugin is found by more words: git, dotnet, VS Code, limits, the status line and permissions.
+- A link to the repository shows the pane, on GitHub and wherever the link is shared.
+- The README says at the top whether the checks pass, the latest release, the Claude Code it needs and the license.
+- The plugin's own tests run on Windows too, where Wavedeck is made and used.
+- A pushed tag `v<version>` releases itself, after all checks pass, with the notes of its section here. It stops if `plugin.json` names another version.
+- Issues have forms: what is wrong asks for the `wavedeck:` line, the Claude Code version and where the session runs. A way to leak data goes to a private report.
+- Pull requests carry the checklist of CONTRIBUTING.md, and the project has a code of conduct, the Contributor Covenant 3.0.
+
 ## 0.12.0
 
 The first release as Wavedeck, a fork of [Flightdeck](https://github.com/scasella/claude-flightdeck) 0.6.2 by Stephen Casella.

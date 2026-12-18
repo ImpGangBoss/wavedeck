@@ -1,0 +1,5 @@
+blank_issues_enabled: true
+contact_links:
+  - name: A way to leak data
+    url: https://github.com/ImpGangBoss/wavedeck/security/advisories/new
+    about: A credential the pane or its log keeps unmasked, for example. Please report it privately here, not in a public issue.

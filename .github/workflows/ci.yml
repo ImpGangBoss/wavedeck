@@ -4,6 +4,8 @@ on:
   pull_request:
   push:
     branches: [main]
+  # The release workflow runs these before it publishes
+  workflow_call:
 
 permissions:
   contents: read
@@ -27,8 +29,8 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          # The oldest Claude Code the README promises (badge, Install, Troubleshooting):
-          # move the two together. Each test draws against its own engine's element
+          # The oldest Claude Code the README promises (badge, Install, Troubleshooting) and release.yml
+          # writes in the release notes: move them together. Each test draws against its own engine's element
           # table, so a prop or event newer than this fails here, not in a session.
           - os: ubuntu-latest
             claude-code: 2.1.331
@@ -38,8 +40,14 @@ jobs:
             types: true
           - os: macos-latest
             claude-code: 2.1.352
+          # Where Wavedeck is made and used
+          - os: windows-latest
+            claude-code: 2.1.352
     env:
       CLAUDE_CODE_VERSION: ${{ matrix.claude-code }}
+    defaults:
+      run:
+        shell: bash
     steps:
       - uses: actions/checkout@v7
         with:
@@ -65,7 +73,9 @@ jobs:
 
       # A real session in a terminal, without a login: the pane must stand there with a reading of this computer.
       # Loading the mod also makes Claude Code write .claude-plugin/types/, which tsc needs.
+      # pty has no Windows form, so the session runs on macOS and Linux
       - name: python tests/session.py
+        if: runner.os != 'Windows'
         run: python3 tests/session.py
 
       - name: npx -p typescript tsc -p .

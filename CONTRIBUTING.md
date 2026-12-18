@@ -15,6 +15,11 @@ python tests/session.py   # macOS and Linux: a real session draws the pane
 
 All must pass. The type check needs `.claude-plugin/types/`, which Claude Code writes the first time it loads the mod with `claude --plugin-dir .`.
 
+## Releasing
+
+Set the version in `.claude-plugin/plugin.json`, add a `## <version>` section to CHANGELOG.md, and push a tag `v<version>`
+on that commit. The release workflow runs all checks and publishes the release with that section as its notes.
+
 ## Ground rules
 
 - **Real data only.** Every number on the pane comes from a session event or a reading of this computer. If something is estimated, the pane says so.
