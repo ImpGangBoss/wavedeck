@@ -6,7 +6,7 @@ import { TITLE, headRoom, inside, isLabelOnly, isLoose, line, pieces } from './f
 import type { Head, Panel } from './frame'
 import { machineItem, machineRows } from './machine'
 import { checkItem, checksOf, testItem } from './results'
-import { logItems } from './legend'
+import { lastLogRows, logItems } from './legend'
 import { sessionRows, working } from './session'
 import { CLAUDE, CODEX, COMPUTER, EDGE, GOOD, ICON, LABEL, lookOf, QUIET, TEXT, TRACK, UNITY } from './look'
 import { cut, dotted, fitRow, flat, isLive, lead, lengthOf, seg, wrap } from './row'
@@ -290,7 +290,7 @@ const logSection = (panel: Panel, entries: Item[], rowsAbove: number): Section =
     name: 'log',
     rank: 6,
     head: () => ({ title: tr().sections.log, icon: ICON.log, color: UNITY, right: logHeadRight(panel, viewed) }),
-    full: () => entries.slice(-3).flatMap(item => rowOf(panel, item)),
+    full: () => lastLogRows(entries, 3).flatMap(item => rowOf(panel, item)),
     lean: () => [],
     rowsAbove,
   })

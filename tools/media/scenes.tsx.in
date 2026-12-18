@@ -1,0 +1,194 @@
+// Appended by tools/media/make.py to a copy of tests/wavedeck.test.tsx, whose DECK, reading, seat and pane it uses.
+// Each scene mounts the pane with motion off, lays its tree out in terminal cells and hands the lines back through a
+// failing expect (a test may write no file); make.py reads them and draws the pictures.
+
+type Cell = { ch: string; fg: string; bg: string; bold: boolean }
+type Style = { fg: string; bg: string; bold: boolean }
+type Block = Cell[][]
+
+const BLANK = (style: Style): Cell => ({ ch: ' ', fg: style.fg, bg: '', bold: false })
+const widthOfBlock = (block: Block) => Math.max(0, ...block.map(line => line.length))
+const fit = (block: Block, width: number, style: Style, end: 'start' | 'end' = 'start'): Block =>
+  block.map(line =>
+    line.length >= width
+      ? line.slice(0, width)
+      : end === 'end'
+        ? [...Array.from({ length: width - line.length }, () => BLANK(style)), ...line]
+        : [...line, ...Array.from({ length: width - line.length }, () => BLANK(style))],
+  )
+const tall = (block: Block, height: number, width: number, style: Style): Block => [
+  ...block,
+  ...Array.from({ length: Math.max(0, height - block.length) }, () => Array.from({ length: width }, () => BLANK(style))),
+]
+
+const textCells = (text: string, style: Style): Block =>
+  text.split('\n').map(line =>
+    clustersOf(line).flatMap(ch => {
+      const cell = { ch, fg: style.fg, bg: style.bg, bold: style.bold }
+      const cells = widthOf(ch)
+      return cells === 2 ? [cell, { ...cell, ch: '' }] : cells === 0 ? [] : [cell]
+    }),
+  )
+
+const beside = (blocks: Block[], style: Style): Block => {
+  const height = Math.max(1, ...blocks.map(block => block.length))
+  const out: Block = Array.from({ length: height }, () => [])
+  for (const block of blocks) {
+    const width = widthOfBlock(block)
+    const even = tall(fit(block, width, style), height, width, style)
+    even.forEach((line, row) => out[row]!.push(...line))
+  }
+  return out
+}
+
+const layOut = (node: any, style: Style, room: number): Block => {
+  if (typeof node === 'string' || typeof node === 'number') return textCells(String(node), style)
+  if (!node || typeof node !== 'object') return []
+  const p = node.props ?? {}
+  const own: Style = {
+    fg: p.color ?? style.fg,
+    bg: p.backgroundColor ?? style.bg,
+    bold: p.bold ?? style.bold,
+  }
+  const children: any[] = (node.children ?? []).filter((child: unknown) => child !== null && child !== undefined && child !== false)
+  if (node.type === 'Text') {
+    // Inline: the strings and Texts inside run on, lines broken where a string holds one.
+    const lines: Block = [[]]
+    for (const child of children) {
+      const block = layOut(child, own, room)
+      block.forEach((line, index) => {
+        if (index > 0) lines.push([])
+        lines[lines.length - 1]!.push(...line)
+      })
+    }
+    return lines
+  }
+  if (node.type === 'Client') return Array.from({ length: p.height ?? 1 }, () => Array.from({ length: p.width ?? 0 }, () => BLANK(own)))
+  const width = typeof p.width === 'number' ? p.width : null
+  const inner = width ?? room
+  let block: Block
+  if (p.flexDirection === 'column') {
+    const parts = children.map(child => layOut(child, own, inner))
+    const w = width ?? Math.max(0, ...parts.map(widthOfBlock))
+    block = parts.flatMap(part => fit(part, w, own))
+  } else {
+    // A row: the fixed parts first, then those that grow share what is left.
+    const grows = children.map(child => typeof child === 'object' && child?.props?.flexGrow > 0)
+    const fixed = children.map((child, index) => (grows[index] ? null : layOut(child, own, inner)))
+    const used = fixed.reduce((total, part) => total + (part ? widthOfBlock(part) : 0), 0)
+    const growing = grows.filter(Boolean).length
+    const share = growing > 0 ? Math.max(0, Math.floor((inner - used) / growing)) : 0
+    const parts = children.map((child, index) => {
+      if (!grows[index]) return fixed[index]!
+      const grown = layOut(child, own, share)
+      return fit(grown.length ? grown : [[]], share, own)
+    })
+    block = beside(parts, own)
+  }
+  if (typeof p.minWidth === 'number' && widthOfBlock(block) < p.minWidth)
+    block = fit(block, p.minWidth, own, p.justifyContent === 'flex-end' ? 'end' : 'start')
+  if (width !== null) block = fit(block, width, own, p.justifyContent === 'flex-end' ? 'end' : 'start')
+  return block
+}
+
+const encodeLine = (line: Cell[]) => {
+  const runs: [string, string, string, number][] = []
+  for (const cell of line) {
+    const last = runs[runs.length - 1]
+    if (last && last[1] === cell.fg && last[2] === cell.bg && last[3] === (cell.bold ? 1 : 0)) last[0] += cell.ch === '' ? '\u0000' : cell.ch
+    else runs.push([cell.ch === '' ? '\u0000' : cell.ch, cell.fg, cell.bg, cell.bold ? 1 : 0])
+  }
+  return btoa(String.fromCharCode(...new TextEncoder().encode(JSON.stringify(runs))))
+}
+
+type Scene = {
+  name: string
+  cols: number
+  options?: Record<string, unknown>
+  deck?: Record<string, unknown>
+  snap?: unknown
+  dotnet?: unknown
+  press?: string[]
+  placement?: 'dock' | 'inline'
+}
+
+// A shop's checkout, mid-turn: the scene of the README.
+const DOTNET = { ...EDIT_MODE, name: 'dotnet', passed: 1604, failed: 1, skipped: 0, seconds: 58, at: NOW - 3 * MIN, names: ['Prices_never_go_below_zero'] }
+const verdicts = 'rrrrrrrrcrrrrrrrrrrrarrrrrrdrr'
+const LOG_LINES: [number, string, string, string?][] = [
+  [-6, 'you', 'Round prices once, at the end'],
+  [-6, 'main', 'Read src/cart/price.ts'],
+  [-6, 'main', 'Bash npm test'],
+  [-5, 'main', 'Read docs/checkout.md'],
+  [-5, 'main', 'Edit src/cart/price.ts'],
+  [-5, 'main', 'Edit src/cart/tax.ts'],
+  [-4, 'main', 'Bash npm test'],
+  [-4, 'main', 'Read src/cart/price.ts'],
+  [-3, 'gate', 'denied by rule · Bash rm -rf build', 'error'],
+  [-2, 'Payment docs', 'done · 2m 10s', 'done'],
+  [-1, 'main', 'Edit src/cart/price.ts'],
+  [-1, 'main', 'Bash npm test'],
+]
+const DEMO: Record<string, unknown> = {
+  ...DECK,
+  main: { model: 'claude-opus-5-5', effort: 'high', mode: 'default', steps: 214, isRunning: true },
+  usage: {
+    ...(DECK.usage as object),
+    limits: [
+      { kind: 'five_hour', pct: 31, resetsAt: NOW + 150 * MIN },
+      { kind: 'seven_day', pct: 88, resetsAt: NOW + 2 * 1440 * MIN },
+    ],
+  },
+  gate: {
+    recent: [...verdicts].map((v, i) => ({ verdict: { r: 'rule', c: 'cleared', a: 'ask', d: 'deny' }[v], detail: v === 'd' ? 'Bash → rm -rf build' : `Read → src/${i}.ts` })),
+    totals: { file: { rule: 120, ask: 1, cleared: 12, deny: 0 }, shell: { rule: 79, ask: 0, cleared: 0, deny: 1 } },
+  },
+  agents: [
+    agent('a', 'Price rounding: every currency and tax rule', { spawnedAt: NOW - 3 * MIN }),
+    agent('b', 'Checkout copy', { spawnedAt: NOW - 12 * MIN, ctx: 121_000 }),
+    agent('c', 'Wire the coupon field', { status: 'failed', spawnedAt: NOW - 9 * MIN, endedAt: NOW - 2 * MIN }),
+    agent('d', 'Read the payment docs', { status: 'done', spawnedAt: NOW - 8 * MIN, endedAt: NOW - 2 * MIN }),
+  ],
+  turn: { startedAt: NOW - 4 * MIN - 9_000, edits: 6, errors: 2 },
+  architect: { consults: [], ids: [], seen: [], lastAdvice: 'Keep one rounding rule in price.ts and test it with three currencies' },
+  log: LOG_LINES.map(([minutes, who, text, kind]) => ({ at: NOW + minutes * MIN, who, text, agentId: null, kind: kind ?? 'info' })),
+}
+const wave = (base: number, swing: number, n: number) => Array.from({ length: n }, (_, i) => Math.round(base + swing * Math.sin(i / 9) + 4 * Math.sin(i / 2.3)))
+const DEMO_SNAP = reading(52, {
+  ram: [19 * GB, 32 * GB],
+  cpu: 55,
+  gpu: { pct: 12, temp: 51, watts: 28, vram: [2.1 * GB, 8 * GB] },
+  disks: [{ letter: 'C', free: 219 * GB, total: 700 * GB }, { letter: 'D', free: 64 * GB, total: 500 * GB }],
+  top: [{ name: 'Chrome', count: 14, bytes: 4.2 * GB }, { name: 'Code', count: 6, bytes: 2.6 * GB }, { name: 'node', count: 3, bytes: 1.3 * GB }],
+  place: { ...(reading(25) as any).place, root: 'C:\\code\\acme-shop', folder: 'acme-shop', branch: 'feature/one-rounding-rule', lastCommit: 'One rounding rule', changed: 24, new: 3, ahead: 2 },
+  unity: null,
+  codex: { ...CODEX, runs: [run('c2', 'Euler: totals by hand', { parent: 'c1', startedAt: NOW - 6 * MIN }), run('c1', 'review-checkout-2', { startedAt: NOW - 8 * MIN })] },
+  trend: { n: 200, cpu: wave(45, 18, 200), gpu: [...Array(140).fill(4), ...Array(40).fill(94), ...Array(20).fill(12)], context: [], log: undefined },
+})
+const SCENES: Scene[] = [
+  { name: 'docked', cols: 83, options: { icons: 'nerd' }, dotnet: DOTNET },
+  { name: 'light', cols: 83, options: { icons: 'nerd', palette: 'light' }, dotnet: DOTNET },
+  { name: 'narrow', cols: 47, options: { icons: 'nerd' }, dotnet: DOTNET },
+  { name: 'plain', cols: 83, options: { icons: 'plain' }, dotnet: DOTNET },
+  { name: 'unfolded', cols: 83, options: { icons: 'nerd' }, dotnet: DOTNET, press: ['context'] },
+  { name: 'waiting', cols: 83, options: { icons: 'nerd' }, dotnet: DOTNET, deck: { ...DEMO, main: { ...(DEMO.main as object), waiting: { on: 'permission prompt', since: NOW - 40_000 } } } },
+  { name: 'uk', cols: 83, options: { icons: 'nerd', language: 'uk' }, dotnet: DOTNET },
+  { name: 'zh', cols: 83, options: { icons: 'nerd', language: 'zh-Hans' }, dotnet: DOTNET },
+]
+
+for (const scene of SCENES) {
+  test(`media ${scene.name}`, { options: { motion: 'off', ...scene.options } }, async ($, on) => {
+    seat(on, scene.deck ?? DEMO, scene.snap ?? DEMO_SNAP, scene.dotnet ?? null)
+    const mount = () => $.ui.mount(pane(scene.cols, scene.placement ?? 'dock'))
+    let ui = await mount()
+    // A press opens details through the store: the pane drawn again shows them.
+    for (const key of scene.press ?? []) {
+      await ui.press({ key })
+      await ui.unmount()
+      ui = await mount()
+    }
+    const tree = await ui.drawn()
+    const lines = layOut(tree, { fg: '', bg: '', bold: false }, scene.cols)
+    expect([`MEDIA ${scene.name}`, ...lines.map(encodeLine)]).toEqual([])
+  })
+}

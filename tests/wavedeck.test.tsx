@@ -17,7 +17,7 @@ import { zhHans } from '../hooks/text/zh-Hans'
 import { cellsOf } from '../hooks/bars'
 import { activity, chartRows, logTrend, tallChart, trendOf } from '../hooks/charts'
 import { gridOf, planOf } from '../hooks/grid'
-import { legendRows, logItem, logItems } from '../hooks/legend'
+import { lastLogRows, legendRows, logItem, logItems } from '../hooks/legend'
 import { agoWord, limitNow, recentFact, recentRate } from '../hooks/limits'
 import { lightAt, lineOf, placeOf, roundOf, waveOf } from '../hooks/live'
 import { COLORS, GLYPH, ICON, PALETTES, setLook, SIGN_SETS } from '../hooks/look'
@@ -1700,6 +1700,25 @@ test('a log row under one of the same minute and writer leaves both blank; a cha
   ] as never[]
   const texts = logItems(lines, 80).map(item => plain(item.row))
   expect([/main/.test(texts[0]!), /main|\d\d:\d\d/.test(texts[1]!), /Edit a\.ts/.test(texts[1]!), /gate/.test(texts[2]!)]).toEqual([true, false, true, true])
+})
+
+test('the first log row in sight names its time and writer, though it repeats the row above, which is out of sight', () => {
+  const at = NOW - 120_000
+  const lines = [
+    { at, who: 'main', text: 'Read a.ts', kind: 'info', agentId: null },
+    { at: at + 5_000, who: 'main', text: 'Edit a.ts', kind: 'info', agentId: null },
+    { at: at + 6_000, who: 'main', text: 'Bash npm test', kind: 'info', agentId: null },
+  ] as never[]
+  const texts = (count: number) => lastLogRows(logItems(lines, 80), count).map(item => plain(item.row))
+  const two = texts(2)
+  const all = texts(3)
+  expect([/\d\d:\d\d/.test(two[0]!), /main/.test(two[0]!), /main/.test(two[1]!), /main/.test(all[1]!), /main/.test(all[0]!)]).toEqual([
+    true,
+    true,
+    false,
+    false,
+    true,
+  ])
 })
 
 test('a bar of squares lights each square whole or not at all; a bar of lines keeps its blend', () => {

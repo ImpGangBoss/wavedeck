@@ -8,7 +8,7 @@ import { sessionStart } from './deck'
 import { LEGEND, TITLE, bottomOf, crest, drawn, drawnBare, drawnElements, headRoom, heading, inside, isFramedBySurface, isLabelOnly, line, pieces, stretch } from './frame'
 import type { Built, Drawing, Env, Head, Panel, Render } from './frame'
 import { gridOf, planOf } from './grid'
-import { legendRows } from './legend'
+import { lastLogRows, legendRows } from './legend'
 import { waveOf } from './live'
 import { CLAUDE, EDGE, ICON, iconsFor, QUIET, setLook, UNITY } from './look'
 import { machineRows } from './machine'
@@ -154,7 +154,7 @@ const rowsShown = (panel: Panel, section: Section, isLean: boolean, { charts, en
   if (snap && charts.length > 0 && section.name === 'computer') {
     return [...columns(panel, machineRows(snap, panel.grid, true)), ...charts]
   }
-  if (section.name === 'log') return entries.slice(-logLines).flatMap(item => rowOf(panel, item))
+  if (section.name === 'log') return lastLogRows(entries, logLines).flatMap(item => rowOf(panel, item))
   return section.full
 }
 

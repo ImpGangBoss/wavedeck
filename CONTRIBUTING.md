@@ -15,6 +15,9 @@ python tests/session.py   # macOS and Linux: a real session draws the pane
 
 All must pass. The type check needs `.claude-plugin/types/`, which Claude Code writes the first time it loads the mod with `claude --plugin-dir .`.
 
+A change you can see redraws the README's pictures: `python tools/media/make.py` draws the scenes of `tools/media/scenes.tsx.in`
+through the test kit into `docs/media`. It needs Pillow, fontTools and JetBrains Mono Nerd Font.
+
 ## Releasing
 
 Set the version in `.claude-plugin/plugin.json`, add a `## <version>` section to CHANGELOG.md, and push a tag `v<version>`

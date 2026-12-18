@@ -41,10 +41,19 @@ export const logItem = (line: Line, width: number, wanted = whoWidth([line.who],
     seg(flat(line.text), line.kind === 'error' ? COLORS.bad : QUIET),
   ]
   // The name and the text are there where the row shows them whole.
-  return { key, row, more: rowsOrNull([fact(tr().legend.from, whoName(line.who)), line.text].filter(detail => adds(row, width, [detail]))) }
+  // A repeat names its writer in the row above: its details are only its text, where the row cuts it.
+  const from = isRepeat ? [] : [fact(tr().legend.from, whoName(line.who))]
+  return { key, row, more: rowsOrNull([...from, line.text].filter(detail => adds(row, width, [detail]))) }
 }
 
-export const logItems = (lines: Line[], width: number): Item[] => {
+/** A log row, and for a repeat the same row with its time and writer: what it shows when it is the first row in sight. */
+export type LogItem = Item & { whole?: Item }
+
+/** The newest `count` rows of the log: the first of them names its time and writer, as the row above it is out of sight. */
+export const lastLogRows = (entries: LogItem[], count: number): Item[] =>
+  entries.slice(-count).map((item, index) => (index === 0 && item.whole ? item.whole : item))
+
+export const logItems = (lines: Line[], width: number): LogItem[] => {
   const groups = lines.reduce<{ line: Line; times: number }[]>((out, line) => {
     const last = out[out.length - 1]
     if (last && last.line.who === line.who && last.line.text === line.text && last.line.kind === line.kind) {
@@ -60,7 +69,8 @@ export const logItems = (lines: Line[], width: number): Item[] => {
   return groups.map((group, index) => {
     const above = groups[index - 1]?.line
     const isRepeat = above !== undefined && above.who === group.line.who && hhmm(above.at) === hhmm(group.line.at)
-    return logItem(group.line, width, who, group.times, isRepeat)
+    const item = logItem(group.line, width, who, group.times, isRepeat)
+    return isRepeat ? { ...item, whole: logItem(group.line, width, who, group.times) } : item
   })
 }
 

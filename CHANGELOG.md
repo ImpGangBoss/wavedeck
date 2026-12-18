@@ -1,13 +1,16 @@
 # Changelog
 
-## Unreleased
+## 0.14.0
+
+Wavedeck speaks Ukrainian and Chinese, says each thing once, and moves only when there is something to see.
 
 - **Ukrainian and Simplified Chinese.** A new option, `language` (`auto`, `en`, `uk`, `zh-Hans`), says every word of the pane, the legend, the status line, the notifications and the `/wavedeck` replies in that language; `auto` follows the system. Text is measured in terminal cells, so Chinese and emoji line up, and a long Chinese line wraps between its characters. Tests draw both languages at every width and fail on any English word left. The Chinese wants a native speaker's eye.
 - **Each thing said once.** The model and the permission mode, which Claude Code shows below the prompt, are no longer rows: the model is in the details of Cost. Cost is one figure, with its requests in the details; Allowed shows the checks and what was denied. The computer is RAM, CPU and GPU, with what is committed, video memory, disks and the hungriest programs in the details of RAM until they run short. The project is in the details of Branch. The log no longer says that an agent started, and a wait no longer adds an alert to the yellow heading.
-- **Calmer motion.** The frame's light stops while Claude waits on you, and is Claude's own hue (a gold and a pink light read as a warning and an error). `working` and the agents' lanes stand still; gauges stop their timers when still and breathe three times at 90%; a flash waits until you look. Empty bar cells and the greys are easier to tell apart, a square bar lights whole squares, and the log blanks a time and writer that repeat.
-- **The desktop app.** Signs stand in cells of their own in its face, the chime plays through its own player, and its widget keeps to its rows and is drawn still.
+- **Calmer motion.** The frame's light stops while Claude waits on you, and is Claude's own hue (a gold and a pink light read as a warning and an error). `working` and the agents' lanes stand still; gauges stop their timers when still and breathe three times at 90%; a flash waits until you look. Empty bar cells and the greys are easier to tell apart, a square bar lights whole squares, and the log blanks a time and writer that repeat, except on the first row in sight.
+- **The desktop app.** Signs stand in cells of their own in its face, the chime plays through its own player, and its widget keeps to its rows and is drawn still. Claude Code before 2.1.352 takes no box inside a button there: the signs then stay text, as on the terminal.
 - **The strip above the prompt holds what a glance needs.** It showed the context beside the computer's committed memory and left the limits out. Now the context stands beside the 5-hour limit, the week (or a gateway's spend) beside git, then the work that runs; more of it than fits is counted as `+3 more running` instead of cut. The computer speaks there only through an alert.
 - **At rest the heading says what still runs:** `idle · 2 agents running`, as the background work goes on while the main thread rests.
+- **The README's pictures are drawn by the pane itself** (`tools/media/make.py`), so they show what the pane shows now, in both palettes and all three languages.
 - **A status line that says what matters now.** Most urgent first: `waits for permission` while Claude waits on you, the context, the 5-hour limit with the time it starts anew once half is used, the 7-day limit from 50%, a gateway's spend, and the agents at work. Agents at rest are no longer counted there. It changes as soon as a wait starts or ends and as soon as the limits are read again.
 
 ## 0.13.1

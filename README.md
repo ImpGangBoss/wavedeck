@@ -46,7 +46,7 @@ Wavedeck starts with plain signs that work in every font. The pictures on this p
 
 Light glides along the frame while Claude works and rests when it does. Press a row marked ▸ and it unfolds:
 
-![The pane at work: a press on Context unfolds when it compacts and how long that is at this pace](docs/media/wavedeck.gif)
+![A press on Context unfolds what is free, the model's window and how often the session compacted](docs/media/unfolded.png)
 
 ### Will it last?
 
@@ -62,13 +62,13 @@ Every agent has its task, when it ran, how long and with how many tokens. Codex 
 
 ### What did Claude ask for?
 
-![212 allowed calls, one waiting for you, one denied, and the advisor's last advice](docs/media/checks.png)
+![The last calls as squares, one asking you and one denied](docs/media/checks.png)
 
 How many calls went through, which one waits for you and what was denied. If you use an advisor agent, its last advice stays in view.
 
 ### Will the computer cope?
 
-![RAM, commit, processor and graphics card with ten minutes of history](docs/media/computer.png)
+![RAM, free disk space, processor and graphics card with ten minutes of history](docs/media/computer.png)
 
 Memory, processor and graphics card, with ten minutes of history. A press on RAM gives what is committed, the video memory, the disks and the hungriest programs; video memory and a disk get rows of their own once they run short.
 
@@ -83,6 +83,8 @@ Memory, processor and graphics card, with ten minutes of history. A press on RAM
 What needs you stands at the top in red: a failed test, a limit, memory or a disk about to run out.
 
 ### Is Claude waiting for me?
+
+![The heading in yellow: waits for you 0:40, for a permission](docs/media/waits.png)
 
 When Claude waits for your permission or an answer, the heading turns yellow and says so at once, with how long it has waited, and the frame's light stops. After 15 seconds Wavedeck tells you by a notification and a short chime, so a session does not stand still while you are away. The frame has a switch for each: press `✉ notify` or `♪ sound` to turn it off, again to turn it on. They stay as you leave them.
 
@@ -104,6 +106,14 @@ It fits the window you have. In a low one the least important sections leave fir
 | Dark | Light | Narrow |
 | --- | --- | --- |
 | ![The pane in the dark palette](docs/media/docked.png) | ![The pane in the light palette](docs/media/light.png) | ![The pane in a narrow window](docs/media/narrow.png) |
+
+### In your language
+
+The pane, the status line, the notifications and `/wavedeck` speak English, Ukrainian and Chinese: `language` in `/config` follows your system or picks one. Names that come from your session (tasks, files, branches) stay as they are.
+
+| Українська | 中文 |
+| --- | --- |
+| ![The pane in Ukrainian](docs/media/uk.png) | ![The pane in Chinese](docs/media/zh.png) |
 
 ## Commands
 
