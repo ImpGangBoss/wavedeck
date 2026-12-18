@@ -40,11 +40,14 @@ export const placeOf = (edge: Edge, cell: number, ring: Ring): { at: number; ste
   }
 }
 
-/** Each colour goes round at its own speed, in cells a second, and breathes at its own pace, in seconds. */
+/**
+ * Each light goes round at its own speed, in cells a second, and breathes at its own pace, in seconds. All are Claude's own
+ * hue towards white: a yellow or pink light on the frame read as a warning or an error.
+ */
 const lights = () => [
-  { color: COLORS.gold, speed: 11, length: 26, breath: 4.3, start: 0 },
-  { color: COLORS.pink, speed: -8, length: 30, breath: 5.3, start: 0.35 },
-  { color: COLORS.glint, speed: 6, length: 22, breath: 3.7, start: 0.7 },
+  { color: mix(CLAUDE, COLORS.glint, 0.45), speed: 8, length: 26, breath: 4.3, start: 0 },
+  { color: mix(CLAUDE, COLORS.glint, 0.2), speed: -6, length: 30, breath: 5.3, start: 0.35 },
+  { color: COLORS.glint, speed: 5, length: 22, breath: 3.7, start: 0.7 },
 ]
 
 const LIGHT_SPACING = 130
@@ -91,7 +94,8 @@ export const waveOf = (
   own: Ink,
   { words = '', corner = '', joints = [] }: WaveOptions = {},
 ): Live => {
-  const calm = lookOf().palette === 'light' ? mix(COLORS.track, COLORS.edge, 0.5) : mix(CLAUDE, EDGE, 0.72)
+  // On white the frame darkens when Claude works, as it brightens on black: it never fades below the resting edge.
+  const calm = lookOf().palette === 'light' ? mix(EDGE, CLAUDE, 0.3) : mix(CLAUDE, EDGE, 0.72)
   return {
     live: 'wave',
     key: `wave-${edge}-${start}`,
@@ -101,10 +105,3 @@ export const waveOf = (
   }
 }
 
-export const shimmer = (key: string, text: string, own: Ink): Live => ({
-  live: 'surge',
-  key,
-  width: widthOf(text),
-  props: { lead: text, low: own, light: COLORS.glint, look: lookOf() },
-  still: [seg(text, own, true)],
-})

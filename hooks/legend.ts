@@ -26,7 +26,8 @@ const whoColor = (who: string): Ink => {
   return who === 'you' ? TEXT : LABEL
 }
 
-export const logItem = (line: Line, width: number, wanted = whoWidth([line.who], width), times = 1): Item => {
+/** `isRepeat`: the row above has the same minute and the same writer, so this one leaves them blank: the eye reads the change. */
+export const logItem = (line: Line, width: number, wanted = whoWidth([line.who], width), times = 1, isRepeat = false): Item => {
   // In a narrow pane the name leaves, so that the text keeps room.
   const room = width - LEAD_WIDTH - 6
   const who = room < 5 ? 0 : Math.min(wanted, room)
@@ -34,8 +35,8 @@ export const logItem = (line: Line, width: number, wanted = whoWidth([line.who],
   const [icon, color] = signOf(line)
   const row: Row = [
     sign(key, icon, color, 'flash'),
-    seg(` ${hhmm(line.at)}`.padEnd(LEAD_WIDTH - 1), QUIET),
-    ...(who > 0 ? [seg(padTo(cut(whoName(line.who), who - 2), who), whoColor(line.who))] : []),
+    seg(isRepeat ? ' '.repeat(LEAD_WIDTH - 1) : ` ${hhmm(line.at)}`.padEnd(LEAD_WIDTH - 1), QUIET),
+    ...(who > 0 ? [seg(isRepeat ? ' '.repeat(who) : padTo(cut(whoName(line.who), who - 2), who), whoColor(line.who))] : []),
     ...(times > 1 ? [seg(`×${times} `, QUIET)] : []),
     seg(flat(line.text), line.kind === 'error' ? COLORS.bad : QUIET),
   ]
@@ -56,7 +57,11 @@ export const logItems = (lines: Line[], width: number): Item[] => {
     groups.map(group => group.line.who),
     width,
   )
-  return groups.map(group => logItem(group.line, width, who, group.times))
+  return groups.map((group, index) => {
+    const above = groups[index - 1]?.line
+    const isRepeat = above !== undefined && above.who === group.line.who && hhmm(above.at) === hhmm(group.line.at)
+    return logItem(group.line, width, who, group.times, isRepeat)
+  })
 }
 
 const word = (mark: string, color: Ink, text: string): Row => [seg(`${mark} `, color), seg(text, LABEL)]

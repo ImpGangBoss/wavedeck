@@ -5,7 +5,7 @@ import { budget, pairOf } from './bars'
 import type { Grid } from './grid'
 import { cacheShare, contextFill, waitWords } from './core'
 import { agoWord, HOUR, limitLabel, limitMore, limitName, limitNow, passed, recentFact, resets, SPEND } from './limits'
-import { clock, shimmer, sign } from './live'
+import { clock, sign } from './live'
 import {
   cut,
   dotted,
@@ -66,7 +66,7 @@ const turnHeading = (deck: Deck, now: number, isShort: boolean): Row[] => {
   }
   const since = deck.turn.startedAt
   const time: Row = since > 0 ? [seg(' '), clock('turn', since, now, took(now - since + 60_000).length, GOOD)] : []
-  return [[sign('turn', ICON.running, GOOD), seg(' '), shimmer('turn-word', words.working, GOOD), ...time], ...turnTail(deck, isShort)]
+  return [[sign('turn', ICON.running, GOOD), seg(' '), seg(words.working, GOOD, true), ...time], ...turnTail(deck, isShort)]
 }
 
 export const working = (deck: Deck, now: number, room: number): Row => {

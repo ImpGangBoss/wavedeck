@@ -14,7 +14,7 @@ import { alertItems } from '../hooks/alerts'
 import { cellsOf } from '../hooks/bars'
 import { activity, chartRows, logTrend, tallChart, trendOf } from '../hooks/charts'
 import { gridOf, planOf } from '../hooks/grid'
-import { legendRows, logItem } from '../hooks/legend'
+import { legendRows, logItem, logItems } from '../hooks/legend'
 import { agoWord, limitNow, recentFact, recentRate } from '../hooks/limits'
 import { lightAt, lineOf, placeOf, roundOf, waveOf } from '../hooks/live'
 import { COLORS, GLYPH, ICON, PALETTES, setLook, SIGN_SETS } from '../hooks/look'
@@ -581,10 +581,18 @@ for (const isRunning of [true, false]) {
     seat(on, { ...DECK, main: { ...(DECK.main as object), isRunning } }, reading(25))
     const ui = await $.ui.mount(pane(110))
     const words = await lit(ui)
-    expect([words.includes('Wavedeck '), words.includes('working')]).toEqual([isRunning, isRunning])
+    // The frame moves; the word 'working' stands still beside it.
+    expect([words.includes('Wavedeck '), words.includes('working'), await has(ui, /working/)]).toEqual([isRunning, false, isRunning])
     expect(await times(ui, /^Wavedeck $/)).toEqual(1)
   })
 }
+
+test('while Claude waits on the person the frame rests: the turn runs on, but nothing says busy', async ($, on) => {
+  seat(on, { ...DECK, main: { ...(DECK.main as object), isRunning: true, waiting: { on: 'permission prompt', since: NOW - 3000 } } }, reading(25))
+  const ui = await $.ui.mount(pane(110))
+  expect([(await lit(ui)).includes('Wavedeck '), await has(ui, /waits for you/)]).toEqual([false, true])
+  await ui.unmount()
+})
 
 test('light goes the whole way round the frame and has no edge', () => {
   const ring = { width: 60, rows: 40 }
@@ -986,7 +994,7 @@ test('the light palette reads on white and on paper: words 4.5:1, lines 3:1, and
   const words = ['text', 'label', 'quiet', 'claude', 'codex', 'computer', 'unity', 'good', 'warn', 'bad'] as const
   for (const ground of ['#ffffff', '#f5f2ec']) {
     for (const role of words) expect([ground, role, contrast(PALETTES.light[role], ground) >= 4.5]).toEqual([ground, role, true])
-    for (const role of ['edge', 'gold', 'pink', 'glint'] as const)
+    for (const role of ['edge', 'glint'] as const)
       expect([ground, role, contrast(PALETTES.light[role], ground) >= 3]).toEqual([ground, role, true])
   }
   for (const role of words.filter(word => word !== 'unity'))
@@ -996,7 +1004,8 @@ test('the light palette reads on white and on paper: words 4.5:1, lines 3:1, and
   setLook({ palette: 'light' })
   const calm = (waveOf('top', 0, 10, { width: 60, rows: 10 }, COLORS.claude).props as { calm: string }).calm
   setLook({ palette: 'dark' })
-  for (const role of ['gold', 'pink', 'glint'] as const) expect([role, contrast(PALETTES.light[role], calm) >= 1.8]).toEqual([role, true])
+  // The lights are Claude's hue towards the glint; their brightest stands out from the calm frame.
+  expect(contrast(PALETTES.light.glint, calm) >= 1.8).toBe(true)
   expect(contrast(calm, '#ffffff') >= 2).toBe(true)
   expect(Object.keys(PALETTES.light)).toEqual(Object.keys(PALETTES.dark))
 })
@@ -1677,4 +1686,22 @@ test('a long text in Chinese wraps in one pass: fast, at most 8 lines, the last 
   expect([lines.length, lines.every(line => widthOf(line) <= 20), lines[7]!.endsWith('…'), took < 200]).toEqual([8, true, true, true])
   expect(wrap('上下文窗口 ok', 4)).toEqual(['上下', '文窗', '口', 'ok'])
   expect(wrap('', 10)).toEqual([''])
+})
+
+test('a log row under one of the same minute and writer leaves both blank; a change brings them back', () => {
+  const at = NOW - 120_000
+  const lines = [
+    { at, who: 'main', text: 'Read a.ts', kind: 'info', agentId: null },
+    { at: at + 5_000, who: 'main', text: 'Edit a.ts', kind: 'info', agentId: null },
+    { at: at + 6_000, who: 'gate', text: 'denied by rule · Bash', kind: 'info', agentId: null },
+  ] as never[]
+  const texts = logItems(lines, 80).map(item => plain(item.row))
+  expect([/main/.test(texts[0]!), /main|\d\d:\d\d/.test(texts[1]!), /Edit a\.ts/.test(texts[1]!), /gate/.test(texts[2]!)]).toEqual([true, false, true, true])
+})
+
+test('a bar of squares lights each square whole or not at all; a bar of lines keeps its blend', () => {
+  const own = '#93add6'
+  const colorsOf = (glyph: string, percent: number) => [...new Set(cellsOf(glyph, percent, 5, own).map(cell => cell.color))]
+  const squares = [25, 31, 49, 51, 99].map(percent => colorsOf('■', percent).length)
+  expect([squares.every(count => count <= 2), colorsOf('━', 31).length]).toEqual([true, 3])
 })

@@ -220,7 +220,8 @@ async function drawingOf($: EngineInterface, render: Render, surfaceElements: El
     unfolded: open.row,
     width: Math.max(24, render.props.bodyColumns),
     room: render.props.scroll?.bodyRows ?? 40,
-    isWave: deck.main.isRunning && !env.isStill && 'Client' in elements && !env.faulted.has(faultKey(render.surface, 'wave.tsx')),
+    // While Claude waits on the person the turn runs on, but the frame rests: the yellow heading speaks.
+    isWave: deck.main.isRunning && !deck.main.waiting && !env.isStill && 'Client' in elements && !env.faulted.has(faultKey(render.surface, 'wave.tsx')),
     jobs: shown.map(card => jobOfCard(card, inputTotal(deck.main.input))),
     codexJobs: codex ? jobsOfCodex(codex.runs) : [],
     runs: [unityRun, dotnet].filter(run => run !== null),

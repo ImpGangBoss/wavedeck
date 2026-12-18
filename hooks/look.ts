@@ -15,8 +15,6 @@ type Role =
   | 'bad'
   | 'ink'
   | 'glint'
-  | 'gold'
-  | 'pink'
 type Palette = Record<Role, string>
 
 /** The light set keeps the owner's hue and only deepens it to read on white: 4.5:1 for words, 3:1 for lines. */
@@ -24,9 +22,9 @@ export const PALETTES: Record<Look['palette'], Palette> = {
   dark: {
     text: '#f7efe5',
     label: '#bcae9e',
-    quiet: '#9c8f82',
+    quiet: '#8f8275',
     edge: '#6b5e53',
-    track: '#544a42',
+    track: '#655950',
     claude: '#b7a0e8',
     codex: '#63bcc4',
     computer: '#93add6',
@@ -36,15 +34,13 @@ export const PALETTES: Record<Look['palette'], Palette> = {
     bad: '#ff7d74',
     ink: '#1c1714',
     glint: '#ffffff',
-    gold: '#ffd27a',
-    pink: '#f08fc0',
   },
   light: {
     text: '#1c1714',
     label: '#4f4337',
     quiet: '#675a4f',
     edge: '#857569',
-    track: '#d9d0c6',
+    track: '#b5a89b',
     claude: '#6a45b0',
     codex: '#0b6f78',
     computer: '#2f5f9e',
@@ -54,8 +50,6 @@ export const PALETTES: Record<Look['palette'], Palette> = {
     bad: '#b3261e',
     ink: '#ffffff',
     glint: '#1c1714',
-    gold: '#8f5f00',
-    pink: '#b8165f',
   },
 }
 

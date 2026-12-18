@@ -29,7 +29,9 @@ export const cellsOf = (
   return merged(
     Array.from({ length: width }, (_, cell) => {
       const level = end === 0 ? Math.max(0.4, Math.min(1, exact)) : exact - cell
-      const lit = cell < end ? color : cell === end ? mix(TRACK, color, Math.min(1, level) * (1 - dim * 0.7)) : TRACK
+      // A square is counted whole: a half-lit one read as a third colour. A line (━) keeps its blend, which reads as length.
+      const shown = glyph === '━' ? Math.min(1, level) : end === 0 || level >= 0.5 ? 1 : 0
+      const lit = cell < end ? color : cell === end ? mix(TRACK, color, shown * (1 - dim * 0.7)) : TRACK
       return cell === markAt ? seg(GLYPH.mark, cell <= end ? color : QUIET) : seg(glyph, lit)
     }),
   )
