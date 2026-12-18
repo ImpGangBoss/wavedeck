@@ -2,29 +2,28 @@ import type { LimitPoint } from '../types'
 import { TEXT, QUIET, COLORS, ICON } from './look'
 import { fact, hhmm, isSameDay, seg, shade } from './row'
 import type { Row } from './row'
+import { tr } from './text'
+import { en } from './text/en'
 
 export const HOUR = 3_600_000
 const MINUTE = 60_000
 const MINUTES_PER_DAY = 1440
 
-export const ENDED = 'ended, no new reading since'
+/** English only, for the code that has not moved to `tr().limits.ended` yet. */
+export const ENDED = en.limits.ended
 
-const DAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat']
-
-const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']
-
-export const dayTime = (at: number, now: number) => `${isSameDay(at, now) ? '' : `${DAYS[new Date(at).getDay()]} `}${hhmm(at)}`
+export const dayTime = (at: number, now: number) => (isSameDay(at, now) ? hhmm(at) : tr().limits.dayTime(new Date(at).getDay(), hhmm(at)))
 
 export const resets = (at: number | null | undefined, now: number): Row =>
   !at || at <= now ? [] : [seg(`${ICON.reset} `, QUIET), seg(dayTime(at, now), TEXT)]
 
 export const when = (at: number, now: number) =>
-  isSameDay(at, now) ? hhmm(at) : `${MONTHS[new Date(at).getMonth()]} ${new Date(at).getDate()}`
+  isSameDay(at, now) ? hhmm(at) : tr().limits.date(new Date(at).getMonth(), new Date(at).getDate())
 
 const untilWord = (minutes: number) =>
   minutes >= MINUTES_PER_DAY
-    ? `${Math.floor(minutes / MINUTES_PER_DAY)} d ${Math.floor((minutes % MINUTES_PER_DAY) / 60)} h`
-    : `${Math.floor(minutes / 60)} h ${minutes % 60} min`
+    ? tr().limits.daysHours(Math.floor(minutes / MINUTES_PER_DAY), Math.floor((minutes % MINUTES_PER_DAY) / 60))
+    : tr().limits.hoursMinutes(Math.floor(minutes / 60), minutes % 60)
 
 export const limitMore = (percent: number, resetsAt: number | null | undefined, lengthMs: number, now: number): Row[] => {
   if (!resetsAt || resetsAt <= now) return []
@@ -33,11 +32,12 @@ export const limitMore = (percent: number, resetsAt: number | null | undefined, 
   const usedAtReset = spent > 0 ? (percent / spent) * lengthMs : 0
   const minutesLeft = Math.ceil((resetsAt - now) / MINUTE)
   const hasPace = spent >= lengthMs * 0.02 && percent > 0
+  const words = tr().limits
   const paceFact = () =>
     usedAtReset > 100
-      ? fact('At this pace', `it runs out at ${dayTime(start + (spent * 100) / percent, now)}`, COLORS.bad)
-      : fact('At this pace', `${Math.round(usedAtReset)}% used by then`, shade(usedAtReset, TEXT))
-  return [fact('Resets', `${dayTime(resetsAt, now)}, in ${untilWord(minutesLeft)}`), ...(hasPace ? [paceFact()] : [])]
+      ? fact(words.atThisPace, words.runsOutAt(dayTime(start + (spent * 100) / percent, now)), COLORS.bad)
+      : fact(words.atThisPace, words.usedByThen(Math.round(usedAtReset)), shade(usedAtReset, TEXT))
+  return [fact(words.resets, words.resetsAt(dayTime(resetsAt, now), untilWord(minutesLeft))), ...(hasPace ? [paceFact()] : [])]
 }
 
 const PACE_SPAN_MS = 30 * MINUTE
@@ -57,16 +57,18 @@ export const recentRate = (trail: LimitPoint[], now: number): { rate: number; mi
 export const recentFact = (trail: LimitPoint[], percent: number, resetsAt: number | null | undefined, now: number): Row[] => {
   const recent = recentRate(trail, now)
   if (!recent || !resetsAt || resetsAt <= now) return []
-  const name = `Last ${recent.minutes} min`
-  if (recent.rate === 0) return [fact(name, 'nothing used')]
+  const words = tr().limits
+  const name = words.lastMinutes(recent.minutes)
+  if (recent.rate === 0) return [fact(name, words.nothingUsed)]
   const atReset = percent + recent.rate * (resetsAt - now)
-  if (atReset > 100) return [fact(name, `at that pace it runs out at ${dayTime(now + (100 - percent) / recent.rate, now)}`, COLORS.bad)]
-  return [fact(name, `at that pace ${Math.round(atReset)}% used by then`, shade(atReset, TEXT))]
+  if (atReset > 100) return [fact(name, words.recentRunsOutAt(dayTime(now + (100 - percent) / recent.rate, now)), COLORS.bad)]
+  return [fact(name, words.recentUsedByThen(Math.round(atReset)), shade(atReset, TEXT))]
 }
 
 export const passed = (resetsAt: number | null | undefined, lengthMs: number, now: number) =>
   !resetsAt || resetsAt <= now ? null : 100 - ((resetsAt - now) / lengthMs) * 100
 
+/** The ids of the windows, not their names: `limitLabel` says them in the pane's language. */
 export const SPEND = 'Spend'
 
 export const limitName = (kind: string): string | null => {
@@ -76,14 +78,23 @@ export const limitName = (kind: string): string | null => {
   return null
 }
 
+/** The name the pane shows for the id `limitName` gives. */
+export const limitLabel = (name: string) => {
+  const words = tr().limits
+  if (name === '5 hours') return words.fiveHours
+  if (name === '7 days') return words.sevenDays
+  return name === SPEND ? words.spend : name
+}
+
 export const spanOf = (minutes: number) =>
-  minutes > MINUTES_PER_DAY ? `${Math.round(minutes / MINUTES_PER_DAY)} days` : `${Math.round(minutes / 60)} hours`
+  minutes > MINUTES_PER_DAY ? tr().limits.spanDays(Math.round(minutes / MINUTES_PER_DAY)) : tr().limits.spanHours(Math.round(minutes / 60))
 
 export const agoWord = (ms: number) => {
   const minutes = Math.max(0, Math.floor(ms / MINUTE))
-  if (minutes < 60) return `${minutes} min`
-  if (minutes < MINUTES_PER_DAY) return `${Math.floor(minutes / 60)} h`
-  return `${Math.floor(minutes / MINUTES_PER_DAY)} d`
+  const words = tr().limits
+  if (minutes < 60) return words.minutes(minutes)
+  if (minutes < MINUTES_PER_DAY) return words.hours(Math.floor(minutes / 60))
+  return words.days(Math.floor(minutes / MINUTES_PER_DAY))
 }
 
 /** A window that has ended since the last report is 0 and not measured until the next one. */
