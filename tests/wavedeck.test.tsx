@@ -47,7 +47,7 @@ const agent = (id: string, description: string, over = {}) => ({
   ...over,
 })
 const DECK: Record<string, unknown> = {
-  main: { model: 'claude-opus-5-5', effort: 'high', mode: 'bypassPermissions', steps: 214, isRunning: true },
+  main: { model: 'claude-opus-5-5', effort: 'high', steps: 214, isRunning: true },
   usage: {
     tokens: 298_000,
     window: 1_000_000,

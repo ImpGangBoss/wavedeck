@@ -4,6 +4,7 @@
 [![Release](https://img.shields.io/github/v/release/ImpGangBoss/wavedeck)](https://github.com/ImpGangBoss/wavedeck/releases/latest)
 [![Claude Code 2.1.333 or later](https://img.shields.io/badge/Claude_Code-%E2%89%A5_2.1.333-d97757)](#install)
 [![MIT license](https://img.shields.io/github/license/ImpGangBoss/wavedeck)](LICENSE)
+[![Reviewed on statuslin.es](https://statuslin.es/badge/mods/wavedeck.svg)](https://statuslin.es/mods/wavedeck?utm_source=readme-badge)
 
 **Your Claude Code session at a glance, beside the chat.** Context, limits, agents, permission checks, git and your computer in one calm pane, plus Codex and `dotnet` tests where you use them.
 
@@ -140,7 +141,6 @@ In `/config`, or in your user `settings.json` under `pluginConfigs["wavedeck@wav
 | `statusLine` | `true` | the status line under the prompt, most urgent first: `waits for permission · ctx 36% · 5h 82% till 14:30 · 2 agents running`. The 7-day limit joins from 50%, a reset time from 50% used |
 | `architectPattern` | `advisor\|architect` | agents whose name matches count as your advisor |
 | `architectLabel` | `ADVISOR` | the advisor's name |
-| `matchDescriptions` | `false` | looks for the pattern in agents' descriptions too |
 | `moments` | `true` | says in the log why the advisor was asked |
 | `unity` | `false` | shows the Unity editor of the project: its state, script errors and the last test run |
 | `codexLogs` | empty | only for your own launcher of `codex exec`: the folder in the project where it keeps the output as `<name>/*.log`; those runs get their names, also when they ran in another folder |
@@ -161,6 +161,8 @@ Wavedeck is made and used on Windows. On macOS and Linux automated tests run its
 ## What it can reach
 
 Wavedeck only watches. Every hook passes its event on unchanged: it never denies, rewrites or delays a tool call, a prompt or an agent. It calls no model and sends nothing over the network.
+
+Where Claude Code offers an event that only reports, Wavedeck takes that one: the session's state, the start of each run and each model response, the engine's own list of agents. It hooks an event that could refuse or change something only where nothing else tells the same exactly: tool calls, permission checks and compactions. That is why the mod's page lists those powers.
 
 | It reads | For |
 | --- | --- |

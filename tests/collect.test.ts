@@ -218,9 +218,9 @@ test('consults open and close by id', () => {
 
 test('config is read leniently: bad values fall back to defaults', () => {
   const defaults = parseConfig({})
-  const { paneColumns, motion, moments, icons, palette, architectLabel, openOnStart, statusLine, matchDescriptions } = defaults
-  expect([paneColumns, motion, moments, icons, palette, architectLabel, openOnStart, statusLine, matchDescriptions]).toEqual(
-    [66, true, true, 'plain', 'dark', 'ADVISOR', true, true, false],
+  const { paneColumns, motion, moments, icons, palette, architectLabel, openOnStart, statusLine } = defaults
+  expect([paneColumns, motion, moments, icons, palette, architectLabel, openOnStart, statusLine]).toEqual(
+    [66, true, true, 'plain', 'dark', 'ADVISOR', true, true],
   )
   expect(defaults.architect.test('fable-advisor:fable-advisor')).toBe(true)
   const custom = parseConfig({ architectPattern: '([', motion: 'off', icons: 'nerd', palette: 'light' })
@@ -335,24 +335,31 @@ const hook: typeof test = ((name: string, options: unknown, body?: unknown) => {
   return test(name, { ...(options as object), plugins: [probe] }, body as TestBody)
 }) as never
 
-const SEEN = { door: 'response' as const, origin: { kind: 'model', model: 'claude-opus-5-5' } as never }
+/** The engine's list of agents: an agent is listed once spawned, then its run starts. Returns the start of a run. */
+const agentList = (on: On) => {
+  const listed: { id: string }[] = []
+  on('agent.list', () => ({ value: listed as never }))
+  let runs = 0
+  return async ($: Kit, id: string, type: string, description: string, model = 'claude-sonnet-5-5') => {
+    if (!listed.some(agent => agent.id === id)) {
+      listed.push({ id, type, description, model, status: 'running', kind: 'local_agent' } as never)
+    }
+    await $.turn.start({ text: description, turnId: `run${++runs}`, agentId: id })
+  }
+}
 
-let spawnN = 0
-const spawn = (subagentType: string, description: string) => ({
-  prompt: description,
-  description,
-  subagentType,
-  tool_use_id: `tu${++spawnN}`,
-  provider: { plugin: 'engine', tier: 'core' as const },
-  parentModel: 'claude-opus-5-5',
-  background: true,
-  fork: false,
-})
-
-/** An assistant row as the engine appends it; the kit has no transcript to store it in. */
-const row = ($: Kit, content: unknown[], door: 'response' | 'hook-context' = 'response') => {
-  const message = { type: 'assistant', role: 'assistant', content: content as never } as const
-  return $.session.append({ message, door, origin: SEEN.origin, uuid: `u${++spawnN}` }).catch(() => undefined)
+type ServerUse = { id: string; name: string; startedAt: number; endedAt?: number }
+/** Main-loop requests whose responses carry the server tool calls given to each, as the API ran them. */
+const consultSteps = ($: Kit, on: On) => {
+  let uses: ServerUse[] = []
+  on('turn.step', async function* (_$, e) {
+    const serverToolUses = uses.map(use => ({ ...use, input: {} }))
+    return { turnId: e.turnId, index: 0, answer: '', toolUses: [], serverToolUses, stopReason: 'end_turn' as const, usage: null }
+  })
+  return async (next: ServerUse[], agentId?: string) => {
+    uses = next
+    await runStep($, 'S1', 'claude-opus-5-5', agentId)
+  }
 }
 
 const logOf = async ($: Kit) => (await stored($)).log
@@ -459,11 +466,11 @@ const compactHost = (on: On, host: { window: () => number; compact: number | nul
 hook('/clear starts the session fresh: agents, log, gate, turn and receipt are emptied', async ($, on) => {
   engine(on)
   on('session.end', (_$, e) => ({ sessionId: e.sessionId }))
-  on('agent.spawn', () => ({ model: 'claude-sonnet-5-5', agentId: 'c1' }))
+  const startAgent = agentList(on)
   on('tool.check', () => ({ decision: 'allow' }))
   await $.turn.start({ text: 'go', turnId: 'C1' })
   await $.tool.check({ tool: 'Read', input: { file_path: '/a' }, tool_use_id: 'k1' })
-  await $.agent.spawn(spawn('Explore', 'look around'))
+  await startAgent($, 'c1', 'Explore', 'look around')
   const before = await stored($)
   expect([before.agents.length, before.log.length > 0, before.gate.recent.length, before.main.isRunning]).toEqual([1, true, 1, true])
   await $.session.end({ reason: 'clear', sessionId: 's' } as never)
@@ -472,52 +479,62 @@ hook('/clear starts the session fresh: agents, log, gate, turn and receipt are e
   expect(cleared).toEqual([[], [], [], false, 0, null])
 })
 
-hook('subagents become cards with their task and model; the log leaves their start to the cards', async ($, on) => {
+hook("subagents become cards with the engine's own task, type and model; the log leaves their start to the cards", async ($, on) => {
   engine(on)
-  let n = 0
-  on('agent.spawn', () => ({ model: 'claude-sonnet-5-5', agentId: `ag${++n}` }))
+  const startAgent = agentList(on)
   await $.turn.start({ text: 'fan out', turnId: 'T1' })
-  await $.agent.spawn(spawn('general-purpose', 'Write the parser tests'))
-  await $.agent.spawn(spawn('Explore', 'Map the call sites'))
+  await startAgent($, 'ag1', 'general-purpose', 'Write the parser tests')
+  await startAgent($, 'ag2', 'Explore', 'Map the call sites', 'claude-haiku-5-5')
   const deck = await stored($)
   expect(deck.agents.map(c => [c.id, c.type, c.description, c.model, c.status])).toEqual([
     ['ag1', 'general-purpose', 'Write the parser tests', 'claude-sonnet-5-5', 'running'],
-    ['ag2', 'Explore', 'Map the call sites', 'claude-sonnet-5-5', 'running'],
+    ['ag2', 'Explore', 'Map the call sites', 'claude-haiku-5-5', 'running'],
   ])
   expect((await logOf($)).filter(l => l.agentId !== null).map(l => [l.text, l.agentId])).toEqual([])
 })
 
-hook('the server-side advisor is read from assistant rows: consulting, then on call', async ($, on) => {
+hook('a run the engine does not list as an agent makes no card: its steps count it as a loop', async ($, on) => {
+  engine(on)
+  agentList(on)
+  answerSteps(on, 'W1', stepUsage('claude-opus-5-5'))
+  await $.turn.start({ text: 'a workflow step', turnId: 'W1', agentId: 'wf1' })
+  await runStep($, 'W1', 'claude-opus-5-5', 'wf1')
+  const deck = await stored($)
+  expect([deck.agents, deck.loops.map(loop => loop.id)]).toEqual([[], ['wf1']])
+})
+
+hook("the server-side advisor is read from a response's server tool calls, at the times the API ran it", async ($, on) => {
   const statuses: (string | undefined)[] = []
   engine(on, statuses)
+  const respond = consultSteps($, on)
   await $.turn.start({ text: 'plan it', turnId: 'T2' })
-  await row($, [{ type: 'server_tool_use', id: 'srv1', name: 'advisor', input: {} }])
+  // A response cut short before the result came: the consult stays open.
+  await respond([{ id: 'srv1', name: 'advisor', startedAt: 1_000 }])
   const mid = (await stored($)).architect
-  expect(mid.consults.map(consult => [consult.id, consult.endAt, consult.moment, consult.via])).toEqual([
-    ['srv1', null, 'before a plan', 'advisor tool'],
+  expect(mid.consults.map(consult => [consult.id, consult.at, consult.endAt, consult.moment, consult.via])).toEqual([
+    ['srv1', 1_000, null, 'before a plan', 'advisor tool'],
   ])
-  expect(mid.seen).toEqual(['srv1'])
   expect(statuses[statuses.length - 1]).toBe('advisor advising')
   const consultLines = (await logOf($)).filter(line => line.kind === 'consult').map(line => [line.who, line.text])
   expect(consultLines).toEqual([['advisor', 'before a plan · advisor tool']])
-  expect((await stored($)).architect.consults.some(c => c.endAt === null)).toBe(true)
 
-  await row($, [{ type: 'advisor_tool_result', tool_use_id: 'srv1', content: { type: 'advisor_redacted_result' } }])
-  const after = await stored($)
-  expect(after.architect.consults.map(c => c.endAt !== null)).toEqual([true])
-  expect(statuses[statuses.length - 1]).toBe('advisor 1')
+  await respond([{ id: 'srv2', name: 'advisor', startedAt: 5_000, endedAt: 9_000 }])
+  const after = (await stored($)).architect
+  expect(after.consults.map(c => [c.id, c.at, c.endAt])).toEqual([['srv1', 1_000, null], ['srv2', 5_000, 9_000]])
   expect((await logOf($)).some(l => l.kind === 'consult' && l.text === 'advice returned')).toBe(true)
 })
 
-// The built-in guard passes user plugins over on the attachment, hook-context and compaction doors,
-// so the hook subscribes to the response door alone, which is where the assistant's rows come in.
-hook('the server-side advisor is read only from rows that come in by the response door', async ($, on) => {
+hook("a server tool call is a consult once, only on the main loop, and only for the advisor's name", async ($, on) => {
   engine(on)
+  const respond = consultSteps($, on)
   await $.turn.start({ text: 'plan it', turnId: 'T5' })
-  await row($, [{ type: 'server_tool_use', id: 'srvH', name: 'advisor', input: {} }], 'hook-context')
+  await respond([{ id: 'web1', name: 'web_search', startedAt: 1_000, endedAt: 2_000 }])
+  await respond([{ id: 'sub1', name: 'advisor', startedAt: 1_000, endedAt: 2_000 }], 'agent7')
   expect((await stored($)).architect.consults).toEqual([])
-  await row($, [{ type: 'server_tool_use', id: 'srvR', name: 'advisor', input: {} }])
-  expect((await stored($)).architect.consults.length).toBe(1)
+  const advice = { id: 'srvR', name: 'advisor', startedAt: 3_000, endedAt: 4_000 }
+  await respond([advice])
+  await respond([advice])
+  expect((await stored($)).architect.consults.map(c => c.id)).toEqual(['srvR'])
 })
 
 hook('the gate fills from checks, masks what it keeps, and counts what is pending', async ($, on) => {
@@ -551,25 +568,22 @@ const labelled = { options: { architectLabel: 'REVIEWER', moments: false } }
 hook('config sets the label, and takes the moments out of the log', labelled, async ($, on) => {
   const statuses: (string | undefined)[] = []
   engine(on, statuses)
-  let n = 0
-  on('agent.spawn', () => ({ model: 'claude-fable-5-1', agentId: `r${++n}` }))
+  const startAgent = agentList(on)
   await $.turn.start({ text: 'review it', turnId: 'T3' })
-  await $.agent.spawn(spawn('fable-advisor:fable-advisor', 'final review'))
+  await startAgent($, 'r1', 'fable-advisor:fable-advisor', 'final review', 'claude-fable-5-1')
   expect(statuses[statuses.length - 1]).toBe('reviewer advising')
   expect((await logOf($)).filter(l => l.kind === 'consult').map(l => [l.who, l.text])).toEqual([['reviewer', 'consulted · fable-advisor']])
   expect((await stored($)).agents).toEqual([])
 })
 
-hook('a consult whose start and result share one row closes, and its review flag with it', async ($, on) => {
+hook('a consult whose start and result come in one response closes, and its review flag with it', async ($, on) => {
   engine(on)
   on('tool.call', () => ({ result: {}, text: 'ok' }))
+  const respond = consultSteps($, on)
   await $.turn.start({ text: 'go', turnId: 'T4' })
   // An edit first, so the consult is inferred as "before done" and sets the review flag.
   await $.tool.call({ tool: 'Edit', file_path: '/x.ts', old_string: 'a', new_string: 'b' } as never)
-  await row($, [
-    { type: 'server_tool_use', id: 'srv9', name: 'advisor', input: {} },
-    { type: 'advisor_tool_result', tool_use_id: 'srv9', content: { type: 'advisor_redacted_result' } },
-  ])
+  await respond([{ id: 'srv9', name: 'advisor', startedAt: 1_000, endedAt: 2_000 }])
   const { architect, turn } = await stored($)
   expect(architect.consults.map(consult => [consult.moment, consult.endAt !== null])).toEqual([['before done', true]])
   expect(turn.isReviewing).toBe(false)
@@ -586,9 +600,9 @@ hook('with no advisor anywhere, nothing is stored about one and the status line 
 
 hook("a background advisor's advice is read from its hand-back", async ($, on) => {
   engine(on)
-  on('agent.spawn', () => ({ model: 'claude-fable-5-1', agentId: 'fab1' }))
+  const startAgent = agentList(on)
   await $.turn.start({ text: 'review it', turnId: 'H1' })
-  await $.agent.spawn(spawn('fable-advisor:fable-advisor', 'final review'))
+  await startAgent($, 'fab1', 'fable-advisor:fable-advisor', 'final review', 'claude-fable-5-1')
   await $.turn.complete({ answer: '', durationMs: 10, isAborted: false, turnId: 'H1', agentId: 'fab1', reason: 'answer' })
   await $.turn.start({
     text: '<agent-message from="fab1">\n[Subagent hand-back] The report follows:\n  Ship it after one more gate test.\n</agent-message>',
@@ -600,13 +614,12 @@ hook("a background advisor's advice is read from its hand-back", async ($, on) =
 
 hook('prompts, agent tasks and answers, and advice are stored masked and without control bytes', async ($, on) => {
   engine(on)
-  let n = 0
-  on('agent.spawn', () => ({ model: 'claude-sonnet-5-5', agentId: `rd${++n}` }))
+  const startAgent = agentList(on)
   await $.turn.start({ text: 'use AKIAIOSFODNN7EXAMPLE now', turnId: 'RD1' })
-  await $.agent.spawn(spawn('general-purpose', 'deploy with AKIAIOSFODNN7EXAMPLF\u001b[2J'))
+  await startAgent($, 'rd1', 'general-purpose', 'deploy with AKIAIOSFODNN7EXAMPLF\u001b[2J')
   const finished = { durationMs: 10, isAborted: false, reason: 'answer' as const }
   await $.turn.complete({ ...finished, answer: 'key AKIAIOSFODNN7EXAMPLG done', turnId: 'RD2', agentId: 'rd1' })
-  await $.agent.spawn(spawn('fable-advisor:fable-advisor', 'final review'))
+  await startAgent($, 'rd2', 'fable-advisor:fable-advisor', 'final review')
   await $.turn.complete({ ...finished, answer: 'Rotate password=hunter2 before shipping.', turnId: 'RD3', agentId: 'rd2' })
   const deck = await stored($)
   expect(deck.agents[0]?.description).toBe('deploy with •••[2J')
@@ -685,11 +698,11 @@ hook('a finished agent that takes another step (resumed by SendMessage) runs aga
   on('ui.status', (_$, e) => (status.push(e.text), { value: undefined }))
   on('turn.start', (_$, e) => ({ turnId: e.turnId }))
   on('turn.complete', () => ({ text: '' }))
-  on('agent.spawn', () => ({ model: 'claude-sonnet-5-5', agentId: 'r1' }))
+  const startAgent = agentList(on)
   answerSteps(on, 'R1', stepUsage('claude-sonnet-5-5'))
   const step = () => runStep($, 'R1', 'claude-sonnet-5-5', 'r1')
   await $.turn.start({ text: 'go', turnId: 'T1' })
-  await $.agent.spawn(spawn('general-purpose', 'Audit the parser'))
+  await startAgent($, 'r1', 'general-purpose', 'Audit the parser')
   await step()
   await $.turn.complete({ answer: 'ok', durationMs: 10, isAborted: false, turnId: 'R1', agentId: 'r1', reason: 'answer' })
   // An agent at rest is no news for the status line; one at work again is.
@@ -905,41 +918,30 @@ hook('switching to another model with the same window reads its compaction windo
   expect([fill.window, Math.round(fill.pct ?? 0)]).toEqual([700_000, 51])
 })
 
-hook('a resume through agent.spawn logs once, whether its spawn or its first step lands first; "done" times the run', async ($, on) => {
+hook('each further run of an agent is logged once as resumed, keeps its card, and "done" times that run alone', async ($, on) => {
   const clock = mock.clock(on)
   on('ui.status', () => ({ value: undefined }))
   on('turn.start', (_$, e) => ({ turnId: e.turnId }))
   on('turn.complete', () => ({ text: '' }))
+  const startAgent = agentList(on)
   answerSteps(on, 'R1', stepUsage('claude-sonnet-5-5'))
-  const step = () => runStep($, 'R1', 'claude-sonnet-5-5', 'r1')
-  // A resumed agent may take its first step before its spawn's own hooks have finished.
-  let isStepFirst = false
-  on('agent.spawn', async (_$, e) => {
-    if (e.resume && isStepFirst) await step()
-    return { model: 'claude-sonnet-5-5', agentId: e.resume?.agentId ?? 'r1' }
-  })
-  const complete = (durationMs: number) =>
-    $.turn.complete({ answer: 'ok', durationMs, isAborted: false, turnId: 'R1', agentId: 'r1', reason: 'answer' })
+  const run = async (durationMs: number) => {
+    await startAgent($, 'r1', 'general-purpose', 'Audit the parser')
+    await runStep($, 'R1', 'claude-sonnet-5-5', 'r1')
+    await clock.advance(durationMs)
+    await $.turn.complete({ answer: 'ok', durationMs, isAborted: false, turnId: 'R1', agentId: 'r1', reason: 'answer' })
+  }
   const lines = async (text: string) => (await logOf($)).filter(line => line.text === text).length
   await $.turn.start({ text: 'go', turnId: 'T1' })
-  await $.agent.spawn(spawn('general-purpose', 'Audit the parser'))
-  await step()
-  await clock.advance(60_000)
-  await complete(60_000)
+  await run(60_000)
+  expect(await lines('resumed')).toBe(0)
   await clock.advance(30 * 60_000)
-  await $.agent.spawn({ ...spawn('general-purpose', 'Audit it again'), resume: { agentId: 'r1' } })
-  await step()
+  await run(90_000)
   expect(await lines('resumed')).toBe(1)
-  await clock.advance(90_000)
-  await complete(90_000)
-  isStepFirst = true
-  await $.agent.spawn({ ...spawn('general-purpose', 'And once more'), resume: { agentId: 'r1' } })
+  await run(30_000)
   expect(await lines('resumed')).toBe(2)
-  const { agents } = await stored($)
-  expect(agents.map(card => card.description)).toEqual(['And once more'])
-  // Each run timed on its own, not from the first spawn.
-  expect(await lines('done · 1m00s')).toBe(1)
-  expect(await lines('done · 1m30s')).toBe(1)
+  expect((await stored($)).agents.map(card => [card.id, card.description, card.status])).toEqual([['r1', 'Audit the parser', 'done']])
+  expect([await lines('done · 1m00s'), await lines('done · 1m30s'), await lines('done · 30s')]).toEqual([1, 1, 1])
 })
 
 hook("a subagent's turn start is its own: no prompt line, and the main turn keeps its count", async ($, on) => {

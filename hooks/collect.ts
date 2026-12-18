@@ -1,4 +1,4 @@
-import type { EngineInterface, Hook, On } from 'claude-code'
+import type { EngineInterface, Hook, On, TurnStepServerToolUse } from 'claude-code'
 
 import type { AgentCard, Check, LogLine, Loop, Main } from '../types'
 import {
@@ -35,7 +35,6 @@ import {
   normalizeGate,
   normalizeLog,
   normalizeMain,
-  normalizeRoster,
   normalizeTurn,
   normalizeTurns,
   normalizeUsage,
@@ -60,20 +59,18 @@ import { followLimits, followWait, tellTurnEnd } from './notify'
 import { afterStart } from './start'
 import { statusText } from './status'
 import {
-  CLOSED, getArchitect, getCards, getGate, getMain, getRoster, getTurn, getUsage,
-  updateAgents, updateArchitect, updateGate, updateLoops, updateLog, updateMain, updateOpen, updateReceipt, updateRoster, updateTurn,
+  CLOSED, getArchitect, getCards, getGate, getMain, getTurn, getUsage,
+  updateAgents, updateArchitect, updateGate, updateLoops, updateLog, updateMain, updateOpen, updateReceipt, updateTurn,
   updateTurns, updateUsage,
 } from './store'
 import { tr } from './text'
 
-type ServerBlock = { type: string; id?: string; name?: string; tool_use_id?: string }
 type StepEvent = Parameters<Hook<'turn.step'>>[1]
 type StepNext = Parameters<Hook<'turn.step'>>[2]
 
 const MAX_LOG_LINES = 60
-const MAX_ARCHITECT_TYPES = 20
 const MAX_ARCHITECT_IDS = 40
-const MAX_SEEN_BLOCKS = 60
+const MAX_SEEN_CONSULTS = 60
 const ADVICE_MAX = 160
 const ANSWER_MAX = 400
 
@@ -101,14 +98,10 @@ const mapCards = ($: EngineInterface, change: (card: AgentCard) => AgentCard) =>
 
 const dropLoop = ($: EngineInterface, id: string) => updateLoops($, loops => listOf<Loop>(loops).filter(loop => loop.id !== id))
 
-async function noteMode($: EngineInterface, mode: string | undefined) {
-  if (mode) await updateMain($, main => ({ ...normalizeMain(main), mode }))
-}
-
 export async function resetAll($: EngineInterface) {
   await updateMain($, stored => {
     const main = normalizeMain(stored)
-    return { ...DEFAULT_MAIN, model: main.model, mode: main.mode }
+    return { ...DEFAULT_MAIN, model: main.model }
   })
   await updateArchitect($, () => DEFAULT_ARCHITECT)
   await updateGate($, () => DEFAULT_GATE)
@@ -135,17 +128,17 @@ async function costNow($: EngineInterface): Promise<number | null> {
   return usage?.cost?.usd ?? null
 }
 
-async function consultStarted($: EngineInterface, cfg: Config, id: string, via: string) {
+async function consultStarted($: EngineInterface, cfg: Config, id: string, via: string, at?: number) {
   const moment = momentOf(await getTurn($))
-  const at = await $.clock.now()
+  at ??= await $.clock.now()
   await updateArchitect($, architect => startConsult(normalizeArchitect(architect), { id, at, moment, via }))
   if (moment === 'before done') await updateTurn($, turn => ({ ...normalizeTurn(turn), isReviewing: true }))
   await say($, advisorName(cfg), cfg.moments ? tr().log.consultAt(moment, via) : tr().log.consulted(via), 'consult')
   await refreshStatus($, cfg)
 }
 
-async function consultEnded($: EngineInterface, cfg: Config, advice: string | null, id?: string) {
-  const at = await $.clock.now()
+async function consultEnded($: EngineInterface, cfg: Config, advice: string | null, id?: string, at?: number) {
+  at ??= await $.clock.now()
   const firstLine = advice ? (redact(advice).split('\n').find(line => line.trim()) ?? null) : null
   const text = firstLine ? shorten(firstLine.replace(/^[#>*\s-]+/, ''), ADVICE_MAX) : null
   await updateArchitect($, architect => endConsult(normalizeArchitect(architect), at, text, id))
@@ -162,10 +155,6 @@ async function noteAdvice($: EngineInterface, cfg: Config, advice: string) {
 async function noteReport($: EngineInterface, cfg: Config, report: string, lastAdvice: string) {
   const advice = adviceLine(report)
   if (advice && advice !== lastAdvice) await noteAdvice($, cfg, advice)
-}
-
-async function isArchitectType($: EngineInterface, cfg: Config, type: string) {
-  return cfg.architect.test(type) || (await getRoster($)).architectTypes.includes(type)
 }
 
 function watchSession(on: On, cfg: Config) {
@@ -255,18 +244,14 @@ function watchSession(on: On, cfg: Config) {
     return done
   })
 
-  // session.state came with Claude Code 2.1.333. A build that lacks an event refuses a module naming it,
-  // but loads one hooking a glob: there this hears only the others, and the pane goes without waits.
-  on('session.*', async ($, e, next) => {
-    if (next.event !== 'session.state') return next(e)
+  on('session.state', async ($, e, next) => {
     const done = await next(e)
     const now = await $.clock.now()
-    const state = e as { status: string; waitingFor?: string }
     let waiting: Main['waiting'] = null
     let isChanged = false
     await updateMain($, stored => {
       const main = normalizeMain(stored)
-      waiting = waitingAfter(main.waiting, state, now)
+      waiting = waitingAfter(main.waiting, e, now)
       isChanged = waiting !== main.waiting
       return isChanged ? { ...main, waiting } : main
     })
@@ -275,11 +260,6 @@ function watchSession(on: On, cfg: Config) {
       await refreshStatus($, cfg)
     }
     return done
-  })
-
-  on('classic.UserPromptSubmit', async ($, e, next) => {
-    await noteMode($, e.permission_mode)
-    return next(e)
   })
 }
 
@@ -328,7 +308,7 @@ async function noteInput($: EngineInterface, usage: Parameters<typeof inputOf>[0
   await updateUsage($, usage => ({ ...normalizeUsage(usage), limitsAt: now }))
 }
 
-async function* stepOfMain($: EngineInterface, e: StepEvent, next: StepNext) {
+async function* stepOfMain($: EngineInterface, cfg: Config, e: StepEvent, next: StepNext) {
   // The model is known when the request starts; a long first request shouldn't read "—".
   if (await noteMainModel($, e)) await updateUsage($, usage => forgetCompactRead(normalizeUsage(usage)))
   const hadFill = await followFill($)
@@ -347,6 +327,7 @@ async function* stepOfMain($: EngineInterface, e: StepEvent, next: StepNext) {
   if (result.usage) await noteInput($, result.usage)
   // Marked here, not at the next request: two compactions can come with one response between them.
   if (result.usage && !hadFill) await updateUsage($, usage => afterResponse(normalizeUsage(usage)))
+  if (result.serverToolUses) await followServerConsults($, cfg, result.serverToolUses)
   return result
 }
 
@@ -354,7 +335,7 @@ async function* stepOfMain($: EngineInterface, e: StepEvent, next: StepNext) {
 async function resumeFinishedCard($: EngineInterface, cfg: Config, id: string) {
   const card = (await getCards($)).find(known => known.id === id)
   if (!card || card.status === 'running') return
-  // Flipped in the write: a resume its agent.spawn already logged is not logged again.
+  // Flipped in the write: two steps of one resumed run log it once.
   let isResumed = false
   await mapCards($, known => {
     if (known.id !== id || known.status === 'running') return known
@@ -441,8 +422,12 @@ async function finishAgentTurn(
 
 function watchTurns(on: On, cfg: Config) {
   on('turn.start', async ($, e, next) => {
-    // A subagent's turn (its spawn, or a resume by SendMessage) is its card's, not the main turn's.
-    if (e.agentId !== undefined) return next(e)
+    // A subagent's turn (its first run, or a resume by SendMessage) is its card's, not the main turn's.
+    if (e.agentId !== undefined) {
+      const started = await next(e)
+      await followAgentRun($, cfg, e.agentId)
+      return started
+    }
     const [now, cost] = await Promise.all([$.clock.now(), costNow($)])
     await updateTurn($, () => ({ ...DEFAULT_TURN, startedAt: now, costAtStart: cost }))
     await updateMain($, main => ({ ...normalizeMain(main), isRunning: true }))
@@ -452,7 +437,7 @@ function watchTurns(on: On, cfg: Config) {
   })
 
   on('turn.step', async function* ($, e, next) {
-    if (!e.agentId) return yield* stepOfMain($, e, next)
+    if (!e.agentId) return yield* stepOfMain($, cfg, e, next)
     return yield* stepOfAgent($, cfg, e, next, e.agentId)
   })
 
@@ -549,95 +534,54 @@ function watchTools(on: On, cfg: Config) {
   })
 }
 
-function watchAgents(on: On, cfg: Config) {
-  on('agent.offer', async ($, e, next) => {
-    const offered = await next(e)
-    if (cfg.architect.test(e.agent) || (cfg.matchDescriptions && cfg.architect.test(e.description))) {
-      await updateRoster($, stored => {
-        const roster = normalizeRoster(stored)
-        if (roster.architectTypes.includes(e.agent)) return roster
-        return { architectTypes: [...roster.architectTypes, e.agent].slice(-MAX_ARCHITECT_TYPES) }
-      })
-    }
-    return offered
-  })
-
-  on('agent.spawn', async ($, e, next) => {
-    const started = await next(e)
-    if (!e.parentAgentId) await noteMode($, e.permissionMode)
-    if (started.deny !== undefined || !started.agentId) return started
-    const id = started.agentId
-    await dropLoop($, id)
-    if (await isArchitectType($, cfg, e.subagentType)) {
-      await updateArchitect($, stored => {
-        const architect = normalizeArchitect(stored)
-        return { ...architect, ids: [...architect.ids, id].slice(-MAX_ARCHITECT_IDS) }
-      })
-      await consultStarted($, cfg, id, e.subagentType.split(':').pop() ?? 'agent')
-      return started
-    }
-    const card: AgentCard = {
-      ...normalizeCard({}),
-      id,
-      type: e.name ?? e.subagentType,
-      model: started.model,
-      // Kept whole for the expanded card, so masked and cleaned here rather than by a cut.
-      description: stripControl(redact(e.description ?? '')),
-      spawnedAt: await $.clock.now(),
-    }
-    // Decided in the write: a resume whose first step already put its card back to running is not logged again.
-    let isResumed = false
-    await updateAgents($, stored => {
-      const cards = listOf<unknown>(stored).map(normalizeCard)
-      const known = cards.find(existing => existing.id === id)
-      isResumed = known !== undefined && known.status !== 'running'
-      return addCard(cards, card)
+/**
+ * A subagent's run begins. Its first makes its card, or a consult for an advisor; a later run of a card is a resume, which
+ * its first step tells. Read from the engine's list of agents: a hook where a subagent is offered or spawned could refuse it.
+ */
+async function followAgentRun($: EngineInterface, cfg: Config, id: string) {
+  const info = (await $.agent.list().catch(() => [])).find(agent => agent.id === id)
+  // A workflow's agent is not listed: its steps count it as a loop.
+  if (!info) return
+  if (cfg.architect.test(info.type)) {
+    await updateArchitect($, stored => {
+      const architect = normalizeArchitect(stored)
+      return architect.ids.includes(id) ? architect : { ...architect, ids: [...architect.ids, id].slice(-MAX_ARCHITECT_IDS) }
     })
-    // A new agent is in the agents' section; the log keeps that one came back.
-    if (isResumed) await say($, shorten(cardTitle(card), 12), tr().log.resumed, 'info', id)
-    await refreshStatus($, cfg)
-    return started
-  })
-}
-
-/** Consults an architect opened (or closed) as a server-side tool, which shows only in the assistant's rows and never reaches tool.call. */
-async function followServerConsults($: EngineInterface, cfg: Config, blocks: readonly ServerBlock[]) {
-  const architect = await getArchitect($)
-  // Consults this row opened: their result may be in the same row, after the stale read above.
-  const opened = new Set<string>()
-  for (const block of blocks) {
-    if (block.type === 'server_tool_use' && block.name && block.id && cfg.architect.test(block.name)) {
-      if (architect.seen.includes(block.id)) continue
-      const id = block.id
-      await updateArchitect($, stored => {
-        const current = normalizeArchitect(stored)
-        return { ...current, seen: [...current.seen, id].slice(-MAX_SEEN_BLOCKS) }
-      })
-      opened.add(id)
-      await consultStarted($, cfg, id, tr().log.viaTool(block.name))
-    } else if (block.type.endsWith('_tool_result') && block.tool_use_id) {
-      const id = block.tool_use_id
-      const isOpen = opened.has(id) || (await getArchitect($)).consults.some(consult => consult.id === id && consult.endAt === null)
-      if (isOpen) await consultEnded($, cfg, null, id)
-    }
+    await consultStarted($, cfg, id, info.type.split(':').pop() ?? 'agent')
+    return
   }
+  if ((await getCards($)).some(card => card.id === id)) return
+  const card: AgentCard = {
+    ...normalizeCard({}),
+    id,
+    type: info.name ?? info.type,
+    model: info.model ?? '',
+    // Kept whole for the expanded card, so masked and cleaned here rather than by a cut.
+    description: stripControl(redact(info.description)),
+    spawnedAt: await $.clock.now(),
+  }
+  await dropLoop($, id)
+  await updateAgents($, stored => addCard(listOf<unknown>(stored).map(normalizeCard), card))
+  await refreshStatus($, cfg)
 }
 
-function watchAdvisor(on: On, cfg: Config) {
-  // Only response rows carry them. A managed plugin may pass user plugins over on other doors.
-  on('session.append', { door: 'response' }, async ($, e, next) => {
-    if (!e.agentId && e.message.type === 'assistant') {
-      await followServerConsults($, cfg, e.message.content as unknown as readonly ServerBlock[])
-    }
-    return next(e)
-  })
+/** Consults of an advisor the API runs itself, inside a main-loop request: they never reach tool.call. */
+async function followServerConsults($: EngineInterface, cfg: Config, uses: readonly TurnStepServerToolUse[]) {
+  for (const use of uses) {
+    if (!cfg.architect.test(use.name) || (await getArchitect($)).seen.includes(use.id)) continue
+    await updateArchitect($, stored => {
+      const architect = normalizeArchitect(stored)
+      return { ...architect, seen: [...architect.seen, use.id].slice(-MAX_SEEN_CONSULTS) }
+    })
+    await consultStarted($, cfg, use.id, tr().log.viaTool(use.name), use.startedAt)
+    // No end when the response was cut short before the result came.
+    if (use.endedAt !== undefined) await consultEnded($, cfg, null, use.id, use.endedAt)
+  }
 }
 
 /** The data hooks: every one passes its event on, and what the pane draws is only what they store. */
 export function collect(on: On, cfg: Config) {
   watchSession(on, cfg)
-  watchAgents(on, cfg)
   watchTurns(on, cfg)
   watchTools(on, cfg)
-  watchAdvisor(on, cfg)
 }

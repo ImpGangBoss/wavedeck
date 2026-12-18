@@ -24,17 +24,18 @@ const pane = (bodyColumns: number, placement: 'dock' | 'inline' = 'dock', view: 
   props: { title: 'Wavedeck', isFocused: true, bodyColumns, placement, scroll: { offset: 0, bodyRows: 70 }, view },
 })
 
-let spawnN = 0
-const spawn = (subagentType: string, description: string) => ({
-  prompt: description,
-  description,
-  subagentType,
-  tool_use_id: `tu${++spawnN}`,
-  provider: { plugin: 'engine', tier: 'core' as const },
-  parentModel: 'claude-opus-5-5',
-  background: true,
-  fork: false,
-})
+/** The engine's list of agents: an agent is listed once spawned, then its run starts. Returns the start of a run. */
+const agentList = (on: On) => {
+  const listed: { id: string }[] = []
+  on('agent.list', () => ({ value: listed as never }))
+  let runs = 0
+  return async ($: Kit, id: string, type: string, description: string) => {
+    if (!listed.some(agent => agent.id === id)) {
+      listed.push({ id, type, description, model: 'claude-sonnet-5-5', status: 'running', kind: 'local_agent' } as never)
+    }
+    await $.turn.start({ text: description, turnId: `run${++runs}`, agentId: id })
+  }
+}
 
 // ---------------------------------------------------------------- a drawing is measured
 
@@ -102,8 +103,7 @@ const busySession = async ($: Kit, on: On) => {
   on('session.measure', (_$, e) => ({ changed: e.changed }))
   on('tool.check', (_$, e) => ({ decision: (e.tool_use_id ?? '').endsWith('7') ? 'deny' : 'allow' }))
   on('tool.call', () => ({ result: {}, text: 'ok' }))
-  let n = 0
-  on('agent.spawn', (_$, e) => ({ model: 'claude-sonnet-5-5', agentId: e.subagentType.includes('advisor') ? 'adv1' : `b${++n}` }))
+  const startAgent = agentList(on)
   const usage = {
     input_tokens: 4000,
     output_tokens: 900,
@@ -139,7 +139,7 @@ const busySession = async ($: Kit, on: On) => {
   ]
   for (let i = 0; i < 60; i += 1) await $.tool.check({ ...tools[i % 3]!, tool_use_id: `k${i}` })
   await $.tool.call({ tool: 'Edit', file_path: '/x/loader.ts', old_string: 'a', new_string: 'b', tool_use_id: 'edit1' } as never)
-  await $.agent.spawn(spawn('fable-advisor:fable-advisor', 'final review of the loader'))
+  await startAgent($, 'adv1', 'fable-advisor:fable-advisor', 'final review of the loader')
   await $.turn.complete({
     answer: 'Ship it once the configuration loader keeps its public names and the migration test covers the old shape',
     durationMs: 9000,
@@ -148,13 +148,12 @@ const busySession = async ($: Kit, on: On) => {
     agentId: 'adv1',
     reason: 'answer',
   })
-  for (const d of [
+  const tasks = [
     'Write the configuration loader regression tests',
     'Map every call site of the old loader',
     'Review the migration path for saved state',
-  ]) {
-    await $.agent.spawn(spawn('general-purpose', d))
-  }
+  ]
+  for (const [i, task] of tasks.entries()) await startAgent($, `b${i + 1}`, 'general-purpose', task)
   await step('b1')
   await step('wf-unclaimed-loop')
   await clock.advance(95_000)
@@ -180,11 +179,10 @@ test('a fresh session draws on every surface and width, with the legend in the f
 
 test('inline above the prompt, the pane is a summary of at most 8 rows, and has no legend', async ($, on) => {
   engine(on)
-  let n = 0
-  on('agent.spawn', () => ({ model: 'claude-sonnet-5-5', agentId: `m${++n}` }))
+  const startAgent = agentList(on)
   on('tool.check', () => ({ decision: 'allow' }))
   await $.turn.start({ text: 'go', turnId: 'M1' })
-  for (const d of ['one', 'two', 'three', 'four', 'five']) await $.agent.spawn(spawn('general-purpose', `task ${d}`))
+  for (const d of ['one', 'two', 'three', 'four', 'five']) await startAgent($, `m-${d}`, 'general-purpose', `task ${d}`)
   for (const surface of ['terminal', 'vscode'] as const) {
     const ui = await mountAt($, 80, surface, 'inline')
     const root = (await ui.drawn()) as { children?: unknown[] }
@@ -288,9 +286,9 @@ test('the legend opens from the frame, closes again, and a /clear folds it', asy
 test('/clear starts the pane fresh', async ($, on) => {
   engine(on)
   on('session.end', (_$, e) => ({ sessionId: e.sessionId }))
-  on('agent.spawn', () => ({ model: 'claude-sonnet-5-5', agentId: 'c1' }))
+  const startAgent = agentList(on)
   await $.turn.start({ text: 'go', turnId: 'C1' })
-  await $.agent.spawn(spawn('Explore', 'look around'))
+  await startAgent($, 'c1', 'Explore', 'look around')
   const before = await mountAt($, 64, 'terminal')
   expect(await before.find({ text: /look around/ })).toBeDefined()
   await before.unmount()
@@ -302,11 +300,10 @@ test('/clear starts the pane fresh', async ($, on) => {
 
 test("the log shows one agent's lines when the pane views that agent", async ($, on) => {
   engine(on)
-  let n = 0
-  on('agent.spawn', () => ({ model: 'claude-sonnet-5-5', agentId: `ag${++n}` }))
+  const startAgent = agentList(on)
   await $.turn.start({ text: 'fan out', turnId: 'T1' })
-  await $.agent.spawn(spawn('general-purpose', 'Write the parser tests'))
-  await $.agent.spawn(spawn('Explore', 'Map the call sites'))
+  await startAgent($, 'ag1', 'general-purpose', 'Write the parser tests')
+  await startAgent($, 'ag2', 'Explore', 'Map the call sites')
   await $.turn.complete({ answer: 'ok', durationMs: 10, isAborted: false, turnId: 'A1', agentId: 'ag1', reason: 'answer' })
   await $.turn.complete({ answer: '', durationMs: 10, isAborted: true, turnId: 'A2', agentId: 'ag2', reason: 'aborted' })
   const all = await mountAt($, 64, 'terminal')
@@ -320,13 +317,13 @@ test("the log shows one agent's lines when the pane views that agent", async ($,
 
 test('what the hooks stored masked and cleaned reaches the pane masked and cleaned', async ($, on) => {
   engine(on)
-  on('agent.spawn', () => ({ model: 'claude-sonnet-5-5', agentId: 'rd1' }))
+  const startAgent = agentList(on)
   await $.turn.start({ text: 'use AKIAIOSFODNN7EXAMPLE now', turnId: 'RD1' })
-  await $.agent.spawn(spawn('general-purpose', 'deploy with AKIAIOSFODNN7EXAMPLF\u001b[2J'))
+  await startAgent($, 'rd1', 'general-purpose', 'deploy with AKIAIOSFODNN7EXAMPLF\u001b[2J')
   for (const surface of SURFACES) {
     const ui = await mountAt($, 86, surface)
     const text = JSON.stringify(await ui.drawn())
-    expect([surface, /IOSFODNN7|\\u001b/.test(text)]).toEqual([surface, false])
+    expect([surface, /deploy/.test(text), /IOSFODNN7|\\u001b/.test(text)]).toEqual([surface, true, false])
     await ui.unmount()
   }
 })
@@ -384,7 +381,7 @@ test('/wavedeck opens, closes and resets, and says honestly when the pane has no
   const opened: { columns?: number }[] = []
   let placed = true
   withPane(on, opened, () => placed)
-  on('agent.spawn', () => ({ model: 'claude-sonnet-5-5', agentId: 'x1' }))
+  const startAgent = agentList(on)
   const run = (args: string) => $.command.run({ command: 'wavedeck', args } as never) as Promise<{ text: string }>
   expect((await run('')).text).toMatch(/^Wavedeck opened/)
   placed = false
@@ -392,7 +389,10 @@ test('/wavedeck opens, closes and resets, and says honestly when the pane has no
   expect((await run('close')).text).toBe('Wavedeck closed. /wavedeck opens it again.')
   expect((await run('nonsense')).text).toMatch(/^Usage: \/wavedeck/)
   await $.turn.start({ text: 'go', turnId: 'X1' })
-  await $.agent.spawn(spawn('Explore', 'look around'))
+  await startAgent($, 'x1', 'Explore', 'look around')
+  const before = await mountAt($, 64, 'terminal')
+  expect(await before.find({ text: /look around/ })).toBeDefined()
+  await before.unmount()
   expect((await run('font')).text).toMatch(/winget install .*brew install .*fc-cache/s)
   expect((await run('reset')).text).toMatch(/^Wavedeck forgot this session/)
   const ui = await mountAt($, 64, 'terminal')

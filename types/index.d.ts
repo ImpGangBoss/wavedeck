@@ -8,7 +8,6 @@ export type Verdict = 'rule' | 'ask' | 'cleared' | 'deny'
 export type Main = {
   model: string
   effort: string
-  mode: string
   steps: number
   isRunning: boolean
   /** The main loop's last answered request: time to its first piece of response; null until one is measured. */
@@ -138,8 +137,6 @@ export type Receipt = {
 /** A main turn that has ended, as the history of turns keeps it: the newest last. */
 export type PastTurn = { endedAt: number; durationMs: number; edits: number; errors: number; costDelta: number | null; reason: string }
 
-export type Roster = { architectTypes: string[] }
-
 export type UnityState =
   | 'ready' | 'playing' | 'paused' | 'compiling' | 'importing' | 'testing' | 'reloading' | 'busy' | 'dialog' | 'not responding' | 'closed'
 
@@ -233,7 +230,6 @@ declare module 'claude-code' {
       turn: Turn
       receipt: Receipt | null
       turns: PastTurn[]
-      roster: Roster
       snap: Shaped<Snap | null>
       open: Shaped<Open>
       dotnet: Shaped<TestRun | null>

@@ -2,11 +2,11 @@ import { atom, read, update } from 'claude-code'
 import type { EngineInterface } from 'claude-code'
 
 import type {
-  AgentCard, Architect, Gate, LogLine, Loop, Main, Open, PastTurn, Receipt, Roster, Snap, Switches, TestRun, Turn, Usage,
+  AgentCard, Architect, Gate, LogLine, Loop, Main, Open, PastTurn, Receipt, Snap, Switches, TestRun, Turn, Usage,
 } from '../types'
 import {
-  DEFAULT_ARCHITECT, DEFAULT_GATE, DEFAULT_MAIN, DEFAULT_ROSTER, DEFAULT_TURN, DEFAULT_USAGE,
-  listOf, normalizeArchitect, normalizeCard, normalizeGate, normalizeMain, normalizeRoster, normalizeTurn, normalizeUsage,
+  DEFAULT_ARCHITECT, DEFAULT_GATE, DEFAULT_MAIN, DEFAULT_TURN, DEFAULT_USAGE,
+  listOf, normalizeArchitect, normalizeCard, normalizeGate, normalizeMain, normalizeTurn, normalizeUsage,
 } from './core'
 import { deckOf } from './deck'
 import type { Deck } from './deck'
@@ -34,7 +34,6 @@ const log = atom({ plugin: 'wavedeck', key: 'log' } as const, [])
 const turn = atom({ plugin: 'wavedeck', key: 'turn' } as const, DEFAULT_TURN)
 const receipt = atom({ plugin: 'wavedeck', key: 'receipt' } as const, null)
 const turns = atom({ plugin: 'wavedeck', key: 'turns' } as const, [])
-const roster = atom({ plugin: 'wavedeck', key: 'roster' } as const, DEFAULT_ROSTER)
 
 // Every read goes through a normaliser, so a half-written value still reads.
 export async function getMain($: EngineInterface): Promise<Main> {
@@ -54,9 +53,6 @@ export async function getCards($: EngineInterface): Promise<AgentCard[]> {
 }
 export async function getTurn($: EngineInterface): Promise<Turn> {
   return normalizeTurn(await read($, turn))
-}
-export async function getRoster($: EngineInterface): Promise<Roster> {
-  return normalizeRoster(await read($, roster))
 }
 
 /** Everything the pane draws from the session. */
@@ -109,9 +105,6 @@ export function updateReceipt($: EngineInterface, change: (receipt: Receipt | nu
 }
 export function updateTurns($: EngineInterface, change: (turns: PastTurn[]) => PastTurn[]) {
   return update($, turns, change)
-}
-export function updateRoster($: EngineInterface, change: (roster: Roster) => Roster) {
-  return update($, roster, change)
 }
 export function updateSnap($: EngineInterface, change: (snap: Snap | null) => Snap | null) {
   return update($, snap, change)

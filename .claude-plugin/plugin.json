@@ -6,6 +6,9 @@
     "name": "Vitalii Boiko"
   },
   "license": "MIT",
+  "engines": {
+    "claude-code": ">=2.1.333"
+  },
   "keywords": [
     "claude-code",
     "claude-code-mod",
@@ -38,12 +41,6 @@
       "description": "The advisor's name in the pane, the log and the status line",
       "type": "string",
       "default": "ADVISOR"
-    },
-    "matchDescriptions": {
-      "title": "Match agent descriptions",
-      "description": "Look for the advisor pattern in agents' descriptions too, not only in their names",
-      "type": "boolean",
-      "default": false
     },
     "moments": {
       "title": "Advisor moments",

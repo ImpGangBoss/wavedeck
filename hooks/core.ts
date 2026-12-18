@@ -14,7 +14,6 @@ import type {
   Moment,
   PastTurn,
   Receipt,
-  Roster,
   Tally,
   ToolNote,
   Turn,
@@ -26,7 +25,6 @@ export const NO_INPUT: Input = { read: 0, written: 0, fresh: 0 }
 export const DEFAULT_MAIN: Main = {
   model: '',
   effort: '',
-  mode: '',
   steps: 0,
   isRunning: false,
   speed: null,
@@ -65,7 +63,6 @@ export const DEFAULT_TURN: Turn = {
   costAtStart: null,
   input: NO_INPUT,
 }
-export const DEFAULT_ROSTER: Roster = { architectTypes: [] }
 const NO_RECEIPT: Receipt = { durationMs: 0, agents: 0, edits: 0, errors: 0, costDelta: null, reason: '', input: NO_INPUT }
 const NEW_CARD: AgentCard = {
   id: '',
@@ -127,8 +124,6 @@ export const normalizeArchitect = (stored: unknown): Architect => {
   return { ...architect, consults: listOf(architect.consults), ids: listOf(architect.ids), seen: listOf(architect.seen) }
 }
 
-export const normalizeRoster = (stored: unknown): Roster => ({ architectTypes: listOf(normalize(DEFAULT_ROSTER, stored).architectTypes) })
-
 export const normalizeReceipt = (stored: unknown): Receipt | null => {
   if (!stored) return null
   const receipt = normalize(NO_RECEIPT, stored)
@@ -177,7 +172,6 @@ export const normalizeLog = (stored: unknown): LogLine[] =>
 export type Config = {
   architect: RegExp
   architectLabel: string
-  matchDescriptions: boolean
   moments: boolean
   motion: boolean
   paneColumns: number
@@ -222,7 +216,6 @@ export const parseConfig = (options: Readonly<Record<string, unknown>>): Config 
   return {
     architect: safeRegExp(text('architectPattern', ''), 'advisor|architect'),
     architectLabel: text('architectLabel', 'ADVISOR'),
-    matchDescriptions: flag('matchDescriptions', false),
     moments: flag('moments', true),
     motion: text('motion', 'while-active') !== 'off',
     paneColumns: Math.max(MIN_PANE_COLUMNS, wanted),

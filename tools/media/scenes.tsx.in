@@ -131,7 +131,7 @@ const LOG_LINES: [number, string, string, string?][] = [
 ]
 const DEMO: Record<string, unknown> = {
   ...DECK,
-  main: { model: 'claude-opus-5-5', effort: 'high', mode: 'default', steps: 214, isRunning: true },
+  main: { model: 'claude-opus-5-5', effort: 'high', steps: 214, isRunning: true },
   usage: {
     ...(DECK.usage as object),
     limits: [

@@ -1,5 +1,15 @@
 # Changelog
 
+## Unreleased
+
+Wavedeck asks Claude Code for fewer powers, and the pane shows what it showed before.
+
+- **Events that only report, where Claude Code has them.** An event a mod hooks gives it the power to refuse or change what passes, whatever the hook does with it, and the mod's page at statuslin.es lists each such power. Wavedeck now hears the session's state by name instead of every session event, an advisor the API runs itself from each response's own record instead of every message added to the conversation, and a subagent from the start of its run and the engine's list of agents instead of its spawn. It no longer hooks the offer of agent types or the prompt. What is left are tool calls, permission checks and compactions, where no event tells the same exactly.
+- **An advisor's consult keeps the times the API gives**, when it began and when its answer came, rather than when its rows were stored.
+- **`matchDescriptions` is gone.** It needed the offer of agent types; the advisor is found by its name, as by default.
+- **Claude Code 2.1.333 or later is stated in `engines`**, so an older build turns Wavedeck off whole rather than refusing its module. A workflow script's agents are not in the engine's list: they count as loops, not cards.
+- README: a statuslin.es badge, and *What it can reach* says which events Wavedeck hooks and why.
+
 ## 0.15.0
 
 Wavedeck tells you less while you look, and more before it is too late.
