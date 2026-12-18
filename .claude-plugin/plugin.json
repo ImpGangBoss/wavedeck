@@ -1,6 +1,6 @@
 {
   "name": "wavedeck",
-  "version": "0.15.0",
+  "version": "0.15.1",
   "description": "A quiet live dashboard beside your chat: context, limits, agents, permission checks, git and the computer, plus Codex and dotnet tests where you use them",
   "author": {
     "name": "Vitalii Boiko"

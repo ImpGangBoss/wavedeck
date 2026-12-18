@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.15.1
 
 Wavedeck asks Claude Code for fewer powers, and the pane shows what it showed before.
 
