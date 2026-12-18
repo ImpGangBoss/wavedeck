@@ -1,5 +1,9 @@
 import type { Catalogue } from '..'
-import { en } from '../en'
+import { pluralFor } from '../plural'
 
-/** Until translated, the English words stand in. */
-export const common: Catalogue['common'] = en.common
+const plural = pluralFor('zh-Hans')
+
+export const common: Catalogue['common'] = {
+  running: (amount: number) => `${amount} ${plural(amount, { other: '运行中' })}`,
+  list: (parts: string[]) => parts.join('，'),
+}

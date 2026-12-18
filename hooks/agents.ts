@@ -5,9 +5,10 @@ import { budget } from './bars'
 import type { Grid } from './grid'
 import { agoWord, ENDED, limitMore, limitNow, passed, resets, spanOf } from './limits'
 import { clock, sign } from './live'
-import { adds, count, cut, dotted, fact, flat, hhmm, lengthOf, padTo, rowsOrNull, seg, tokens, took, widthOf } from './row'
+import { adds, cut, dotted, fact, flat, hhmm, lengthOf, padTo, rowsOrNull, seg, tokens, took, widthOf } from './row'
 import type { Columns, Ink, Item, Row } from './row'
 import { modelName } from './session'
+import { tr } from './text'
 
 export type Job = {
   more: () => (Row | string)[]
@@ -48,30 +49,35 @@ const cardState = (card: Card): Job['state'] => {
 
 /** An agent's part of every input token of the session; null before the session has any. */
 const shareOf = (card: Card, sessionInput: number) =>
-  sessionInput > 0 && card.sent > 0 ? [fact('Share', `${Math.max(1, Math.round((card.sent * 100) / sessionInput))}% of the session's input tokens`)] : []
+  sessionInput > 0 && card.sent > 0
+    ? [fact(tr().agents.share, tr().agents.shareOf(Math.max(1, Math.round((card.sent * 100) / sessionInput))))]
+    : []
 
 export const jobOfCard = (card: Card, sessionInput = 0): Job => ({
   id: card.id,
-  name: flat(card.description || card.type || 'agent'),
+  name: flat(card.description || card.type || tr().agents.agent),
   depth: 0,
   state: cardState(card),
   startedAt: card.spawnedAt,
   endedAt: card.endedAt,
   contextTokens: card.ctx,
   isLastChild: false,
-  more: () => [
-    ...(card.description ? [card.description] : []),
-    ...(card.type || card.model ? [fact('Kind', [card.type, card.model ? modelName(card.model) : ''].filter(Boolean).join(', '))] : []),
-    fact('Started', `${hhmm(card.spawnedAt)}, ${count(card.steps, 'step')}${card.out > 0 ? `, wrote ${tokens(card.out)} tokens` : ''}`),
-    ...shareOf(card, sessionInput),
-    ...card.tools
-      .slice(-TOOLS_SHOWN)
-      .map((tool): Row => [
-        seg(`${tool.isError ? ICON.failed : ICON.step} `, tool.isError ? COLORS.bad : QUIET),
-        seg(flat(tool.text), tool.isError ? COLORS.bad : LABEL),
-      ]),
-    ...(card.answer ? [card.answer] : []),
-  ],
+  more: () => {
+    const words = tr().agents
+    return [
+      ...(card.description ? [card.description] : []),
+      ...(card.type || card.model ? [fact(words.kind, tr().common.list([card.type, card.model ? modelName(card.model) : ''].filter(Boolean)))] : []),
+      fact(words.started, words.startedWith(hhmm(card.spawnedAt), card.steps, card.out > 0 ? tokens(card.out) : '')),
+      ...shareOf(card, sessionInput),
+      ...card.tools
+        .slice(-TOOLS_SHOWN)
+        .map((tool): Row => [
+          seg(`${tool.isError ? ICON.failed : ICON.step} `, tool.isError ? COLORS.bad : QUIET),
+          seg(flat(tool.text), tool.isError ? COLORS.bad : LABEL),
+        ]),
+      ...(card.answer ? [card.answer] : []),
+    ]
+  },
 })
 
 const jobOfRun = (run: CodexRun, depth: number): Job => ({
@@ -83,13 +89,16 @@ const jobOfRun = (run: CodexRun, depth: number): Job => ({
   endedAt: run.endedAt,
   contextTokens: run.ctx,
   isLastChild: false,
-  more: () => [
-    ...(run.title ? [run.title] : []),
-    ...(run.model || run.effort ? [fact('Model', [run.model, run.effort].filter(Boolean).join(', '))] : []),
-    fact('Started', hhmm(run.startedAt)),
-    ...(run.cwd ? [fact('Folder', run.cwd)] : []),
-    ...(run.answer ? [run.answer] : []),
-  ],
+  more: () => {
+    const words = tr().agents
+    return [
+      ...(run.title ? [run.title] : []),
+      ...(run.model || run.effort ? [fact(words.model, tr().common.list([run.model, run.effort].filter(Boolean)))] : []),
+      fact(words.started, hhmm(run.startedAt)),
+      ...(run.cwd ? [fact(words.folder, run.cwd)] : []),
+      ...(run.answer ? [run.answer] : []),
+    ]
+  },
 })
 
 /** Marks the last child among the jobs that are shown: a list that leaves some out ends its branches earlier. */
@@ -191,12 +200,13 @@ export const jobItem = (job: Job, table: Table, now: number): Item => {
 export const codexRows = (codex: Codex, now: number, grid: Grid): Columns => {
   const [first, second] = codex.limits.map((limit): Item => {
     const reading = limitNow(limit, now)
+    const words = tr().agents
     const lengthMs = limit.minutes * 60_000
-    const reported: Row[] = limit.at ? [fact('Reported', `${agoWord(now - limit.at)} ago`)] : []
+    const reported: Row[] = limit.at ? [fact(words.reported, words.ago(agoWord(now - limit.at)))] : []
     const key = `codex-${limit.minutes}`
-    const details = reading.isReset ? [seg('reset', QUIET)] : resets(reading.resetsAt, now)
+    const details = reading.isReset ? [seg(words.reset, QUIET)] : resets(reading.resetsAt, now)
     const more = reading.isReset
-      ? [fact('Window', ENDED), ...reported]
+      ? [fact(words.window, ENDED), ...reported]
       : [...limitMore(reading.pct, reading.resetsAt, lengthMs, now), ...reported]
     return {
       key,
@@ -220,8 +230,9 @@ export const codexRows = (codex: Codex, now: number, grid: Grid): Columns => {
 
 export const codexState = (codex: Codex, running: number, room: number, now: number): Row => {
   const reportedAt = Math.max(0, ...codex.limits.map(limit => limit.at ?? 0))
-  const old: Row[] = reportedAt > 0 && now - reportedAt > STALE_LIMIT_MS ? [[seg(`limits ${agoWord(now - reportedAt)} old`, QUIET)]] : []
-  const activity = running > 0 ? seg(`${running} running`, GOOD) : seg('idle', QUIET)
+  const words = tr().agents
+  const old: Row[] = reportedAt > 0 && now - reportedAt > STALE_LIMIT_MS ? [[seg(words.limitsOld(agoWord(now - reportedAt)), QUIET)]] : []
+  const activity = running > 0 ? seg(tr().common.running(running), GOOD) : seg(words.idle, QUIET)
   return dotted(
     [[activity], ...old, ...(codex.model ? [[seg(codex.model, QUIET)]] : []), ...(codex.effort ? [[seg(codex.effort, QUIET)]] : [])],
     room,
@@ -235,11 +246,19 @@ const unityColor = (state: string): Ink => {
   return state === 'dialog' || state === 'not responding' ? COLORS.bad : GOOD
 }
 
+/** The editor's state in words; one the catalogue does not name is shown as the reader gave it. */
+const stateWord = (state: string) => {
+  const states: Record<string, string> = tr().agents.unityStates
+  return Object.prototype.hasOwnProperty.call(states, state) ? (states[state] ?? state) : state
+}
+
 const unityText = (unity: Unity) =>
-  unity.state === 'dialog' ? ' waits for an answer' : ` ${unity.state}${unity.detail ? ` ${cut(unity.detail, 20)}` : ''}`
+  unity.state === 'dialog'
+    ? ` ${tr().agents.waitsForAnswer}`
+    : ` ${stateWord(unity.state)}${unity.detail ? ` ${cut(unity.detail, 20)}` : ''}`
 
 export const unityState = (unity: Unity, room: number): Row => {
-  if (unity.state === 'closed') return [seg(`${ICON.idle} closed`, QUIET)]
+  if (unity.state === 'closed') return [seg(`${ICON.idle} ${tr().agents.closed}`, QUIET)]
   const color = unityColor(unity.state)
   const isWaiting = WAITING_STATES.includes(unity.state)
   const stateSign = isWaiting
@@ -248,7 +267,7 @@ export const unityState = (unity: Unity, room: number): Row => {
   return dotted(
     [
       [stateSign, seg(unityText(unity), color)],
-      ...(unity.errors > 0 ? [] : [[seg('no errors', QUIET)]]),
+      ...(unity.errors > 0 ? [] : [[seg(tr().agents.noErrors, QUIET)]]),
       ...(unity.scene ? [[seg(unity.scene, QUIET), ...(unity.isDirty ? [seg(ICON.dirty, TEXT, true)] : [])]] : []),
     ],
     room,
