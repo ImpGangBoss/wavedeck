@@ -70,13 +70,13 @@ How many calls went through, which one waits for you and what was denied. If you
 
 ![RAM, commit, processor and graphics card with ten minutes of history](docs/media/computer.png)
 
-Memory, processor, graphics card and free disk space, with ten minutes of history and the hungriest programs.
+Memory, processor and graphics card, with ten minutes of history. A press on RAM gives what is committed, the video memory, the disks and the hungriest programs; video memory and a disk get rows of their own once they run short.
 
 ### And the rest
 
 | Section | Shows |
 | --- | --- |
-| **Session** | model, project, branch, what is not committed or pushed, access mode, cost |
+| **Session** | context, limits, cost (the model and the cache in its details), branch, what is not committed or pushed |
 | **Tests** | the last `dotnet test` run |
 | **Log** | prompts, edits, agents, errors and denied calls |
 
@@ -84,7 +84,7 @@ What needs you stands at the top in red: a failed test, a limit, memory or a dis
 
 ### Is Claude waiting for me?
 
-When Claude waits for your permission or an answer, the heading turns yellow and says so at once, with how long it has waited. After 15 seconds the wait stands on top in red, and Wavedeck tells you by a notification and a short chime, so a session does not stand still while you are away. The frame has a switch for each: press `✉ notify` or `♪ sound` to turn it off, again to turn it on. They stay as you leave them.
+When Claude waits for your permission or an answer, the heading turns yellow and says so at once, with how long it has waited, and the frame's light stops. After 15 seconds Wavedeck tells you by a notification and a short chime, so a session does not stand still while you are away. The frame has a switch for each: press `✉ notify` or `♪ sound` to turn it off, again to turn it on. They stay as you leave them.
 
 ### Where did the usage go?
 
@@ -122,6 +122,7 @@ In `/config`, or in your user `settings.json` under `pluginConfigs["wavedeck@wav
 | --- | --- | --- |
 | `icons` | `plain` | `nerd` draws [Nerd Font](https://www.nerdfonts.com) icons; your terminal's font must have them |
 | `palette` | `dark` | `light` for a light terminal background |
+| `language` | `auto` | the pane's language: `en`, `uk` (Ukrainian), `zh-Hans` (Simplified Chinese); `auto` follows the system's, Traditional Chinese as Simplified. Log lines stay in the language they were written in |
 | `motion` | `while-active` | `off` draws everything still |
 | `paneColumns` | `66` | the width asked for beside the chat, 40 or more; Claude Code gives at most 45% of the window |
 | `notify` | `waiting` | tells you when Claude has waited on you for 15 seconds; `waiting-and-done` also when a turn of a minute or more ends; `off` |
@@ -160,13 +161,13 @@ Wavedeck only watches. Every hook passes its event on unchanged: it never denies
 | `~/.codex` session files, and the folder in `codexLogs` if you set it | Codex limits and runs |
 | with `unity` on: the project's test results and log (`Logs/Editor.log` in the project before the editor's own), and the [Unity MCP](https://github.com/CoplayDev/unity-mcp) bridge on this computer, if it runs | the Unity section |
 
-While the pane is on screen, a Python script reads the computer every three seconds; it stops when the pane is closed. A notification goes through your own notification channel in Claude Code; a chime plays one of the plugin's own sounds, by Python on Windows and Linux and by Claude Code on macOS. Credentials are masked before anything is kept. Session data ends with the session; only the last `dotnet test` result of a project is kept for the next one.
+While the pane is on screen, a Python script reads the computer every three seconds; it stops when the pane is closed. A notification goes through your own notification channel in Claude Code; a chime plays one of the plugin's own sounds, by Python on Windows and Linux, by Claude Code on macOS and by the desktop app where it shows the session. Credentials are masked before anything is kept. Session data ends with the session; only the last `dotnet test` result of a project is kept for the next one.
 
 ## Good to know
 
 - **Context** is measured against the window Claude Code compacts in, as `/context` shows it, which can be smaller than the model's. The details of the row name the point of compaction.
 - **A limit past its reset** shows 0% and `reset` until the next reading.
-- **`(estimated)` compactions:** under a Team or Enterprise login Claude Code does not tell mods about compactions, so Wavedeck counts them from the emptied context. The access mode may be missing there for the same reason.
+- **`(estimated)` compactions:** under a Team or Enterprise login Claude Code does not tell mods about compactions, so Wavedeck counts them from the emptied context. 
 - **The advisor's server-side advice is encrypted**, so the pane shows when it was asked, not what it said.
 
 ## Troubleshooting
