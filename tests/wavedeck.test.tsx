@@ -1614,3 +1614,35 @@ test('with notify off the frame has no switches', { options: { notify: 'off' } }
   await expectAll(ui, [/notify/, /sound/], false)
   await ui.unmount()
 })
+
+// ---------------------------------------------------------------- the strip above the prompt, the heading at rest, the wait alert
+
+test('above the prompt the strip holds the context, both limits and git, and counts the running work it cannot hold', async ($, on) => {
+  const many = Array.from({ length: 9 }, (_, i) => agent(`m${i}`, `Agent number ${i}`))
+  seat(on, { ...DECK, agents: many }, reading(25))
+  const ui = await $.ui.mount(pane(80, 'inline'))
+  await expectAll(ui, [/Context/, /5 hours/, /7 days/, /Git/, /more running/])
+  await expectAll(ui, [/Commit/, /RAM/], false)
+  await ui.unmount()
+})
+
+test('above the prompt running work that fits is not counted as more', async ($, on) => {
+  seat(on, DECK, reading(25))
+  const ui = await $.ui.mount(pane(80, 'inline'))
+  await expectAll(ui, [/more running/], false)
+  await ui.unmount()
+})
+
+test('at rest the heading says how many agents still run; a long wait stands on top in the colour of a warning', () => {
+  const rest = plain(working(deckOf(AT_REST as never), NOW, 100))
+  const still = plain(working(deckOf({ ...AT_REST, agents: [] } as never), NOW, 100))
+  const waiting = deckOf({ ...DECK, main: { ...(DECK.main as object), waiting: { on: 'permission prompt', since: NOW - 40_000 } } } as never)
+  const [first] = alertItems(waiting, null, [], NOW, 100)
+  const badgeOf = (row: Row) => row.find(piece => !isLive(piece) && 'back' in piece) as { back?: string } | undefined
+  expect([/1 agent running/.test(rest), /running/.test(still), badgeOf(first!.row)?.back, plain(first!.row).includes('for 0:40')]).toEqual([
+    true,
+    false,
+    COLORS.warn,
+    true,
+  ])
+})

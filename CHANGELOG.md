@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- **The strip above the prompt holds what a glance needs.** It showed the context beside the computer's committed memory and left the limits out. Now the context stands beside the 5-hour limit, the week (or a gateway's spend) beside git, then the work that runs; more of it than fits is counted as `+3 more running` instead of cut. The computer speaks there only through an alert.
+- **A wait is a warning, not a failure.** A wait on you that goes on stands on top in yellow, with how long it has lasted (`for 0:40, since 16:39`); red stays for what failed or runs out.
+- **At rest the heading says what still runs:** `idle · 2 agents running`, as the background work goes on while the main thread rests.
+- **No empty cell beside Access.** Where the left column is the shorter, Allowed takes its free cell instead of a row of its own.
 - **A status line that says what matters now.** Most urgent first: `waits for permission` while Claude waits on you, the context, the 5-hour limit with the time it starts anew once half is used, the 7-day limit from 50%, a gateway's spend, and the agents at work. Agents at rest are no longer counted there. It changes as soon as a wait starts or ends and as soon as the limits are read again.
 
 ## 0.13.1

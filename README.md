@@ -99,7 +99,7 @@ When Claude waits for your permission or an answer, the heading turns yellow and
 - **Rows without ▸ already say everything.** A narrow pane has no room for the sign, its rows still open. With the keyboard: `ctrl+x tab` to the pane, then `tab` and `enter`.
 - **`? legend`** at the bottom explains every sign.
 
-It fits the window you have. In a low one the least important sections leave first and what runs stays; without fullscreen it is a summary of at most 8 rows above the prompt.
+It fits the window you have. In a low one the least important sections leave first and what runs stays; without fullscreen it is a summary of at most 8 rows above the prompt: what needs you, the context beside the 5-hour limit, the week beside git, then the work that runs, with `+3 more running` where it cannot all fit.
 
 | Dark | Light | Narrow |
 | --- | --- | --- |

@@ -74,7 +74,10 @@ const turnHeading = (deck: Deck, now: number, isShort: boolean): Row[] => {
   if (deck.main.waiting) return waitHeading(deck.main.waiting, now, isShort)
   if (!deck.main.isRunning) {
     const last = deck.receipt ? [[seg(`last turn ${took(deck.receipt.durationMs)}`, QUIET)]] : []
-    return [[seg(`${ICON.idle} idle`, QUIET)], ...last, ...turnTail(deck, isShort)]
+    // The main thread rests, but agents in the background may not: idle alone would say all is still.
+    const agents = deck.agents.filter(card => card.status === 'running').length
+    const background = agents > 0 ? [[seg(isShort ? `${agents} running` : `${count(agents, 'agent')} running`, TEXT)]] : []
+    return [[seg(`${ICON.idle} idle`, QUIET)], ...background, ...last, ...turnTail(deck, isShort)]
   }
   const since = deck.turn.startedAt
   const time: Row = since > 0 ? [seg(' '), clock('turn', since, now, took(now - since + 60_000).length, GOOD)] : []
@@ -325,6 +328,13 @@ const placeItems = (deck: Deck, snap: Snap | null, grid: Grid, isShort: boolean)
     accessItem(deck),
   ]
 }
+
+/** The limits by name, for the strip above the prompt: each is null where Claude Code has not reported it. */
+export const limitItems = (deck: Deck, grid: Grid, now: number) => ({
+  fiveHours: limitItem(deck, grid, now, '5 hours', 5 * HOUR),
+  sevenDays: limitItem(deck, grid, now, '7 days', 168 * HOUR),
+  spend: limitItem(deck, grid, now, SPEND, 0),
+})
 
 export const sessionRows = (deck: Deck, snap: Snap | null, now: number, grid: Grid, isShort = false): Columns => ({
   left: present([

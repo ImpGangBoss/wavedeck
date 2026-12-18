@@ -14,8 +14,8 @@ import { CLAUDE, EDGE, ICON, iconsFor, QUIET, setLook, UNITY } from './look'
 import { appsItem, machineRows } from './machine'
 import { columns, isRunningJob, jobRows, rowOf, sectionsOf, unfold } from './sections'
 import type { Name, Section } from './sections'
-import { contextItem, working } from './session'
-import { fitRow, lengthOf, seg } from './row'
+import { contextItem, gitItem, limitItems, working } from './session'
+import { fitRow, LEAD_WIDTH, lengthOf, present, seg } from './row'
 import type { Item } from './row'
 import { getDotnet, getOpen, getSnap, getSwitches, readDeck } from './store'
 
@@ -93,14 +93,29 @@ const bareHeading = (panel: Panel, { title, icon, color, right }: Head) => {
   return pieces(drawing, [seg(`${icon} `, color), waveOf('top', 2, Math.max(1, to - 2), ring, color, { words: `${title} ` }), ...tail])
 }
 
+/**
+ * Above the prompt every row is spent on what a glance needs, most urgent first: what needs the person,
+ * the context and the 5-hour limit side by side, the week (or a gateway's spend) beside git, then the work
+ * that runs. The computer speaks here only through an alert. More running work than fits is counted, not cut.
+ */
 const inlinePanel = (panel: Panel): Built => {
   const { drawing } = panel
   const { Box } = drawing.elements
-  const context = contextItem(drawing.deck, panel.grid, drawing.snap?.trend)
-  const commit = drawing.snap ? machineRows(drawing.snap, panel.grid).left[1] : undefined
-  const gauges = columns(panel, { left: context ? [context] : [], right: commit ? [commit] : [] })
-  const running = [...drawing.jobs, ...drawing.codexJobs].filter(isRunningJob).flatMap(job => jobRows(panel, job))
-  const rows = [...panel.alerts.slice(0, 2).flatMap(item => rowOf(panel, item)), ...gauges, ...running].slice(0, MOST_INLINE_ROWS)
+  const { deck, snap, now } = drawing
+  const context = contextItem(deck, panel.grid, snap?.trend)
+  const limits = limitItems(deck, panel.grid, now)
+  const git = snap?.place ? gitItem(snap.place, panel.grid.half - LEAD_WIDTH) : null
+  const week = limits.sevenDays ?? limits.spend
+  const gauges = panel.grid.isTwo
+    ? columns(panel, { left: present([context, week]), right: present([limits.fiveHours, git]) })
+    : present([context, limits.fiveHours, week, git]).flatMap(item => rowOf(panel, item))
+  const alerts = panel.alerts.slice(0, 2).flatMap(item => rowOf(panel, item))
+  const room = Math.max(0, MOST_INLINE_ROWS - alerts.length - gauges.length)
+  const jobs = [...drawing.jobs, ...drawing.codexJobs].filter(isRunningJob)
+  const shownJobs = jobs.length > room ? jobs.slice(0, Math.max(0, room - 1)) : jobs
+  const hidden = jobs.length - shownJobs.length
+  const more = hidden > 0 && room > 0 ? [inside(panel, pieces(drawing, [seg(`+${hidden} more running`, QUIET)]))] : []
+  const rows = [...alerts, ...gauges, ...shownJobs.flatMap(job => jobRows(panel, job)), ...more].slice(0, MOST_INLINE_ROWS)
   const top: Head = { title: TITLE, icon: ICON.wavedeck, color: CLAUDE, right: working(drawing.deck, drawing.now, headRoom(panel, TITLE)) }
   return { ...built(panel, [<Box width={panel.width}>{bareHeading(panel, top)}</Box>, ...rows], top), bottomOf: () => null }
 }

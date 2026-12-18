@@ -5,7 +5,7 @@ import { LONG_WAIT_MS, waitWords } from './core'
 import { HOUR, limitMore, limitNow, limitName, spanOf, SPEND } from './limits'
 import { isTight, programs } from './machine'
 import { testMore } from './results'
-import { adds, count, flat, hhmm, rowsOrNull, seg, size } from './row'
+import { adds, count, flat, hhmm, rowsOrNull, seg, size, took } from './row'
 import type { Item, Row, Seg } from './row'
 import { contextOf, minutesLeft, paceFact } from './session'
 
@@ -15,6 +15,8 @@ type Alert = {
   head: string
   short: string
   tail: string
+  /** A wait on the person is a warning: red stays for what has failed or runs out. */
+  isWarning?: boolean
   more: (Row | string)[]
 }
 
@@ -34,7 +36,7 @@ const LIMIT_ALERT_FROM = 90
 const DISK_ALERT_BELOW = 0.05
 
 const badge = (item: Alert, width: number, isShort: boolean): Seg[] => [
-  { text: `${ICON.alert} ${(isShort ? item.short : item.head).padEnd(width)} `, color: COLORS.ink, back: COLORS.bad, bold: true },
+  { text: `${ICON.alert} ${(isShort ? item.short : item.head).padEnd(width)} `, color: COLORS.ink, back: item.isWarning ? COLORS.warn : COLORS.bad, bold: true },
   ...(item.tail ? [seg(` ${item.tail}`, TEXT)] : []),
 ]
 
@@ -53,7 +55,8 @@ const waitAlerts = (deck: Deck, now: number): Alert[] => {
   const { waiting } = deck.main
   if (!waiting || now - waiting.since < LONG_WAIT_MS) return []
   const { sentence } = waitWords(waiting.on)
-  return [alert('waiting', sentence, 'Waits for you', `since ${hhmm(waiting.since)}`, ['Answer it in the chat; the session goes on from there.'])]
+  const tail = `for ${took(now - waiting.since)}, since ${hhmm(waiting.since)}`
+  return [{ ...alert('waiting', sentence, 'Waits for you', tail, ['Answer it in the chat; the session goes on from there.']), isWarning: true }]
 }
 
 const memoryAlerts = (snap: Snap | null): Alert[] => {

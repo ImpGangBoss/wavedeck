@@ -165,9 +165,12 @@ const advisorItem = (panel: Panel): Item[] => {
 const deckSection = (panel: Panel): Section => {
   const { drawing, grid } = panel
   const { deck, snap, now } = drawing
-  const session = sessionRows(deck, snap, now, grid)
-  const strip = checkItem(deck, panel.innerWidth, grid)
-  const extra: Item[] = [...(strip ? [strip] : []), ...advisorItem(panel)]
+  const rows = sessionRows(deck, snap, now, grid)
+  // Where the left column is the shorter, the checks take its free cell instead of a row of their own.
+  const isBeside = grid.isTwo && rows.left.length < rows.right.length
+  const strip = checkItem(deck, isBeside ? grid.half : panel.innerWidth, grid)
+  const session: Columns = isBeside && strip ? { ...rows, left: [...rows.left, strip] } : rows
+  const extra: Item[] = [...(strip && !isBeside ? [strip] : []), ...advisorItem(panel)]
   const short: Columns = {
     left: session.left.slice(0, 3),
     right: grid.isTwo ? sessionRows(deck, snap, now, grid, true).right.slice(0, 3) : [],
