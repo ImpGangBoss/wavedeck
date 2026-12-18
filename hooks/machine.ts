@@ -13,6 +13,7 @@ import {
   lead,
   LEAD_WIDTH,
   lengthOf,
+  padTo,
   present,
   RED_FROM,
   rowsOrNull,
@@ -33,7 +34,7 @@ export const isTight = (snap: Snap) => snap.commit !== null && snap.commit[0] / 
 export const programs = (snap: Snap): Row[] => {
   const all = snap.commit?.[0] ?? 0
   return snap.top.map(program => [
-    seg(cut(program.name, 13).padEnd(14), LABEL),
+    seg(padTo(cut(program.name, 13), 14), LABEL),
     ...(all > 0 ? [barOf(`top-${program.name}`, '━', (program.bytes / all) * 100, 8, COMPUTER), seg(' ')] : []),
     seg(`${size(program.bytes)} GB`.padStart(7)),
     ...(program.count > 1 ? [seg(`  ${program.count} processes`, QUIET)] : []),

@@ -1,5 +1,5 @@
 import { EDGE, CLAUDE, GLYPH, COLORS, lookOf } from './look'
-import { mix, seg, took } from './row'
+import { mix, seg, took, widthOf } from './row'
 import type { Ink, Live } from './row'
 
 type Motion = 'breathe' | 'spin' | 'flash'
@@ -97,14 +97,14 @@ export const waveOf = (
     key: `wave-${edge}-${start}`,
     width: edge === 'top' || edge === 'bottom' ? length : 1,
     props: { edge, length, ...placeOf(edge, start, ring), round: roundOf(ring), calm, own, lead: words, corner, joints, look: lookOf() },
-    still: [seg(words, own, true), seg('─'.repeat(Math.max(0, length - words.length)), EDGE)],
+    still: [seg(words, own, true), seg('─'.repeat(Math.max(0, length - widthOf(words))), EDGE)],
   }
 }
 
 export const shimmer = (key: string, text: string, own: Ink): Live => ({
   live: 'surge',
   key,
-  width: text.length,
+  width: widthOf(text),
   props: { lead: text, low: own, light: COLORS.glint, look: lookOf() },
   still: [seg(text, own, true)],
 })

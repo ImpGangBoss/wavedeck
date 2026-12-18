@@ -4,7 +4,7 @@ import { TEXT, LABEL, QUIET, TRACK, GOOD, ICON, GLYPH, COLORS } from './look'
 import type { Grid } from './grid'
 import { when } from './limits'
 import { sign } from './live'
-import { cut, fact, flat, hhmm, isLive, isSameDay, lead, LEAD_WIDTH, lengthOf, NAME_WIDTH, rowsOrNull, seg, took } from './row'
+import { cut, fact, flat, hhmm, isLive, isSameDay, lead, LEAD_WIDTH, lengthOf, NAME_WIDTH, padTo, rowsOrNull, seg, took, widthOf } from './row'
 import type { Ink, Item, Row, Seg } from './row'
 
 type Tallied = { mark: string; amount: number; word: string; color: Ink }
@@ -25,7 +25,7 @@ const tally = (items: Tallied[], room: number): Row => {
     return [
       seg(`${item.mark} `, isQuiet ? TRACK : item.color),
       seg(amount, isQuiet ? QUIET : TEXT, !isQuiet),
-      seg(word.padEnd(Math.max(0, width - 2 - amount.length)), QUIET),
+      seg(padTo(word, Math.max(0, width - 2 - amount.length)), QUIET),
     ]
   })
 }
@@ -90,7 +90,7 @@ export const checkItem = (deck: Deck, width: number, grid: Grid): Item | null =>
       return [
         seg((check.at > 0 ? hhmm(check.at) : '').padEnd(6), QUIET),
         seg(`${mark} `, color),
-        seg(word.padEnd(LEAD_WIDTH), LABEL),
+        seg(padTo(word, LEAD_WIDTH), LABEL),
         seg(flat(check.detail), QUIET),
       ]
     })
@@ -150,7 +150,7 @@ const columnWidths = (table: Tallied[][], hasWords: boolean) =>
         .map(tallied =>
           !tallied || (tallied.amount === 0 && column > 0)
             ? 0
-            : 2 + String(tallied.amount).length + (hasWords ? tallied.word.length + 1 : 0) + COUNT_GAP,
+            : 2 + String(tallied.amount).length + (hasWords ? widthOf(tallied.word) + 1 : 0) + COUNT_GAP,
         ),
     ),
   )
@@ -170,7 +170,7 @@ export const testItem = (run: TestRun, now: number, width: number, runs: TestRun
     const columnWidth = widths[column] ?? 0
     if (columnWidth === 0) return []
     if (tallied.amount === 0 && column > 0) return [seg(' '.repeat(columnWidth))]
-    const word = (tier.words ? ` ${tallied.word}` : '').padEnd(Math.max(0, columnWidth - 2 - String(tallied.amount).length))
+    const word = padTo(tier.words ? ` ${tallied.word}` : '', Math.max(0, columnWidth - 2 - String(tallied.amount).length))
     return [seg(`${tallied.mark} `, tallied.color), seg(String(tallied.amount), TEXT, true), seg(word, QUIET)]
   })
   const end: Row = [
@@ -179,8 +179,8 @@ export const testItem = (run: TestRun, now: number, width: number, runs: TestRun
   ]
   const lastCount = middle[middle.length - 1]
   if (lastCount && !isLive(lastCount) && endWidth(tier) === 0) lastCount.text = lastCount.text.trimEnd()
-  const name = nameWidth >= 3 ? cut(run.name, nameWidth - 1).padEnd(nameWidth) : ''
-  const room = width - 2 - name.length - lengthOf(middle) - lengthOf(end)
+  const name = nameWidth >= 3 ? padTo(cut(run.name, nameWidth - 1), nameWidth) : ''
+  const room = width - 2 - widthOf(name) - lengthOf(middle) - lengthOf(end)
   const signColor = run.failed > 0 ? COLORS.bad : GOOD
   return {
     key: `test-${run.name}`,

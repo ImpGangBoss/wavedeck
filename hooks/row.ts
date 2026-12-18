@@ -44,10 +44,59 @@ export const seg = (text: string, color: Ink = TEXT, bold = false): Seg =>
 
 export const isLive = (piece: Seg | Live): piece is Live => 'live' in piece
 
-export const lengthOf = (row: Row) => row.reduce((total, piece) => total + (isLive(piece) ? piece.width : [...piece.text].length), 0)
+/** East Asian wide and fullwidth characters take two cells of a terminal (Unicode UAX #11): CJK, Hangul, fullwidth forms. */
+const WIDE: [number, number][] = [
+  [0x1100, 0x115f], [0x2e80, 0x303e], [0x3041, 0x33ff], [0x3400, 0x4dbf], [0x4e00, 0x9fff], [0xa000, 0xa4cf],
+  [0xa960, 0xa97f], [0xac00, 0xd7a3], [0xf900, 0xfaff], [0xfe30, 0xfe4f], [0xff00, 0xff60], [0xffe0, 0xffe6],
+  [0x1f300, 0x1f64f], [0x1f900, 0x1f9ff], [0x20000, 0x3fffd],
+]
+/** Combining marks, joiners and variation selectors take no cell of their own. */
+const ZERO: [number, number][] = [[0x0300, 0x036f], [0x200b, 0x200f], [0x20d0, 0x20ff], [0xfe00, 0xfe0f], [0xfe20, 0xfe2f]]
+const within = (ranges: [number, number][], code: number) => ranges.some(([from, to]) => code >= from && code <= to)
 
-export const cut = (text: string, width: number) =>
-  [...text].length <= width ? text : `${[...text].slice(0, Math.max(0, width - 1)).join('')}…`
+/** The cells one character takes on a terminal: 0, 1 or 2. */
+export const cellWidth = (char: string) => {
+  const code = char.codePointAt(0) ?? 0
+  // Below the first combining mark every character takes one cell: most text is decided here.
+  if (code < 0x0300) return 1
+  if (within(ZERO, code)) return 0
+  return within(WIDE, code) ? 2 : 1
+}
+
+/** The cells a text takes on a terminal, not its characters: 宽 takes two. */
+/** Text that has nothing from U+0300 on, the most of it, is as wide as it is long. */
+const NARROW_ONLY = /^[\u0000-\u02ff]*$/
+
+export const widthOf = (text: string) => {
+  if (NARROW_ONLY.test(text)) return text.length
+  let total = 0
+  for (const char of text) total += cellWidth(char)
+  return total
+}
+
+/** `text` with spaces after it to fill `width` cells, as padEnd does for characters. */
+export const padTo = (text: string, width: number) => text + ' '.repeat(Math.max(0, width - widthOf(text)))
+
+/** `text` with spaces before it to fill `width` cells, as padStart does for characters. */
+export const padLeft = (text: string, width: number) => ' '.repeat(Math.max(0, width - widthOf(text))) + text
+
+/** As many whole characters of `text` as fit in `width` cells. */
+export const fitCells = (text: string, width: number) => {
+  let used = 0
+  let out = ''
+  for (const char of text) {
+    const cells = cellWidth(char)
+    if (used + cells > width) break
+    used += cells
+    out += char
+  }
+  return out
+}
+
+export const lengthOf = (row: Row) => row.reduce((total, piece) => total + (isLive(piece) ? piece.width : widthOf(piece.text)), 0)
+
+/** `text` in `width` cells, its end cut with … where it does not fit; a wide character is never split. */
+export const cut = (text: string, width: number) => (widthOf(text) <= width ? text : `${fitCells(text, Math.max(0, width - 1))}…`)
 
 export const flat = (text: string) => clean(text).replace(/\s+/g, ' ').trim()
 
@@ -95,9 +144,9 @@ export const isSameDay = (a: number, b: number) => new Date(a).toDateString() ==
 
 export const count = (amount: number, noun: string) => `${amount} ${noun}${amount === 1 ? '' : 's'}`
 
-export const lead = (icon: string, name: string, color: Ink = QUIET): Seg[] => [seg(`${icon} `, color), seg(name.padEnd(NAME_WIDTH), LABEL)]
+export const lead = (icon: string, name: string, color: Ink = QUIET): Seg[] => [seg(`${icon} `, color), seg(padTo(name, NAME_WIDTH), LABEL)]
 
-export const fact = (name: string, value: string, color: Ink = TEXT): Row => [seg(name.padEnd(FACT_NAME_WIDTH), QUIET), seg(value, color)]
+export const fact = (name: string, value: string, color: Ink = TEXT): Row => [seg(padTo(name, FACT_NAME_WIDTH), QUIET), seg(value, color)]
 
 /** The row `cells` shorter where its name (the piece at `name`) becomes a button with chrome: first the spaces after the
  * name, then the spaces at the row's end, then its end is cut; only where it ends in a moving part, which keeps its width
@@ -109,7 +158,7 @@ export const shortenRow = (row: Row, cells: number, name: number, isNameKept = f
     const piece = out[index]
     if (!piece || isLive(piece) || left <= 0) return false
     const kept = piece.text.replace(/ +$/, match => match.slice(Math.min(left, match.length)))
-    left -= [...piece.text].length - [...kept].length
+    left -= widthOf(piece.text) - widthOf(kept)
     out[index] = { ...piece, text: kept }
     return kept.length === 0
   }
@@ -118,7 +167,7 @@ export const shortenRow = (row: Row, cells: number, name: number, isNameKept = f
   const last = out[out.length - 1]
   if (left > 0 && last && !isLive(last) && out.length - 1 > name) return fitRow(out, Math.max(0, lengthOf(out) - left))
   const named = out[name]
-  if (left > 0 && named && !isLive(named)) out[name] = { ...named, text: cut(named.text, Math.max(1, [...named.text].length - left)) }
+  if (left > 0 && named && !isLive(named)) out[name] = { ...named, text: cut(named.text, Math.max(1, widthOf(named.text) - left)) }
   return out
 }
 
@@ -153,7 +202,7 @@ const wordsOf = (text: string) =>
 const sayingOf = (line: Row | string) => {
   if (typeof line === 'string') return line
   const [first] = line
-  const isFactName = first && !isLive(first) && first.color === QUIET && [...first.text].length === FACT_NAME_WIDTH
+  const isFactName = first && !isLive(first) && first.color === QUIET && widthOf(first.text) === FACT_NAME_WIDTH
   return plainOf(isFactName ? line.slice(1) : line)
 }
 
@@ -165,11 +214,23 @@ export const adds = (row: Row, width: number, lines: (Row | string)[]): boolean 
 export const moreOf = (row: Row, width: number, lines: (Row | string)[]): Item['more'] =>
   adds(row, width, lines) ? () => tidy(lines) : null
 
+/** A word wider than the line, as a sentence in Chinese is, breaks between its characters. */
+const pieces = (word: string, width: number): string[] => {
+  const out: string[] = []
+  let rest = word
+  while (widthOf(rest) > width && width > 0) {
+    const head = fitCells(rest, width) || [...rest][0]!
+    out.push(head)
+    rest = rest.slice(head.length)
+  }
+  return [...out, rest]
+}
+
 export const wrap = (text: string, width: number): string[] => {
   const lines: string[] = []
-  for (const word of flat(text).split(' ')) {
+  for (const word of flat(text).split(' ').flatMap(whole => pieces(whole, width))) {
     const last = lines[lines.length - 1]
-    if (last !== undefined && last.length + 1 + word.length <= width) lines[lines.length - 1] = `${last} ${word}`
+    if (last !== undefined && widthOf(last) + 1 + widthOf(word) <= width) lines[lines.length - 1] = `${last} ${word}`
     else lines.push(cut(word, width))
   }
   if (lines.length <= MAX_WRAP_LINES) return lines

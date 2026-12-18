@@ -5,7 +5,7 @@ import { LONG_WAIT_MS, waitWords } from './core'
 import { HOUR, limitMore, limitNow, limitName, spanOf, SPEND } from './limits'
 import { isTight, programs } from './machine'
 import { testMore } from './results'
-import { adds, count, flat, hhmm, rowsOrNull, seg, size, took } from './row'
+import { adds, count, flat, hhmm, padTo, rowsOrNull, seg, size, took, widthOf } from './row'
 import type { Item, Row, Seg } from './row'
 import { contextOf, minutesLeft, paceFact } from './session'
 
@@ -36,7 +36,7 @@ const LIMIT_ALERT_FROM = 90
 const DISK_ALERT_BELOW = 0.05
 
 const badge = (item: Alert, width: number, isShort: boolean): Seg[] => [
-  { text: `${ICON.alert} ${(isShort ? item.short : item.head).padEnd(width)} `, color: COLORS.ink, back: item.isWarning ? COLORS.warn : COLORS.bad, bold: true },
+  { text: `${ICON.alert} ${padTo(isShort ? item.short : item.head, width)} `, color: COLORS.ink, back: item.isWarning ? COLORS.warn : COLORS.bad, bold: true },
   ...(item.tail ? [seg(` ${item.tail}`, TEXT)] : []),
 ]
 
@@ -153,7 +153,7 @@ export const alertItems = (deck: Deck, snap: Snap | null, runs: TestRun[], now: 
     ...diskAlerts(snap),
   ]
   const isShort = width < NARROW_WIDTH
-  const longest = Math.max(0, ...alerts.map(item => (isShort ? item.short : item.head).length))
+  const longest = Math.max(0, ...alerts.map(item => widthOf(isShort ? item.short : item.head)))
   return alerts.map(item => {
     const row = badge(item, longest, isShort)
     const saying = adds(row, width, [textOf(item)]) ? [textOf(item)] : []

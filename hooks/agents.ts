@@ -5,7 +5,7 @@ import { budget } from './bars'
 import type { Grid } from './grid'
 import { agoWord, ENDED, limitMore, limitNow, passed, resets, spanOf } from './limits'
 import { clock, sign } from './live'
-import { adds, count, cut, dotted, fact, flat, hhmm, lengthOf, rowsOrNull, seg, tokens, took } from './row'
+import { adds, count, cut, dotted, fact, flat, hhmm, lengthOf, padTo, rowsOrNull, seg, tokens, took, widthOf } from './row'
 import type { Columns, Ink, Item, Row } from './row'
 import { modelName } from './session'
 
@@ -128,7 +128,7 @@ export type Table = { lane: number; hasTokens: boolean; name: number; from: numb
 /** Widths and the time span shared by both tables, so that their columns and lanes line up. A running job's name is shown whole:
  * where it would be cut, the lane shrinks first and leaves, then the tokens do; the time stays. The lane takes what the name leaves. */
 export const tableOf = (jobs: Job[], now: number, width: number): Table => {
-  const nameLength = (job: Job) => [...job.name].length + job.depth * 2
+  const nameLength = (job: Job) => widthOf(job.name) + job.depth * 2
   const running = jobs.filter(job => job.state === 'running')
   const longestRunning = Math.max(...running.map(nameLength))
   const longestAny = Math.min(LONGEST_IDLE_NAME, Math.max(0, ...jobs.map(nameLength)))
@@ -175,7 +175,7 @@ export const jobItem = (job: Job, table: Table, now: number): Item => {
   const branch = job.isLastChild ? ICON.child : ICON.childMid
   const indent = job.depth > 0 ? `${'  '.repeat(job.depth - 1)}${branch} ` : ''
   const stateSign = isRunning ? sign(job.id, glyph, signInk) : sign(`${job.id}-${job.state}`, glyph, signInk, 'flash')
-  const name = `${indent}${cut(job.name, table.name - indent.length)}`.padEnd(table.name + 1)
+  const name = padTo(`${indent}${cut(job.name, table.name - widthOf(indent))}`, table.name + 1)
   const row: Row = [
     stateSign,
     seg(` ${name}`, isRunning ? TEXT : color, isRunning),

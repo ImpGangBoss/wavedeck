@@ -15,7 +15,7 @@ import { appsItem, machineRows } from './machine'
 import { columns, isRunningJob, jobRows, rowOf, sectionsOf, unfold } from './sections'
 import type { Name, Section } from './sections'
 import { contextItem, gitItem, limitItems, working } from './session'
-import { fitRow, LEAD_WIDTH, lengthOf, present, seg } from './row'
+import { fitRow, LEAD_WIDTH, lengthOf, present, seg, widthOf } from './row'
 import type { Item } from './row'
 import { getDotnet, getOpen, getSnap, getSwitches, readDeck } from './store'
 
@@ -85,7 +85,7 @@ const bareHeading = (panel: Panel, { title, icon, color, right }: Head) => {
       </drawing.elements.Box>
     )
   if (!drawing.isWave) {
-    const rule = seg('─'.repeat(Math.max(0, width - title.length - 3 - rightWidth)), EDGE)
+    const rule = seg('─'.repeat(Math.max(0, width - widthOf(title) - 3 - rightWidth)), EDGE)
     return pieces(drawing, [seg(`${icon} `, color), seg(`${title} `, color, true), rule, ...tail])
   }
   const ring = { width, rows: 0 }

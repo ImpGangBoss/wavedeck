@@ -20,7 +20,7 @@ import { lightAt, lineOf, placeOf, roundOf, waveOf } from '../hooks/live'
 import { COLORS, GLYPH, ICON, PALETTES, setLook, SIGN_SETS } from '../hooks/look'
 import { appsItem, machineItem, machineRows } from '../hooks/machine'
 import { checkItem, dotnetRun, testItem } from '../hooks/results'
-import { fitRow, flow, isLive, lengthOf, RED_FROM, seg as piece, shortenRow, wrap } from '../hooks/row'
+import { cut, fitRow, flow, isLive, lengthOf, padLeft, padTo, RED_FROM, seg as piece, shortenRow, widthOf, wrap } from '../hooks/row'
 import { gridParts } from '../hooks/frame'
 import { contextItem, contextOf, gitItem, minutesLeft, sessionRows, working } from '../hooks/session'
 
@@ -1645,4 +1645,22 @@ test('at rest the heading says how many agents still run; a long wait stands on 
     COLORS.warn,
     true,
   ])
+})
+
+// ---------------------------------------------------------------- cells, not characters
+
+test('text is measured in terminal cells: a Chinese character takes two, a combining mark none, the rest one', () => {
+  expect([
+    widthOf('Context'),
+    widthOf('上下文'),
+    widthOf('Контекст'),
+    widthOf('e\u0301'),
+    widthOf('◆ ─╮'),
+    padTo('上下', 6),
+    padLeft('上', 3),
+    cut('上下文窗口', 5),
+    cut('上下文窗口', 6),
+    lengthOf([piece('5 小时', 'x'), piece(' 31%', 'x')]),
+    wrap('上下文窗口已用百分之七十五', 8).every(line => widthOf(line) <= 8),
+  ]).toEqual([7, 6, 8, 1, 4, '上下  ', ' 上', '上下…', '上下…', 10, true])
 })

@@ -4,7 +4,7 @@ import { TEXT, LABEL, QUIET, TRACK, CLAUDE, COMPUTER, ICON, COLORS } from './loo
 import { barsOf, skyline } from './bars'
 import type { BarCell } from './bars'
 import type { Grid } from './grid'
-import { count, fact, LEAD_WIDTH, lengthOf, merged, mix, rowsOrNull, seg, shade } from './row'
+import { count, fact, LEAD_WIDTH, lengthOf, merged, mix, padTo, rowsOrNull, seg, shade } from './row'
 import type { Columns, Ink, Item, Live, Row, Seg } from './row'
 
 const READINGS_KEPT = 240
@@ -79,7 +79,7 @@ const historyOver = (values: number[], readingCount: number, width: number): (nu
 const tallHeads = (icon: string, name: string, note: Row, now: number, highest: number, span: string, height: number): Row[] => {
   const under = (row: Row): Row => [seg('  '), ...row, seg(' '.repeat(Math.max(0, LEAD_WIDTH - 2 - lengthOf(row))))]
   return [
-    [seg(`${icon} `, shade(now, COMPUTER)), seg(name.padEnd(4), LABEL), seg(`${now}%`.padStart(4), shade(now, TEXT), true), seg(' ')],
+    [seg(`${icon} `, shade(now, COMPUTER)), seg(padTo(name, 4), LABEL), seg(`${now}%`.padStart(4), shade(now, TEXT), true), seg(' ')],
     ...(height > 3 && note.length > 0 ? [under(note)] : []),
     under([seg(`peak ${highest}%`, QUIET)]),
     under([seg(span, QUIET)]),

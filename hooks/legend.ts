@@ -1,14 +1,14 @@
 import type { Line } from './deck'
 import { TEXT, LABEL, QUIET, TRACK, CLAUDE, CODEX, COMPUTER, GOOD, ICON, GLYPH, COLORS, lookOf, moon } from './look'
 import { sign } from './live'
-import { LEAD_WIDTH, NAME_WIDTH, adds, cut, fact, flat, flow, hhmm, mix, rowsOrNull, seg } from './row'
+import { LEAD_WIDTH, NAME_WIDTH, adds, cut, fact, flat, flow, hhmm, mix, padTo, rowsOrNull, seg, widthOf } from './row'
 import type { Ink, Item, Row } from './row'
 import { cellsOf, skyline } from './bars'
 
 const WIDE_LOG_WIDTH = 80
 
 const whoWidth = (names: string[], width: number) =>
-  Math.min(width >= WIDE_LOG_WIDTH ? 22 : 14, 2 + Math.max(4, ...names.map(name => [...name].length)))
+  Math.min(width >= WIDE_LOG_WIDTH ? 22 : 14, 2 + Math.max(4, ...names.map(name => widthOf(name))))
 
 const signOf = (line: Line): [string, Ink] => {
   if (line.kind === 'error') return [ICON.failed, COLORS.bad]
@@ -31,7 +31,7 @@ export const logItem = (line: Line, width: number, wanted = whoWidth([line.who],
   const row: Row = [
     sign(key, icon, color, 'flash'),
     seg(` ${hhmm(line.at)}`.padEnd(LEAD_WIDTH - 1), QUIET),
-    ...(who > 0 ? [seg(cut(line.who, who - 2).padEnd(who), whoColor(line.who))] : []),
+    ...(who > 0 ? [seg(padTo(cut(line.who, who - 2), who), whoColor(line.who))] : []),
     ...(times > 1 ? [seg(`×${times} `, QUIET)] : []),
     seg(flat(line.text), line.kind === 'error' ? COLORS.bad : QUIET),
   ]
@@ -141,6 +141,6 @@ export const legendRows = (width: number, span: string, hasCodex = true): Row[] 
     ['Signs', signsGroup()],
   ]
   return groups.flatMap(([name, parts]) =>
-    flow(parts, width - LEAD_WIDTH).map((row, index): Row => [seg(`  ${(index === 0 ? name : '').padEnd(NAME_WIDTH)}`, QUIET), ...row]),
+    flow(parts, width - LEAD_WIDTH).map((row, index): Row => [seg(`  ${padTo(index === 0 ? name : '', NAME_WIDTH)}`, QUIET), ...row]),
   )
 }

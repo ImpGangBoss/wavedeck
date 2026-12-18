@@ -10,7 +10,7 @@ import { lineOf, waveOf } from './live'
 import type { Corner, Ring } from './live'
 import { barsPicture } from './bars'
 import type { BarCell } from './bars'
-import { fitRow, isLive, lengthOf, seg, shortenRow } from './row'
+import { fitRow, isLive, lengthOf, seg, shortenRow, widthOf } from './row'
 import type { Ink, Item, Live, Row, Seg } from './row'
 
 export const TITLE = 'Wavedeck'
@@ -194,10 +194,10 @@ const CHROME = 4
 const span = (drawing: Drawing, text: string, draw: (core: string) => unknown) => {
   const { Box } = drawing.elements
   return (text.match(/ *[^ ]+(?: [^ ]+)* */g) ?? [text]).map(chunk => {
-    const cells = [...chunk].length
+    const cells = widthOf(chunk)
     const lead = /^ */.exec(chunk)?.[0].length ?? 0
     const core = chunk.trim()
-    const tail = cells - lead - [...core].length
+    const tail = cells - lead - widthOf(core)
     if (core === '') return <Box width={cells} flexShrink={0} />
     if (lead > 0 && /^[\p{N}+\-−$]/u.test(core))
       return (
@@ -259,7 +259,7 @@ export const pieces = (drawing: Drawing, given: Row, key = '', id = key) => {
     const name = piece.text.slice(before.length).trimEnd()
     // The chip stands in the cells of the name and the spaces after it, and those the row gave up: the next column
     // starts where it does on the other rows.
-    const cells = [...piece.text].length - [...before].length + need
+    const cells = widthOf(piece.text) - widthOf(before) + need
     return [
       ...(before ? textsOf({ ...piece, text: before }) : []),
       <Box minWidth={cells} flexShrink={0}>
@@ -352,7 +352,7 @@ export const line = (panel: Panel, row: Row) => {
 }
 
 export const headRoom = (panel: Panel, title: string) =>
-  panel.isBare ? panel.width - title.length - 5 : panel.width - 2 * panel.padding - title.length - 7
+  panel.isBare ? panel.width - widthOf(title) - 5 : panel.width - 2 * panel.padding - widthOf(title) - 7
 
 const ending = (panel: Panel, corner: string) => `${'─'.repeat(panel.padding - 1)}${corner}`
 
@@ -366,7 +366,7 @@ export const heading = (panel: Panel, { title, icon, color, right }: Head, isFir
   const { width, padding } = panel
   const { isWave } = panel.drawing
   const rightWidth = right.length > 0 ? lengthOf(right) + 1 : 0
-  const fill = Math.max(0, width - 2 * padding - title.length - 5 - rightWidth)
+  const fill = Math.max(0, width - 2 * padding - widthOf(title) - 5 - rightWidth)
   const [start, end] = headingCorners(isWave, isFirst)
   const tail = [...(right.length > 0 ? [seg(' '), ...right, seg(' ')] : [seg('─', EDGE)]), seg(ending(panel, end), EDGE)]
   if (isFramedBySurface(panel.drawing)) {
@@ -479,7 +479,7 @@ export const bottomOf = (panel: Panel, ring: Ring | null, offset: number) => {
     const hint = panel.drawing.unfolded === LEGEND ? ' hide legend' : ' legend'
     return (
       <Box width={width} justifyContent="flex-end" paddingRight={padding}>
-        {switchButtons(panel, fitOf(switches, width - 2 * padding - hint.length - 1, 0, ['named'])) as never}
+        {switchButtons(panel, fitOf(switches, width - 2 * padding - widthOf(hint) - 1, 0, ['named'])) as never}
         <Button key={LEGEND} plain label="legend" onPress={() => panel.drawing.env.press(LEGEND)}>
           <Text color={QUIET}>{`${ICON.legend}${hint}`}</Text>
         </Button>
@@ -488,7 +488,7 @@ export const bottomOf = (panel: Panel, ring: Ring | null, offset: number) => {
   }
   if (panel.hasLegend) {
     const hint = panel.drawing.unfolded === LEGEND ? ' hide legend' : ' legend'
-    const bare = width - padding - hint.length - 4
+    const bare = width - padding - widthOf(hint) - 4
     const fit = fitOf(switches, bare, LEAST_RULE, ['words', 'signs'])
     const rule = Math.max(0, bare - (fit === 'none' ? 0 : switchesWidth(switches, fit)))
     return (
