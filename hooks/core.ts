@@ -347,8 +347,9 @@ const SECRETS: [RegExp, string][] = [
   [/(--(?:token|password|api-key|secret)[= ])("[^"]*"|'[^']*'|\S+)/gi, '$1•••'],
   [/(\b[A-Z][A-Z0-9_]*(?:KEY|TOKEN|SECRET|PASSWORD)=)\S+/g, '$1•••'],
   // The password of a URL's user, any scheme, `/` and all (an AWS secret key has them). It ends before the
-  // next `://`, so a try started at one `://` never scans past another.
-  [/(:\/\/[^\s/:@]+:)(?:(?!:\/\/)[^\s@])+@/g, '$1•••@'],
+  // next `://`, so a try started at one `://` never scans past another. Only a `:` is looked past: a look
+  // at every character took Claude Code 2.1.333 twenty times as long.
+  [/(:\/\/[^\s/:@]+:)(?!@)[^\s@:]*(?::(?!\/\/)[^\s@:]*)*@/g, '$1•••@'],
 ]
 
 /** Credentials masked, so that nothing stored or cut for display holds one. */
