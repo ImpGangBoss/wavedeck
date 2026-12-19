@@ -1,7 +1,7 @@
 {
   "name": "wavedeck",
   "version": "0.16.0",
-  "description": "A quiet live dashboard beside your chat: context, limits, agents, permission checks, git and the computer, plus Codex and dotnet tests where you use them",
+  "description": "Know whether your Claude limit lasts until its reset, and when Claude is waiting for you: a live pane beside your chat with context, limits, agents, permission checks, git and the computer, in the terminal and the desktop app",
   "author": {
     "name": "Vitalii Boiko"
   },

@@ -6,16 +6,20 @@
 [![MIT license](https://img.shields.io/github/license/ImpGangBoss/wavedeck)](LICENSE)
 [![Reviewed on statuslin.es](https://statuslin.es/badge/mods/wavedeck.svg)](https://statuslin.es/mods/wavedeck?utm_source=readme-badge)
 
-**Your Claude Code session at a glance, beside the chat.** Context, limits, agents, permission checks, git and your computer in one calm pane, plus Codex and `dotnet` tests where you use them.
+**Know whether your Claude limit lasts until its reset, and when Claude is waiting for you.** Wavedeck is a live pane beside your Claude Code chat, in the terminal and in the desktop app.
 
-![Wavedeck: the name at the top, the same session below it as the terminal draws it and as the desktop app draws it](docs/media/cover.png)
+![A demo session in the desktop app: three agents work, the 5-hour limit turns yellow as it runs ahead of an even pace, then Claude waits for a permission and the pane says so in yellow](docs/media/demo.gif)
+
+<sub>A demo session, sped up. The cards are drawn by Wavedeck and laid out as the desktop app does it; the chat beside them is a sketch. The same session [in the terminal](#what-you-see).</sub>
 
 [Install](#install) · [What you see](#what-you-see) · [In the desktop app](#in-the-desktop-app) · [Reading the pane](#reading-the-pane) · [Options](#options) · [What it can reach](#what-it-can-reach) · [Troubleshooting](#troubleshooting)
 
-- **Nothing to set up.** Install it, and the pane opens with every session. What you do not use is not shown.
-- **At home in the terminal and in the desktop app.** One plugin, the same numbers, drawn for each: a frame of characters there, rounded cards here.
-- **Only real numbers.** Every figure comes from a session event or a reading of your computer. An estimate says that it is one.
-- **Nothing leaves your machine.** It watches, calls no model and sends nothing over the network.
+- **Will my limit last?** Each limit shows where an even pace would be by now, and one past 75% turns yellow when you run ahead of it.
+- **Is Claude waiting for me?** The pane says so at once; after 15 seconds you get a notification and a chime, unless you are looking.
+- **What are my agents doing?** Every agent with its task, time and tokens, and Codex runs beside them.
+- **And the rest at a glance:** context, cost, git, permission checks, `dotnet` tests, memory, processor and graphics card.
+
+Nothing to set up, and nothing leaves your machine: Wavedeck only watches, calls no model and sends nothing over the network. Every number comes from a session event or a reading of your computer, and an estimate says that it is one.
 
 ## Install
 
@@ -46,6 +50,10 @@ In a terminal Wavedeck starts with plain signs that work in every font; the desk
 
 ## What you see
 
+The same session in the terminal:
+
+![The demo session in the terminal: a frame of characters whose light runs while Claude works and rests while it waits for you](docs/media/demo-terminal.gif)
+
 Light glides along the frame while Claude works and rests when it does. Press a row marked ▸ and it unfolds:
 
 ![A press on Context unfolds what is free, the model's window and how often the session compacted](docs/media/unfolded.png)
@@ -54,7 +62,7 @@ Light glides along the frame while Claude works and rests when it does. Press a 
 
 ![Context at 75%, the 5-hour limit at 31%, the 7-day limit in yellow at 88%](docs/media/limits.png)
 
-Context is measured up to the point where Claude Code compacts it. On the limits, the hollow square **□** is where an even pace would be by now. Filled past it, the bar turns yellow and its sign becomes a warning: at this speed the limit ends before its reset.
+Context is measured up to the point where Claude Code compacts it. On the limits, the hollow square **□** is where an even pace would be by now. From 75%, a bar filled past it turns yellow and its sign becomes a warning: at this speed the limit ends before its reset.
 
 ### Who is working on what?
 

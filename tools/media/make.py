@@ -45,9 +45,10 @@ def font_path(name: str) -> str:
     sys.exit(f"font not found: {name}")
 
 
-def run_scenes() -> tuple[dict[str, list[list]], dict[str, dict]]:
+def run_scenes(draws: str = "pictures", frame_ms: int = 0) -> tuple[dict[str, list[list]], dict[str, dict]]:
     """The terminal scenes as lines, each a list of runs [text, fg, bg, bold], where a wide character's second cell is NUL;
-    and the scenes of the desktop app as trees."""
+    and the scenes of the desktop app as trees. `draws` is "pictures", or for the frames of
+    demo.tsx.in, one every `frame_ms`, "demo" (the desktop app) or "demo-terminal"."""
     with tempfile.TemporaryDirectory(prefix="wavedeck-media-") as tmp:
         copy = Path(tmp) / "copy"
         files = subprocess.run(["git", "ls-files", "-z", "--cached", "--others", "--exclude-standard"], cwd=ROOT, capture_output=True, check=True).stdout.decode().split("\0")
@@ -63,7 +64,9 @@ def run_scenes() -> tuple[dict[str, list[list]], dict[str, dict]]:
         target = copy / "tests/wavedeck.test.tsx"
         text = target.read_text(encoding="utf-8")
         text = re.sub(r"(import \{[^}]*)\bwidthOf\b([^}]*\} from '\.\./hooks/row')", r"\1widthOf, clustersOf\2", text, count=1)
-        text += "\n" + (HERE / "scenes.tsx.in").read_text(encoding="utf-8")
+        text += f"\nconst DRAWS: string = {json.dumps(draws)}\nconst FRAME_MS = {frame_ms}\n"
+        for name in ("scenes.tsx.in", "demo.tsx.in"):
+            text += "\n" + (HERE / name).read_text(encoding="utf-8")
         target.write_text(text, encoding="utf-8")
         claude = shutil.which("claude") or "claude"
         out = subprocess.run([claude, "plugin", "test", str(copy)], capture_output=True, text=True, encoding="utf-8", errors="replace")

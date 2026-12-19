@@ -64,7 +64,9 @@ const layOut = (node: any, style: Style, room: number): Block => {
     }
     return lines
   }
-  if (node.type === 'Client') return Array.from({ length: p.height ?? 1 }, () => Array.from({ length: p.width ?? 0 }, () => BLANK(own)))
+  // A moving part is empty until `filled` puts its drawing in its place.
+  if (node.type === 'Client' && children.length === 0)
+    return Array.from({ length: p.height ?? 1 }, () => Array.from({ length: p.width ?? 0 }, () => BLANK(own)))
   const width = typeof p.width === 'number' ? p.width : null
   const inner = width ?? room
   let block: Block
@@ -199,19 +201,21 @@ const SCENES: Scene[] = [
   { name: 'desktop-light', cols: 66, surface: 'desktop', options: { motion: 'while-active', palette: 'light' } },
 ]
 
-/** A tree with the drawing of each moving part in its place, in pieces a line of the test's output holds. */
-const encodeTree = async (ui: any, root: unknown) => {
-  const filled = async (node: any): Promise<unknown> => {
-    if (!node || typeof node !== 'object') return node
-    const { onPress, ...props } = node.props ?? {}
-    const children = node.type === 'Client' ? [await ui.drawn({ in: props.key })] : await Promise.all((node.children ?? []).map(filled))
-    return { type: node.type, props, children }
-  }
-  const bytes = new TextEncoder().encode(JSON.stringify(await filled(root)))
+/** A tree with the drawing of each moving part in its place. */
+const filled = async (ui: any, node: any): Promise<any> => {
+  if (!node || typeof node !== 'object') return node
+  const { onPress, ...props } = node.props ?? {}
+  const children = node.type === 'Client' ? [await ui.drawn({ in: props.key })] : await Promise.all((node.children ?? []).map((child: unknown) => filled(ui, child)))
+  return { type: node.type, props, children }
+}
+
+/** A value in pieces a line of the test's output holds. */
+const encoded = (value: unknown) => {
+  const bytes = new TextEncoder().encode(JSON.stringify(value))
   return btoa(Array.from(bytes, byte => String.fromCharCode(byte)).join('')).match(/.{1,400}/g) ?? []
 }
 
-for (const scene of SCENES) {
+for (const scene of DRAWS === 'pictures' ? SCENES : []) {
   test(`media ${scene.name}`, { options: { motion: 'off', ...scene.options } }, async ($, on) => {
     seat(on, scene.deck ?? DEMO, scene.snap ?? DEMO_SNAP, scene.dotnet ?? null)
     const mount = () => $.ui.mount({ ...pane(scene.cols, scene.placement ?? 'dock'), surface: scene.surface ?? 'terminal' })
@@ -223,7 +227,7 @@ for (const scene of SCENES) {
       ui = await mount()
     }
     const tree = await ui.drawn()
-    if (scene.surface) expect([`MEDIA ${scene.name}`, ...(await encodeTree(ui, tree))]).toEqual([])
+    if (scene.surface) expect([`MEDIA ${scene.name}`, ...encoded(await filled(ui, tree))]).toEqual([])
     const lines = layOut(tree, { fg: '', bg: '', bold: false }, scene.cols)
     expect([`MEDIA ${scene.name}`, ...lines.map(encodeLine)]).toEqual([])
   })

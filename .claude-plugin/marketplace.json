@@ -1,7 +1,7 @@
 {
   "name": "wavedeck",
   "metadata": {
-    "description": "Wavedeck: a quiet live dashboard beside your Claude Code chat."
+    "description": "Wavedeck: a live pane beside your Claude Code chat."
   },
   "owner": {
     "name": "Vitalii Boiko"
@@ -10,7 +10,7 @@
     {
       "name": "wavedeck",
       "source": "./",
-      "description": "Context, limits, agents, permission checks, git and the computer in one calm pane, plus Codex and dotnet tests where you use them."
+      "description": "Know whether your Claude limit lasts until its reset, and when Claude is waiting for you: a live pane beside your chat, in the terminal and the desktop app."
     }
   ]
 }
