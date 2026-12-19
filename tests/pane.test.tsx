@@ -7,7 +7,11 @@ import { widthOf } from '../hooks/row'
 
 type Kit = Parameters<TestBody>[0]
 type Surface = 'terminal' | 'desktop' | 'vscode' | 'mobile'
-const SURFACES: Surface[] = ['terminal', 'desktop', 'vscode', 'mobile']
+/** Where the pane is rows of characters in a frame, counted in cells. */
+const FRAMED: Surface[] = ['terminal', 'vscode', 'mobile']
+/** Drawn as cards; what is said of every surface holds for them too. */
+const CARDS: Surface[] = ['desktop']
+const SURFACES: Surface[] = [...FRAMED, ...CARDS]
 
 const engine = (on: On) => {
   const clock = mock.clock(on)
@@ -165,19 +169,20 @@ const mountAt = ($: Kit, cols: number, surface: Surface, placement: 'dock' | 'in
 
 // ---------------------------------------------------------------- surfaces and widths
 
-test('a fresh session draws on every surface and width, with the legend in the frame', async ($, on) => {
+test('a fresh session draws on every surface and width, with the switches once and no legend', async ($, on) => {
   engine(on)
   for (const surface of SURFACES) {
     for (const cols of [24, 30, 40, 64, 86, 120, 125, 170]) {
       const ui = await mountAt($, cols, surface)
       expect([surface, cols, (await ui.find({ text: /Computer/ })) !== undefined]).toEqual([surface, cols, true])
-      expect([surface, cols, (await ui.find({ key: 'legend' })) !== undefined]).toEqual([surface, cols, true])
+      const keys = (await ui.findAll({ type: 'Button' })).map(button => String(button.key))
+      expect([surface, cols, keys.filter(key => key.startsWith('switch-')).sort(), keys.includes('legend')]).toEqual([surface, cols, ['switch-notifications', 'switch-sound'], false])
       await ui.unmount()
     }
   }
 })
 
-test('inline above the prompt, the pane is a summary of at most 8 rows, and has no legend', async ($, on) => {
+test('inline above the prompt, the pane is a summary of at most 8 rows, and has no switches', async ($, on) => {
   engine(on)
   const startAgent = agentList(on)
   on('tool.check', () => ({ decision: 'allow' }))
@@ -187,16 +192,17 @@ test('inline above the prompt, the pane is a summary of at most 8 rows, and has 
     const ui = await mountAt($, 80, surface, 'inline')
     const root = (await ui.drawn()) as { children?: unknown[] }
     expect((root.children ?? []).filter(Boolean).length <= 8).toBe(true)
-    expect(await ui.find({ key: 'legend' })).toBeUndefined()
+    expect(await ui.find({ key: 'switch-sound' })).toBeUndefined()
     await ui.unmount()
   }
 })
 
-test('every panel fits the pane at every width from 24 columns, on every surface and placement', { timeoutMs: 120_000 }, async ($, on) => {
+// Not on the desktop app: its cards are laid out in pixels, which the measure below does not know.
+test('every panel fits the pane at every width from 24 columns, on every surface of cells and placement', { timeoutMs: 120_000 }, async ($, on) => {
   await busySession($, on)
   const failures: string[] = []
   const check = async (label: string) => {
-    for (const surface of SURFACES) {
+    for (const surface of FRAMED) {
       for (let cols = 24; cols <= 40; cols += 1) {
         for (const placement of ['dock', 'inline'] as const) {
           const ui = await mountAt($, cols, surface, placement)
@@ -212,13 +218,8 @@ test('every panel fits the pane at every width from 24 columns, on every surface
     }
   }
   await check('busy')
-  // The legend open, as a press on its frame row does.
-  const opener = await mountAt($, 64, 'terminal')
-  await opener.press({ key: 'legend' })
-  await opener.unmount()
-  await check('legend open')
   // One line per panel and width that spills, the surface left out (they draw the same boxes).
-  expect([...new Set(failures.map(f => f.replace(/ (terminal|desktop|vscode|mobile) /, ' ')))]).toEqual([])
+  expect([...new Set(failures.map(f => f.replace(/ (terminal|vscode|mobile) /, ' ')))]).toEqual([])
 })
 
 const LANGUAGE_CASES = ['uk', 'zh-Hans'] as const
@@ -234,10 +235,6 @@ for (const language of LANGUAGE_CASES) {
         await ui.unmount()
       }
     }
-    const opener = await mountAt($, 64, 'terminal')
-    await opener.press({ key: 'legend' })
-    for (const s of spillsOf(await opener.drawn(), 64)) failures.push(`legend 64: ${s}`)
-    await opener.unmount()
     expect(failures).toEqual([])
   })
 }
@@ -256,7 +253,6 @@ for (const language of LANGUAGE_CASES) {
     const leaks = new Set<string>()
     for (const cols of [64, 120]) {
       const ui = await mountAt($, cols, 'terminal')
-      await ui.press({ key: 'legend' })
       for (const word of textOf(await ui.drawn()).match(/[A-Za-z]{3,}/g) ?? []) if (!NOT_WORDS.test(word) && !isSessionWord(word)) leaks.add(word)
       await ui.unmount()
     }
@@ -264,22 +260,20 @@ for (const language of LANGUAGE_CASES) {
   })
 }
 
-// ---------------------------------------------------------------- the legend, its key, /clear
+// ---------------------------------------------------------------- /clear
 
-test('the legend opens from the frame, closes again, and a /clear folds it', async ($, on) => {
-  engine(on)
+test('a /clear folds the open row', async ($, on) => {
   on('session.end', (_$, e) => ({ sessionId: e.sessionId }))
+  await busySession($, on)
   const ui = await mountAt($, 64, 'terminal')
-  expect(await ui.find({ text: /^Legend\s*$/ })).toBeUndefined()
-  await ui.press({ key: 'legend' })
-  expect(await ui.find({ text: /^Legend\s*$/ })).toBeDefined()
-  await ui.press({ key: 'legend' })
-  expect(await ui.find({ text: /^Legend\s*$/ })).toBeUndefined()
-  await ui.press({ key: 'legend' })
+  const row = (await ui.findAll({ type: 'Button' })).map(button => String(button.key)).find(key => !key.startsWith('switch-'))!
+  expect(await ui.find({ key: `more-${row}-0` })).toBeUndefined()
+  await ui.press({ key: row })
+  expect(await ui.find({ key: `more-${row}-0` })).toBeDefined()
   await ui.unmount()
   await $.session.end({ reason: 'clear', sessionId: 's' } as never)
   const after = await mountAt($, 64, 'terminal')
-  expect(await after.find({ text: /^Legend\s*$/ })).toBeUndefined()
+  expect(await after.find({ key: `more-${row}-0` })).toBeUndefined()
   await after.unmount()
 })
 
@@ -425,14 +419,12 @@ const clientModules = async (ui: { findAll: (query: { type: string }) => Promise
   )
 
 // The kit cannot raise `ui.fault` (the host does), so a fault on one surface is covered by its key alone (below).
-test('the lights run on every surface while the main thread works, and rest when it is done', async ($, on) => {
+test('the lights run on the frame while the main thread works, and rest when it is done', async ($, on) => {
   await busySession($, on)
   await $.turn.start({ text: 'and once more', turnId: 'B2' })
-  for (const surface of ['terminal', 'desktop'] as const) {
-    const ui = await mountAt($, 86, surface)
-    expect([surface, (await clientModules(ui)).filter(m => m === 'wave.tsx').length > 0]).toEqual([surface, true])
-    await ui.unmount()
-  }
+  const working = await mountAt($, 86, 'terminal')
+  expect((await clientModules(working)).filter(m => m === 'wave.tsx').length > 0).toBe(true)
+  await working.unmount()
   await $.turn.complete({ answer: '', durationMs: 5, isAborted: false, turnId: 'B2', reason: 'answer' })
   const rest = await mountAt($, 86, 'terminal')
   expect((await clientModules(rest)).filter(m => m === 'wave.tsx')).toEqual([])
@@ -442,7 +434,7 @@ test('the lights run on every surface while the main thread works, and rest when
 test('with motion off everything is drawn still', { options: { motion: 'off' } }, async ($, on) => {
   await busySession($, on)
   await $.turn.start({ text: 'and once more', turnId: 'B2' })
-  for (const surface of ['terminal', 'desktop'] as const) {
+  for (const surface of SURFACES) {
     for (const cols of [40, 86, 140]) {
       const ui = await mountAt($, cols, surface)
       expect([surface, cols, await clientModules(ui)]).toEqual([surface, cols, []])
@@ -457,9 +449,9 @@ test("a surface module's fault key is the same for the hook's path, either separ
   expect(faultKey('terminal', 'hooks/reveal.tsx')).not.toBe(faultKey('desktop', 'hooks/reveal.tsx'))
 })
 
-test('the panels sit in the monospaced face on every surface', async ($, on) => {
+test('the panels ask for the monospaced face wherever they are rows of characters', async ($, on) => {
   await busySession($, on)
-  for (const surface of ['terminal', 'desktop'] as const) {
+  for (const surface of FRAMED) {
     for (const cols of [64, 140]) {
       const ui = await mountAt($, cols, surface)
       const tree = await ui.drawn()
@@ -498,11 +490,6 @@ test(
     await looks('running')
     await $.turn.complete({ answer: '', durationMs: 5, isAborted: false, turnId: 'B1', reason: 'answer' })
     await looks('rest')
-    // With the legend and a row unfolded.
-    const opener = await mountAt($, 64, 'terminal')
-    await opener.press({ key: 'legend' })
-    await opener.unmount()
-    await looks('rest, legend open')
     expect(failures).toEqual([])
   },
 )
@@ -514,52 +501,29 @@ test(
     await busySession($, on)
     const reached: string[] = []
     let drawnPanes = 0
-    for (const isLegendOpen of [false, true]) {
-      if (isLegendOpen) {
-        const opener = await mountAt($, 64, 'terminal')
-        await opener.press({ key: 'legend' })
-        await opener.unmount()
-      }
-      for (const cols of [48, 64, 84, 119, 160]) {
-        for (let rows = 8; rows <= 80; rows += 1) {
-          const ui = await $.ui.mount({
-            ...pane(cols),
-            props: { ...pane(cols).props, scroll: { offset: 0, bodyRows: rows } },
-            surface: 'terminal',
-          })
-          const text = textOf(await ui.drawn())
-          drawnPanes += 1
-          if (text.includes('too low for the rest')) reached.push(`${isLegendOpen ? 'legend ' : ''}${cols}x${rows}`)
-          await ui.unmount()
-        }
+    for (const cols of [48, 64, 84, 119, 160]) {
+      for (let rows = 8; rows <= 80; rows += 1) {
+        const ui = await $.ui.mount({
+          ...pane(cols),
+          props: { ...pane(cols).props, scroll: { offset: 0, bodyRows: rows } },
+          surface: 'terminal',
+        })
+        const text = textOf(await ui.drawn())
+        drawnPanes += 1
+        if (text.includes('too low for the rest')) reached.push(`${cols}x${rows}`)
+        await ui.unmount()
       }
     }
-    expect([drawnPanes, reached]).toEqual([2 * 5 * 73, []])
+    expect([drawnPanes, reached]).toEqual([5 * 73, []])
   },
 )
 
 test('inline above the prompt only a heading line and up to 7 rows are drawn, at full width, with no sides or bottom', async ($, on) => {
   await busySession($, on)
-  for (const placement of ['inline', 'widget'] as const) {
-    const ui = await $.ui.mount({ ...pane(80), props: { ...pane(80).props, placement }, surface: 'terminal' })
-    const tree = await ui.drawn()
-    const text = textOf(tree)
-    expect(heightOf(tree) <= 8).toBe(true)
-    expect(/[╭╮╰╯├┤]/.test(text)).toBe(false)
-    expect(spillsOf(tree, 80)).toEqual([])
-    await ui.unmount()
-  }
-})
-
-test('a widget on the desktop app keeps to the rows it is given and is drawn still', async ($, on) => {
-  await busySession($, on)
-  for (const bodyRows of [3, 5, 8]) {
-    const base = pane(64)
-    const ui = await $.ui.mount({ ...base, props: { ...base.props, placement: 'widget', scroll: { offset: 0, bodyRows } }, surface: 'desktop' })
-    const tree = await ui.drawn()
-    expect([bodyRows, heightOf(tree) <= bodyRows, spillsOf(tree, 64), (await ui.findAll({ type: 'Client' })).length]).toEqual([bodyRows, true, [], 0])
-    await ui.unmount()
-  }
+  const ui = await mountAt($, 80, 'terminal', 'inline')
+  const tree = await ui.drawn()
+  expect([heightOf(tree) <= 8, /[╭╮╰╯├┤]/.test(textOf(tree)), spillsOf(tree, 80)]).toEqual([true, false, []])
+  await ui.unmount()
 })
 
 test('a blank row stands under the alerts where the pane has air, and the agents say whose they are', async ($, on) => {

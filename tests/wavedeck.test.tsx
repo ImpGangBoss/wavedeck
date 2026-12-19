@@ -17,15 +17,17 @@ import { zhHans } from '../hooks/text/zh-Hans'
 import { cellsOf } from '../hooks/bars'
 import { activity, chartRows, logTrend, tallChart, trendOf } from '../hooks/charts'
 import { gridOf, planOf } from '../hooks/grid'
-import { lastLogRows, legendRows, logItem, logItems } from '../hooks/legend'
+import { lastLogRows, logItem, logItems } from '../hooks/log'
 import { agoWord, limitNow, recentFact, recentRate } from '../hooks/limits'
 import { lightAt, lineOf, placeOf, roundOf, waveOf } from '../hooks/live'
 import { COLORS, GLYPH, ICON, PALETTES, setLook, SIGN_SETS } from '../hooks/look'
 import { machineItem, machineRows } from '../hooks/machine'
 import { checkItem, dotnetRun, testItem } from '../hooks/results'
-import { cut, fitRow, flow, hhmm, isLive, lengthOf, padLeft, padTo, RED_FROM, seg as piece, shortenRow, widthOf, wrap } from '../hooks/row'
-import { gridParts } from '../hooks/frame'
+import { cut, fitRow, hhmm, isLive, lengthOf, padLeft, padTo, RED_FROM, seg as piece, shortenRow, widthOf, wrap } from '../hooks/row'
 import { contextItem, contextOf, gitItem, minutesLeft, sessionRows, working } from '../hooks/session'
+import { BOXED_BUTTONS } from '../hooks/cards/boxed'
+import { paint } from '../hooks/pane'
+import { gridParts } from '../hooks/webview'
 
 const GB = 1024 ** 3
 const NOW = 1_797_000_000_000
@@ -402,21 +404,6 @@ test('a wide pane draws two panels, each section once', async ($, on) => {
   }
 })
 
-test('the legend opens from the frame and closes again', async ($, on) => {
-  seat(on, DECK, reading(25))
-  for (const columns of [62, 160]) {
-    for (const isThere of [true, false]) {
-      let ui = await $.ui.mount(pane(columns))
-      await ui.press({ key: 'legend' })
-      await ui.unmount()
-      ui = await $.ui.mount(pane(columns))
-      expect([columns, isThere, await has(ui, /^Legend $/)]).toEqual([columns, isThere, isThere])
-      expect([columns, isThere, await unfolds(ui, 'legend', /goes up and down/)]).toEqual([columns, isThere, isThere])
-      await ui.unmount()
-    }
-  }
-})
-
 test('a bar fills its cells at every level and shows any level above zero', () => {
   for (const glyph of ['━', '\u{F04D}']) {
     for (const width of [0, 1, 4, 9, 24]) {
@@ -429,15 +416,12 @@ test('a bar fills its cells at every level and shows any level above zero', () =
   }
 })
 
-test('the grid and the legend keep inside every width', () => {
+test('the grid keeps inside every width', () => {
   for (let width = 20; width <= 260; width += 1) {
     const grid = gridOf(width)
     const rowWidth = 11 + grid.barWidth + 5 + (grid.hasDetails ? 13 : 0)
     expect([width, rowWidth <= grid.half, grid.isTwo ? 2 * grid.half + 4 <= width : grid.half === width]).toEqual([width, true, true])
-    if (width >= 40)
-      for (const legendRow of legendRows(width, '12 min')) expect([width, lengthOf(legendRow) <= width]).toEqual([width, true])
   }
-  expect(flow([[{ text: 'ab', color: '' }], [{ text: 'cd', color: '' }], [{ text: 'ef', color: '' }]], 7).map(lengthOf)).toEqual([7, 2])
 })
 
 test('a tall chart fills its box and shows calm loads too', () => {
@@ -830,10 +814,6 @@ test('without Unity, Codex, tests, git, a graphics card or a commit charge nothi
       .join('\n')
     expect([width, /codex|unity|windows|test|commit|vram|gpu/i.test(text)]).toEqual([width, false])
     expect([width, text.includes('RAM')]).toEqual([width, true])
-    for (const hasCodex of [true, false]) {
-      const legend = legendRows(width, '', hasCodex).map(plain).join('\n')
-      expect([width, hasCodex, /codex/i.test(legend), legend.includes('└')]).toEqual([width, hasCodex, hasCodex, hasCodex])
-    }
   }
   const grid = gridOf(100)
   for (const scenario of SCENARIOS) {
@@ -1069,7 +1049,7 @@ test('with Codex, Unity, tests and git missing nothing speaks of them, down to 2
   seat(on, AT_REST, POOR_SNAP)
   for (const surface of ['terminal', 'vscode'] as const) {
     for (const columns of [24, 40, 62, 100, 160]) {
-      let ui = await $.ui.mount({ ...pane(columns), surface })
+      const ui = await $.ui.mount({ ...pane(columns), surface })
       const isHead = await has(ui, /^Wavedeck ?$/)
       expect([
         surface,
@@ -1079,10 +1059,6 @@ test('with Codex, Unity, tests and git missing nothing speaks of them, down to 2
         isHead ? [] : (await ui.findAll({ type: 'Text' })).map((t: any) => t.text).slice(0, 40),
       ]).toEqual([surface, columns, true, false, []])
       if (surface === 'vscode') expect([columns, (await ui.findAll({ type: 'Client' })).length]).toEqual([columns, 0])
-      await ui.press({ key: 'legend' })
-      await ui.unmount()
-      ui = await $.ui.mount({ ...pane(columns), surface })
-      expect([surface, columns, await has(ui, /codex|unity|windows/i)]).toEqual([surface, columns, false])
       await ui.unmount()
     }
   }
@@ -1151,14 +1127,8 @@ test('stopped, paused and compiling are calm, a dialog and failed calls are red'
   expect(failedCalls.map(piece => !isLive(piece) && piece.color)).toEqual([COLORS.bad])
 })
 
-test('the legend names Codex and its child agents only where Codex exists', () => {
-  const text = (hasCodex: boolean) => legendRows(100, '', hasCodex).map(plain).join('\n')
-  expect([/Codex/.test(text(true)), text(true).includes('agent of the run above')]).toEqual([true, true])
-  expect([/Codex/.test(text(false)), text(false).includes('agent of the run above')]).toEqual([false, false])
-})
-
-/** The legend and the switches are the frame's buttons, not rows'. */
-const isFrames = (key: string) => key === 'legend' || key.startsWith('switch-')
+/** The switches are the frame's buttons, not rows'. */
+const isFrames = (key: string) => key.startsWith('switch-')
 
 const POINTER_CASES = [
   ['with everything', DECK, reading(25)],
@@ -1465,15 +1435,15 @@ test('on VS Code, whose face is proportional, each section stands in a box the s
   const look = async (surface: string): Promise<[number, boolean, boolean]> => {
     const ui = await $.ui.mount({ ...pane(83), surface })
     const tree = JSON.stringify(await ui.drawn())
-    const legend = await ui.find({ type: 'Button', key: 'legend' })
+    const toggle = await ui.find({ type: 'Button', key: 'switch-sound' })
     await ui.unmount()
     const boxes = (tree.match(/"borderStyle":"round"/g) ?? []).length
     const corners = /[╭╮╰╯├┤]/.test(tree)
-    return [boxes, corners, legend !== undefined]
+    return [boxes, corners, toggle !== undefined]
   }
-  const [boxes, corners, legend] = await look('vscode')
-  // Wavedeck, agents, Codex, Unity, Computer and Log, each in its own box; the legend stays a button under them.
-  expect([boxes >= 5, corners, legend]).toEqual([true, false, true])
+  const [boxes, corners, hasSwitches] = await look('vscode')
+  // Wavedeck, agents, Codex, Unity, Computer and Log, each in its own box; the switches stand under them.
+  expect([boxes >= 5, corners, hasSwitches]).toEqual([true, false, true])
   expect([(await look('terminal'))[0], (await look('terminal'))[2]]).toEqual([0, true])
 })
 
@@ -1740,33 +1710,6 @@ test('every area of the catalogue is translated: no language borrows a word of t
   expect([borrowed(uk), borrowed(zhHans), Object.keys(uk).length, Object.keys(zhHans).length]).toEqual([[], [], Object.keys(en).length, Object.keys(en).length])
 })
 
-test('on the desktop app a run of signs stands in cells of its own, words stay text, and the pane still fits', async ($, on) => {
-  const logs: string[] = []
-  on('ui.log', (_: any, e: any) => (logs.push(String(e.text)), { value: undefined }))
-  seat(on, DECK, reading(25))
-  const ui = await $.ui.mount({ ...pane(83), surface: 'desktop' })
-  let celled = 0
-  const loose: string[] = []
-  const walk = (node: any, inCell: boolean) => {
-    if (!node || typeof node !== 'object') return
-    if (node.type === 'Text') {
-      const text = (node.children ?? []).filter((c: unknown) => typeof c === 'string').join('')
-      if (inCell) celled += 1
-      else if (/[◔⧖⊞■⚑▣≡]/u.test(text) && !/[\p{L}\p{N}]/u.test(text)) loose.push(text)
-      return
-    }
-    const isCell = node.type === 'Box' && node.props?.width === 1
-    for (const child of node.children ?? []) walk(child, isCell)
-  }
-  walk(await ui.drawn(), false)
-  // Claude Code before 2.1.352 takes no Box inside a Button: there the signs stay text, said once in the log, and the pane
-  // still draws whole. From 2.1.352 on, the version the desktop app 19.39161.1 bundles, they stand in cells.
-  const isText = logs.some(text => /signs drawn as text/.test(text))
-  expect([await has(ui, /Context/), await has(ui, /75%/), await has(ui, /could not draw/)]).toEqual([true, true, false])
-  expect(isText ? [celled, loose.length > 0] : [celled > 20, loose]).toEqual(isText ? [0, true] : [true, []])
-  await ui.unmount()
-})
-
 test('the details of Cost list the turns before the last, newest first, each by the time it ended', async ($, on) => {
   const past = (minutesAgo: number, durationMs: number, edits: number, costDelta: number | null) => ({
     endedAt: NOW - minutesAgo * MIN,
@@ -1796,4 +1739,72 @@ test('the details of Cost list the turns before the last, newest first, each by 
   // The last turn under its own name, then the one before it and the one before that; the last is not listed twice.
   expect([last >= 0, before > last, older > before, oldest > older, again]).toEqual([true, true, true, true, -1])
   await ui.unmount()
+})
+
+
+/** The light of the cards, told from the running agents' dots, which pulse, by the outline it goes round. */
+const isLight = (source: string) => /animation:/.test(source) && source.includes('pathLength')
+/** The sources of the pictures that move. */
+const movingPictures = async (ui: any) =>
+  (await ui.findAll({ type: 'Svg' })).map((svg: any) => String(svg.props?.source)).filter((source: string) => /animation:/.test(source))
+
+test('on the desktop app each button that holds a Box holds exactly one, or before 2.1.352 text alone, said once in the log', async ($, on) => {
+  const logs: string[] = []
+  on('ui.log', (_: any, e: any) => (logs.push(String(e.text)), { value: undefined }))
+  seat(on, DECK, reading(25))
+  for (const columns of [24, 52, 83, 150]) {
+    const ui = await $.ui.mount({ ...pane(columns), surface: 'desktop' })
+    expect([columns, await has(ui, /could not draw/), await has(ui, /Context/)]).toEqual([columns, false, true])
+    const buttons = await ui.findAll({ type: 'Button' })
+    const boxes = buttons.map((button: any) => (button.children ?? []).filter((child: any) => child?.type === 'Box').length)
+    const isText = logs.some(line => /only the name of a row is its button/.test(line))
+    expect([columns, buttons.length > 0, boxes.some((count: number) => count > 1), boxes.includes(1)]).toEqual([columns, true, false, !isText])
+    await ui.unmount()
+  }
+  expect(logs.filter(line => /only the name of a row is its button/.test(line)).length <= 1).toBe(true)
+})
+
+test('on the desktop app the light is a picture that moves only while Claude works', async ($, on) => {
+  const deck: Record<string, unknown> = { ...DECK }
+  seat(on, deck, reading(25))
+  const count = async () => {
+    const ui = await $.ui.mount({ ...pane(83), surface: 'desktop' })
+    const found = (await movingPictures(ui)).filter(isLight).length
+    await ui.unmount()
+    return found
+  }
+  expect(await count()).toBe(1)
+  Object.assign(deck, AT_REST)
+  expect(await count()).toBe(0)
+})
+
+test('on the desktop app the light goes on when the moving part of the frame has faulted, and rests with motion off', async () => {
+  const engine = { clock: { now: async () => NOW }, state: { get: async ({ key }: { key: string }) => ({ value: key === 'open' ? { shape: 'open-2', value: { row: null } } : DECK[key], version: 1 }) } }
+  const elements = { Box: 'Box', Text: 'Text', Svg: 'Svg', Button: 'Button', Client: 'Client' }
+  const svgs = (node: any): string[] => (!node || typeof node !== 'object' ? [] : [...(node.type === 'Svg' ? [String(node.props?.source)] : []), ...(node.children ?? []).flat(9).flatMap(svgs)])
+  const lights = async (isStill: boolean) => {
+    const env = { isStill, faulted: new Set(['desktop:wave.tsx', BOXED_BUTTONS]), press: () => undefined }
+    return svgs(await paint(engine as any, { ...pane(83), surface: 'desktop' }, elements as any, env as any)).filter(isLight).length
+  }
+  expect([await lights(false), await lights(true)]).toEqual([1, 0])
+})
+
+test('on the desktop app a widget is drawn still, at any of its heights', async ($, on) => {
+  seat(on, DECK, reading(25))
+  for (const bodyRows of [3, 5, 8]) {
+    const base = pane(64)
+    const ui = await $.ui.mount({ ...base, surface: 'desktop', props: { ...base.props, placement: 'widget', scroll: { offset: 0, bodyRows } } })
+    expect([bodyRows, await has(ui, /could not draw/), (await ui.findAll({ type: 'Client' })).length, (await movingPictures(ui)).length]).toEqual([bodyRows, false, 0, 0])
+    await ui.unmount()
+  }
+})
+
+test('on the desktop app a press on a row unfolds it and the next one folds it', async ($, on) => {
+  const mine = seat(on, DECK, reading(25))
+  for (const row of ['context', null]) {
+    const ui = await $.ui.mount({ ...pane(83), surface: 'desktop' })
+    await ui.press({ key: 'context' })
+    expect((mine.open as any).value).toEqual({ row })
+    await ui.unmount()
+  }
 })

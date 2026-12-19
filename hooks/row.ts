@@ -1,3 +1,4 @@
+import type { Face } from './face'
 import { TEXT, LABEL, QUIET, COLORS } from './look'
 
 export type Ink = string
@@ -15,8 +16,9 @@ export type Live = {
 
 export type Row = (Seg | Live)[]
 
-/** A row and what a press unfolds under it. `more` is null where the row already says everything; then it is no button. */
-export type Item = { key: string; row: Row; more: (() => (Row | string)[]) | null; block?: Block }
+/** A row and what a press unfolds under it. `more` is null where the row already says everything; then it is no button.
+ * `face` is what the row says, for a surface that draws it and does not write it in cells. */
+export type Item = { key: string; row: Row; more: (() => (Row | string)[]) | null; block?: Block; face?: Face }
 
 type Block = { id: string; isFirst: boolean; isLast: boolean }
 
@@ -333,16 +335,6 @@ export const dotted = (parts: Row[], room: number): Row => {
     joined = longer
   }
   return joined
-}
-
-export const flow = (parts: Row[], room: number): Row[] => {
-  const rows: Row[] = []
-  for (const part of parts) {
-    const last = rows[rows.length - 1]
-    if (last && lengthOf(last) + 3 + lengthOf(part) <= room) last.push(seg('   '), ...part)
-    else rows.push([...part])
-  }
-  return rows
 }
 
 export const present = (items: (Item | null)[]) => items.filter((item): item is Item => item !== null)

@@ -1,5 +1,6 @@
 import type { TestRun } from '../types'
 import type { Deck } from './deck'
+import type { ChecksFace, TestFace } from './face'
 import { TEXT, LABEL, QUIET, TRACK, GOOD, ICON, GLYPH, COLORS } from './look'
 import type { Grid } from './grid'
 import { when } from './limits'
@@ -60,15 +61,28 @@ const checkOf = (verdict: string): CheckLook => (checks() as Record<string, Chec
 
 const totalOf = (totals: Totals) => totals.rule + totals.cleared + totals.ask + totals.deny
 
+/** What needs a look. */
 const checkWords = ({ ask, deny }: Totals): Seg[] => [
-  ...(ask > 0 ? [seg(`  ${tr().results.asks(ask)}`, COLORS.warn)] : []),
-  ...(deny > 0 ? [seg(`  ${tr().results.deniedCount(deny)}`, COLORS.bad)] : []),
+  ...(ask > 0 ? [seg(tr().results.asks(ask), COLORS.warn)] : []),
+  ...(deny > 0 ? [seg(tr().results.deniedCount(deny), COLORS.bad)] : []),
 ]
+
+const checksFace = (deck: Deck, totals: Totals): ChecksFace => {
+  const allowed = totals.rule + totals.cleared
+  const isKnown = (verdict: string): verdict is keyof Totals => verdict in totals
+  return {
+    kind: 'checks',
+    name: tr().results.allowedName,
+    totals,
+    recent: deck.gate.recent.map(({ verdict }) => ({ ink: checkOf(verdict).color, verdict: isKnown(verdict) ? verdict : 'rule' })),
+    words: [...checkWords(totals).map((word): Row => [word]), ...(allowed > 0 ? [[seg(tr().results.allowedCount(allowed), QUIET)]] : [])],
+  }
+}
 
 /** What was allowed stands where the percents of the rows above stand; what waits or was denied keeps its words, the strip gives way. */
 const checkStrip = (deck: Deck, width: number, barWidth: number): Seg[] => {
   const totals = checksOf(deck)
-  const words = checkWords(totals)
+  const words = checkWords(totals).map(word => ({ ...word, text: `  ${word.text}` }))
   const room = Math.max(0, Math.min(barWidth, width - 5 - lengthOf(words)))
   // How many were allowed is in the details: the strip shows them, the words what needs a look.
   const counts = words
@@ -102,6 +116,7 @@ export const checkItem = (deck: Deck, width: number, grid: Grid): Item | null =>
     key: 'checks',
     row: [...lead(ICON.checks, tr().results.allowedName, totals.ask > 0 ? COLORS.warn : GOOD), ...checkStrip(deck, width - LEAD_WIDTH, grid.barWidth)],
     more: () => [tally(tallied, width - 4), ...recent],
+    face: checksFace(deck, totals),
   }
 }
 
@@ -168,6 +183,15 @@ const endWidth = (tier: Shown) => END_WIDTH * (Number(tier.took) + Number(tier.w
 const middleWidth = (table: Tallied[][], tier: Shown) =>
   columnWidths(table, tier.words).reduce((sum, width) => sum + width, 0) - (endWidth(tier) > 0 ? 0 : COUNT_GAP)
 
+/** A count carries the colour its mark has in the row. */
+const testFace = (run: TestRun): TestFace => {
+  const { passed, failed, skipped, seconds, at } = run
+  const counts = countsOf(run)
+    .filter(({ amount, isKept }) => amount > 0 || isKept)
+    .map(({ amount, word, color }): Row => [seg(String(amount), color, true), seg(` ${word}`, QUIET)])
+  return { kind: 'test', name: flat(run.name), passed, failed, skipped, seconds, at, counts }
+}
+
 /** `runs` are all the rows of the table. A number is never cut: where the counts do not fit, the name gives way, then leaves. */
 export const testItem = (run: TestRun, now: number, width: number, runs: TestRun[] = [run]): Item => {
   const table = runs.map(countsOf)
@@ -193,6 +217,7 @@ export const testItem = (run: TestRun, now: number, width: number, runs: TestRun
   return {
     key: `test-${run.name}`,
     more: rowsOrNull(testMore(run, now, tier)),
+    face: testFace(run),
     row: [
       sign(`test-${run.name}-${run.at}`, ICON.tests, signColor, 'flash'),
       seg(` ${name}`, LABEL),

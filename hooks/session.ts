@@ -1,6 +1,7 @@
 import type { Snap, Trend } from '../types'
 import type { Deck } from './deck'
-import { TEXT, LABEL, QUIET, CLAUDE, GOOD, ICON, COLORS, moon } from './look'
+import type { StatusFace } from './face'
+import { TEXT, QUIET, CLAUDE, GOOD, ICON, COLORS } from './look'
 import { budget, pairOf } from './bars'
 import type { Grid } from './grid'
 import { cacheShare, contextFill, waitWords } from './core'
@@ -10,6 +11,7 @@ import {
   cut,
   dotted,
   fact,
+  flat,
   hhmm,
   lead,
   LEAD_WIDTH,
@@ -24,7 +26,7 @@ import {
   usd,
   widthOf,
 } from './row'
-import type { Columns, Ink, Item, Row } from './row'
+import type { Columns, Item, Row } from './row'
 import { tr } from './text'
 
 export const modelName = (id: string) => {
@@ -34,39 +36,53 @@ export const modelName = (id: string) => {
   return `${family.charAt(0).toUpperCase()}${family.slice(1)} ${major}${minor ? `.${minor}` : ''}`
 }
 
-const turnTail = (deck: Deck, isShort: boolean): Row[] => {
+/** What the heading says beside the state, each in a piece of its own; a piece with nothing to say is empty. */
+const notesOf = (deck: Deck, isShort: boolean) => {
   const { isRunning } = deck.main
-  const turn = isRunning ? deck.turn : deck.receipt
-  if (!turn) return []
-  const cost = !isRunning && deck.receipt?.costDelta ? [[seg(`+${usd(deck.receipt.costDelta)}`, QUIET)]] : []
   const words = tr().session
-  return [
-    ...(turn.errors > 0 ? [[seg(isShort ? words.failed(turn.errors) : words.failedCalls(turn.errors), COLORS.bad)]] : []),
-    ...(turn.edits > 0 ? [[seg(words.edits(turn.edits), QUIET)]] : []),
-    ...cost,
-  ]
+  const turn = isRunning ? deck.turn : deck.receipt
+  const receipt = isRunning ? null : deck.receipt
+  // The main thread rests, but agents in the background may not: idle alone would say all is still.
+  const agents = isRunning ? 0 : deck.agents.filter(card => card.status === 'running').length
+  return {
+    background: agents > 0 ? [[seg(isShort ? words.running(agents) : words.agentsRunning(agents), TEXT)]] : [],
+    last: receipt ? [[seg(words.lastTurnTook(took(receipt.durationMs)), QUIET)]] : [],
+    failed: turn && turn.errors > 0 ? [[seg(isShort ? words.failed(turn.errors) : words.failedCalls(turn.errors), COLORS.bad)]] : [],
+    edits: turn && turn.edits > 0 ? [[seg(words.edits(turn.edits), QUIET)]] : [],
+    cost: receipt?.costDelta ? [[seg(`+${usd(receipt.costDelta)}`, QUIET)]] : [],
+  }
 }
 
-/** While the session waits on the person the heading says so in the colour of a warning, with how long it has waited. */
-const waitHeading = (waiting: NonNullable<Deck['main']['waiting']>, now: number, isShort: boolean): Row[] => {
-  const time: Row = [seg(' '), clock('wait', waiting.since, now, took(now - waiting.since + 60_000).length, COLORS.warn)]
-  const what = waitWords(waiting.on).short
-  return [[sign('wait', ICON.pending, COLORS.warn), seg(' '), seg(isShort ? tr().session.waits : tr().session.waitsForYou, COLORS.warn), ...time], [seg(what, TEXT)]]
+/** The state of the main thread and its colour. While the session waits on the person it says so in the colour of a warning. */
+const stateOf = (deck: Deck, isShort: boolean): Omit<StatusFace, 'notes'> => {
+  const { waiting, isRunning } = deck.main
+  const words = tr().session
+  if (waiting) return { state: 'waiting', word: isShort ? words.waits : words.waitsForYou, ink: COLORS.warn, since: waiting.since }
+  if (!isRunning) return { state: 'idle', word: words.idle, ink: QUIET, since: null }
+  return { state: 'working', word: words.working, ink: GOOD, since: deck.turn.startedAt > 0 ? deck.turn.startedAt : null }
+}
+
+const waitNote = (waiting: NonNullable<Deck['main']['waiting']>): Row => [seg(waitWords(waiting.on).short, TEXT)]
+
+/** What the heading says, for a surface that draws it: the words in the order of their weight. */
+export const statusOf = (deck: Deck, _now: number): StatusFace => {
+  const { background, last, failed, edits, cost } = notesOf(deck, false)
+  const { waiting } = deck.main
+  return { ...stateOf(deck, false), notes: waiting ? [waitNote(waiting)] : [...failed, ...background, ...edits, ...last, ...cost] }
 }
 
 const turnHeading = (deck: Deck, now: number, isShort: boolean): Row[] => {
-  if (deck.main.waiting) return waitHeading(deck.main.waiting, now, isShort)
-  const words = tr().session
-  if (!deck.main.isRunning) {
-    const last = deck.receipt ? [[seg(words.lastTurnTook(took(deck.receipt.durationMs)), QUIET)]] : []
-    // The main thread rests, but agents in the background may not: idle alone would say all is still.
-    const agents = deck.agents.filter(card => card.status === 'running').length
-    const background = agents > 0 ? [[seg(isShort ? words.running(agents) : words.agentsRunning(agents), TEXT)]] : []
-    return [[seg(`${ICON.idle} ${words.idle}`, QUIET)], ...background, ...last, ...turnTail(deck, isShort)]
+  const { state, word, ink, since } = stateOf(deck, isShort)
+  if (state === 'idle') {
+    const { background, last, failed, edits, cost } = notesOf(deck, isShort)
+    return [[seg(`${ICON.idle} ${word}`, ink)], ...background, ...last, ...failed, ...edits, ...cost]
   }
-  const since = deck.turn.startedAt
-  const time: Row = since > 0 ? [seg(' '), clock('turn', since, now, took(now - since + 60_000).length, GOOD)] : []
-  return [[sign('turn', ICON.running, GOOD), seg(' '), seg(words.working, GOOD, true), ...time], ...turnTail(deck, isShort)]
+  const key = state === 'waiting' ? 'wait' : 'turn'
+  const time: Row = since !== null ? [seg(' '), clock(key, since, now, took(now - since + 60_000).length, ink)] : []
+  const head: Row = [sign(key, state === 'waiting' ? ICON.pending : ICON.running, ink), seg(' '), seg(word, ink, state === 'working'), ...time]
+  if (deck.main.waiting) return [head, waitNote(deck.main.waiting)]
+  const { failed, edits } = notesOf(deck, isShort)
+  return [head, ...failed, ...edits]
 }
 
 export const working = (deck: Deck, now: number, room: number): Row => {
@@ -132,10 +148,10 @@ export const contextItem = (deck: Deck, grid: Grid, trend?: Trend): Item | null 
     : [fact(words.free, words.freeTokens(tokens(Math.max(0, room - used))))]
   return {
     key: 'context',
-    row: budget(
+    ...budget(
       {
         key: 'context',
-        icon: moon(context.pct),
+        icon: 'context',
         name: words.context,
         pct: context.pct,
         details: pairOf(tokens(used), tokens(room)),
@@ -175,7 +191,7 @@ export const gitItem = (place: Place, room: number): Item | null => {
   ].filter(part => part.amount > 0)
   const worded = dotted(
     parts.map(part => [seg(String(part.amount), TEXT), seg(` ${part.word}`, QUIET)]),
-    999,
+    Infinity,
   )
   const signed = parts.flatMap((part, i): Row => [seg(`${i > 0 ? '  ' : ''}${part.sign}`, QUIET), seg(String(part.amount), TEXT)])
   const summary = words.uncommitted(place.changed, place.new)
@@ -193,16 +209,22 @@ export const gitItem = (place: Place, room: number): Item | null => {
       : []
   const lines: (Row | string)[] = [...uncommitted, ...unpushed, ...(ahead > 0 && place.upstream ? [fact(words.pushesTo, place.upstream)] : [])]
   const clean = place.ahead === null ? words.allCommitted : words.allPushed
-  const summaryRow = parts.length === 0 ? [seg(clean, QUIET)] : lengthOf(worded) <= room ? worded : signed
-  return { key: 'git', row: [...lead(ICON.git, words.git), ...summaryRow], more: rowsOrNull(lines) }
+  const whole = parts.length === 0 ? [seg(clean, QUIET)] : worded
+  const summaryRow = parts.length === 0 || lengthOf(worded) <= room ? whole : signed
+  return {
+    key: 'git',
+    row: [...lead(ICON.git, words.git), ...summaryRow],
+    more: rowsOrNull(lines),
+    face: { kind: 'fact', icon: 'git', name: words.git, value: whole },
+  }
 }
 
 /** Limits come with each response of this session; past this, other sessions may have used more meanwhile. */
 const STALE_LIMITS_MS = 10 * 60_000
 
 const limitIcon = (name: string, lengthMs: number) => {
-  if (name === SPEND) return ICON.cost
-  return lengthMs > 24 * HOUR ? ICON.days : ICON.hours
+  if (name === SPEND) return 'cost'
+  return lengthMs > 24 * HOUR ? 'days' : 'hours'
 }
 
 /** `lengthMs` 0: a window of no known length, the gateway's spend limit, with no pace to measure. */
@@ -226,13 +248,14 @@ const limitItem = (deck: Deck, grid: Grid, now: number, name: string, lengthMs: 
   return {
     key,
     more: rowsOrNull([...lines, ...asOf, ...note]),
-    row: budget(
+    ...budget(
       {
         key,
         icon: limitIcon(name, lengthMs),
         name: limitLabel(name),
         pct: reading.pct,
         details,
+        isQuiet: reading.isReset || isStale,
         own: CLAUDE,
         mark: lengthMs > 0 ? passed(reading.resetsAt, lengthMs, now) : null,
       },
@@ -275,7 +298,8 @@ const costItem = (deck: Deck, room: number, now: number): Item | null => {
   const { costUsd } = deck.usage
   const words = tr().session
   if (costUsd === null && deck.main.steps === 0) return null
-  const row: Row = [...lead(ICON.cost, words.cost), seg(costUsd !== null ? usd(costUsd) : '—', TEXT)]
+  const value = [seg(costUsd !== null ? usd(costUsd) : '—', TEXT)]
+  const row: Row = [...lead(ICON.cost, words.cost), ...value]
   const last = deck.receipt
   const lastTurn = last ? [fact(words.lastTurn, lastTurnWord(last))] : []
   // The turns before the last, newest first, each by the time it ended: where the session's cost and time went.
@@ -284,7 +308,12 @@ const costItem = (deck: Deck, room: number, now: number): Item | null => {
     .reverse()
     .map(turn => fact(hhmm(turn.endedAt), lastTurnWord(turn)))
   const session = deck.main.steps > 0 ? [fact(words.thisSession, words.sessionCost(usd(costUsd ?? 0), deck.main.steps))] : []
-  return { key: 'cost', row, more: moreOf(row, room + LEAD_WIDTH, [...session, ...lastTurn, ...earlier, ...cacheFacts(deck, now), ...modelFacts(deck)]) }
+  return {
+    key: 'cost',
+    row,
+    more: moreOf(row, room + LEAD_WIDTH, [...session, ...lastTurn, ...earlier, ...cacheFacts(deck, now), ...modelFacts(deck)]),
+    face: { kind: 'fact', icon: 'cost', name: words.cost, value },
+  }
 }
 
 /**
@@ -299,8 +328,14 @@ const placeItems = (snap: Snap | null, grid: Grid, isShort: boolean): (Item | nu
   const words = tr().session
   const projectFact = fact(words.project, place.root || place.folder)
   if (!place.branch) {
-    const project: Row = [...lead(ICON.project, words.project), seg(cut(place.folder, room))]
-    return [{ key: 'project', row: project, more: moreOf(project, grid.half, [place.root]) }, isShort ? null : gitItem(place, room)]
+    const row: Row = [...lead(ICON.project, words.project), seg(cut(place.folder, room))]
+    const project: Item = {
+      key: 'project',
+      row,
+      more: moreOf(row, grid.half, [place.root]),
+      face: { kind: 'fact', icon: 'project', name: words.project, value: [seg(flat(place.folder))] },
+    }
+    return [project, isShort ? null : gitItem(place, room)]
   }
   const star = isShort && isDirty(place) ? [seg(ICON.dirty, TEXT, true)] : []
   const branch: Row = [...lead(ICON.branch, words.branch), seg(cut(place.branch, room - 1)), ...star]
@@ -309,7 +344,13 @@ const placeItems = (snap: Snap | null, grid: Grid, isShort: boolean): (Item | nu
     projectFact,
     ...(place.lastCommit ? [fact(words.lastCommit, place.lastCommit)] : []),
   ]
-  return [{ key: 'branch', row: branch, more: rowsOrNull(branchLines) }, isShort ? null : gitItem(place, room)]
+  const item: Item = {
+    key: 'branch',
+    row: branch,
+    more: rowsOrNull(branchLines),
+    face: { kind: 'fact', icon: 'branch', name: words.branch, value: [seg(flat(place.branch)), ...star] },
+  }
+  return [item, isShort ? null : gitItem(place, room)]
 }
 
 /** The limits by name, for the strip above the prompt: each is null where Claude Code has not reported it. */

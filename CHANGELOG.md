@@ -1,5 +1,18 @@
 # Changelog
 
+## 0.16.0
+
+Wavedeck has a look of its own in Claude's desktop app, and the terminal's pane is calmer.
+
+- **Cards in the desktop app.** The frame of characters fell apart there: parts of a row stood one under the other. The app now gets rounded cards: rings for the context and the limits, smooth charts, its own icons and text, in a dark and a light palette, down to a minimised pane. The light runs round the first card while Claude works and rests with `motion` off.
+- **The whole row is the button** in the desktop app from Claude Code 2.1.352, and lights up from edge to edge; before that its name is.
+- **Charts from 0 to 100%.** The tall charts of the processor and the graphics card share one scale. A peak that is over is no longer red: only a load that is high now is.
+- **A warning has a sign,** not only a colour: what is high shows `!` in the place of its icon.
+- **The legend is gone.** The pane says in words what it can, and the README the rest. The bottom of the frame keeps the switches.
+- **Easier to read:** quiet words are lighter in the dark palette, and yellow stands further from red in the light one.
+- **Chinese:** the permission checks are named 权限, and a reset's day and time are no longer cut.
+- **A new icon:** a card filled by a wave, as full as a limit.
+
 ## 0.15.2
 
 - **`engines` is out of plugin.json again**: the gallery at statuslin.es takes no plugin that has it. Wavedeck still needs Claude Code 2.1.333 or later; an older build says that its hooks module did not load, and Troubleshooting in the README says what to check.

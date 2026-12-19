@@ -8,6 +8,7 @@ export const results = {
   allowedName: 'Allowed',
   asks: (amount: number) => `${amount} asks you`,
   deniedCount: (amount: number) => `${amount} denied`,
+  allowedCount: (amount: number) => `${amount} allowed`,
   passed: 'passed',
   failed: 'failed',
   skipped: 'skipped',

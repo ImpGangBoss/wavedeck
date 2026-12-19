@@ -4,8 +4,6 @@ import { pluralFor } from '../plural'
 const plural = pluralFor('uk')
 
 export const frame: Catalogue['frame'] = {
-  legend: 'легенда',
-  hideLegend: 'приховати легенду',
   notify: 'сповіщення',
   sound: 'звук',
   off: (word: string) => `${word} вимкнено`,

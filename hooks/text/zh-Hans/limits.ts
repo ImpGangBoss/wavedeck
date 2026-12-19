@@ -7,7 +7,8 @@ export const limits: Catalogue['limits'] = {
   sevenDays: '7天',
   spend: '支出',
   ended: '已结束，此后尚无新读数',
-  dayTime: (day: number, time: string) => `${DAYS[day]} ${time}`,
+  /** No space: a reset time with its arrow has 11 cells, and the day alone takes four. */
+  dayTime: (day: number, time: string) => `${DAYS[day]}${time}`,
   /** Month and day as numbers: a date column holds 7 cells, and 12月18日 would take 10. */
   date: (month: number, day: number) => `${month + 1}/${day}`,
   minutes: (amount: number) => `${amount}分钟`,

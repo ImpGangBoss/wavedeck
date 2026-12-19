@@ -4,7 +4,7 @@ import { TEXT, ICON, COLORS } from './look'
 import { HOUR, limitLabel, limitMore, limitNow, limitName, spanOf, SPEND } from './limits'
 import { isTight, programs } from './machine'
 import { testMore } from './results'
-import { adds, flat, hhmm, padTo, rowsOrNull, seg, size, took, widthOf } from './row'
+import { adds, flat, padTo, rowsOrNull, seg, size, widthOf } from './row'
 import type { Item, Row, Seg } from './row'
 import { contextOf, minutesLeft, paceFact } from './session'
 import { tr } from './text'
@@ -157,6 +157,7 @@ export const alertItems = (deck: Deck, snap: Snap | null, runs: TestRun[], now: 
     const row = badge(item, longest, isShort)
     const saying = adds(row, width, [textOf(item)]) ? [textOf(item)] : []
     const details = adds(row, width, item.more) ? item.more : []
-    return { key: `alert-${item.id}`, row, more: rowsOrNull([...saying, ...details]) }
+    const face: Item['face'] = { kind: 'alert', head: flat(item.head), tail: item.tail, isWarning: item.isWarning ?? false }
+    return { key: `alert-${item.id}`, row, more: rowsOrNull([...saying, ...details]), face }
   })
 }

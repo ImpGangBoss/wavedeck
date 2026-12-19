@@ -2,10 +2,8 @@ import { pluralFor } from '../plural'
 
 const plural = pluralFor('en')
 
-/** The pane's frame: its bottom line, the legend's button and the switches. */
+/** The pane's frame: the switches on its bottom line. */
 export const frame = {
-  legend: 'legend',
-  hideLegend: 'hide legend',
   notify: 'notify',
   sound: 'sound',
   /** A switch that is off: `sound off`. */

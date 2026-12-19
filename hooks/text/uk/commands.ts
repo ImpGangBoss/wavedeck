@@ -13,5 +13,4 @@ export const commands: Catalogue['commands'] = {
   couldNotDraw: (reason: string) => `Не вдалося відобразити Wavedeck: ${reason}`,
   moreRunning: (amount: number) => `+${amount} ${plural(amount, { one: 'працює', other: 'працюють' })}`,
   tooLow: 'вікно замале для решти',
-  legend: 'Легенда',
 }

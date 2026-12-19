@@ -11,6 +11,7 @@ export const results: Catalogue['results'] = {
   allowedName: 'Дозволи',
   asks: (amount: number) => `${amount} ${plural(amount, { one: 'питає вас', other: 'питають вас' })}`,
   deniedCount: (amount: number) => `${amount} відхилено`,
+  allowedCount: (amount: number) => `${amount} дозволено`,
   passed: 'пройдено',
   failed: 'провалено',
   skipped: 'пропущено',

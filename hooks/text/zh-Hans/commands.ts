@@ -9,5 +9,4 @@ export const commands: Catalogue['commands'] = {
   couldNotDraw: (reason: string) => `Wavedeck 无法绘制：${reason}`,
   moreRunning: (amount: number) => `另有 ${amount} 个运行中`,
   tooLow: '窗口太矮，放不下其余内容',
-  legend: '图例',
 }

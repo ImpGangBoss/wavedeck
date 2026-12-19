@@ -1,4 +1,5 @@
-import { TEXT, QUIET, TRACK, COMPUTER, GLYPH, lookOf } from './look'
+import type { GaugeFace, IconName } from './face'
+import { TEXT, QUIET, TRACK, COMPUTER, GLYPH, ICON, lookOf, moon } from './look'
 import type { Grid } from './grid'
 import { lead, merged, mix, RED_FROM, seg, shade } from './row'
 import type { Ink, Live, Row, Seg } from './row'
@@ -80,41 +81,63 @@ export const barsPicture = (cells: BarCell[]) => {
   return `<svg xmlns="http://www.w3.org/2000/svg" width="${cells.length * 100}" height="8" viewBox="0 0 ${cells.length} 8" preserveAspectRatio="none">${columns}</svg>`
 }
 
-export const skyline = (values: number[], top: number, color: (value: number) => Ink): Row => {
-  const cells = values.map((value): [Seg, BarCell] => {
+export const skyline = (values: number[], top: number, color: (value: number, index: number) => Ink): Row => {
+  const cells = values.map((value, index): [Seg, BarCell] => {
     if (value <= 0) return [seg('▁', TRACK), { fill: 1 / 8, color: TRACK }]
     const level = Math.min(LEVELS.length - 1, Math.floor((value / Math.max(top, 1)) * LEVELS.length))
-    return [seg(LEVELS[level] ?? '▇', color(value)), { fill: (level + 1) / 8, color: color(value) }]
+    const ink = color(value, index)
+    return [seg(LEVELS[level] ?? '▇', ink), { fill: (level + 1) / 8, color: ink }]
   })
   return [barsOf(values.join(','), cells.map(([, cell]) => cell), cells.map(([still]) => still))]
 }
 
 type Bar = {
   key: string
-  icon: string
+  icon: IconName & (keyof typeof ICON | 'context')
   name: string
   pct: number
   details: Row
+  /** The details whole, for the face, where the row draws a chart in their place or pads them. */
+  words?: Row
+  isQuiet?: boolean
   own: Ink
   mark?: number | null
   warn?: number
   bad?: number
 }
 
-export const bar = (
+/** A gauge both ways from one spec: the row in cells, and what it says. */
+type Gauge = { row: Row; face: GaugeFace }
+
+const bar = (
   glyph: string,
-  { key, icon, name, pct, details, own, mark = null, warn = WARN_FROM, bad = RED_FROM }: Bar,
+  { key, icon, name, pct, details, words = details, isQuiet, own, mark = null, warn = WARN_FROM, bad = RED_FROM }: Bar,
   grid: Grid,
-): Row => {
+): Gauge => {
   const percent = Math.round(pct)
+  const ink = shade(percent, own, warn, bad)
   const gauge = grid.barWidth > 0 ? [barOf(key, glyph, percent, grid.barWidth, own, mark, warn, bad)] : []
   const tail = grid.hasDetails && details.length > 0 ? [seg('  '), ...details] : []
-  return [
-    ...lead(icon, name, shade(percent, own, warn, bad)),
-    ...gauge,
-    seg(`${percent}%`.padStart(5), shade(percent, TEXT, warn, bad), true),
-    ...tail,
-  ]
+  return {
+    row: [
+      // A warning has a sign of its own: not every eye tells its colour.
+      ...lead(ink !== own ? ICON.alert : icon === 'context' ? moon(pct) : ICON[icon], name, ink),
+      ...gauge,
+      seg(`${percent}%`.padStart(5), shade(percent, TEXT, warn, bad), true),
+      ...tail,
+    ],
+    face: {
+      kind: 'gauge',
+      icon,
+      name,
+      pct: clampPercent(percent),
+      own,
+      ink,
+      mark: mark === null ? null : clampPercent(mark),
+      detail: words,
+      ...(isQuiet ? { isQuiet } : {}),
+    },
+  }
 }
 
 /** What runs out is yellow only when it is used faster than time goes: 80 % of a limit near its end is no trouble. */
@@ -123,8 +146,6 @@ export const budget = (spec: Bar, grid: Grid) => {
   return bar(GLYPH.square, { ...spec, warn: spec.warn || (isOnPace ? 90 : WARN_FROM) }, grid)
 }
 
-/** `key` stays the same in every language; it is the name where the name is no word (CPU). */
-export const load = (name: string, icon: string, pct: number, details: Row, grid: Grid, key = name) =>
-  bar('━', { key, icon, name, pct, details, own: COMPUTER }, grid)
+export const load = (spec: Omit<Bar, 'own'>, grid: Grid) => bar('━', { ...spec, own: COMPUTER }, grid)
 
 export const pairOf = (used: string, total: string): Row => [seg(used, TEXT), seg(` / ${total}`, QUIET)]

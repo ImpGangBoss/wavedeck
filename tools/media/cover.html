@@ -1,0 +1,36 @@
+<!doctype html>
+<meta charset="utf-8">
+<!-- The README's cover, filled in by make.py: both looks of the pane side by side, at one size of text, cut only by the bottom edge. -->
+<style>
+  @font-face { font-family: Mono; src: url("{regular}") }
+  @font-face { font-family: Mono; font-weight: 700; src: url("{bold}") }
+  * { margin: 0; box-sizing: border-box }
+  body {
+    position: relative; width: 1600px; height: 900px; overflow: hidden; color: #f7efe5; font-family: Mono, monospace;
+    background:
+      radial-gradient(900px 620px at 92% -8%, #4a3d63, #4a3d6300 70%),
+      radial-gradient(900px 600px at -6% 108%, #3b2a33, #3b2a3300 70%),
+      #171513;
+  }
+  /* The picture of the sign has room for its glow: the card itself is 720 of 1024, from 152. */
+  .mark { position: absolute; left: 50px; top: 28px; width: 156px }
+  h1 { position: absolute; left: 212px; top: 60px; font-size: 88px; line-height: 1; letter-spacing: -.03em }
+  p { position: absolute; right: 72px; top: 62px; color: #cbbfb3; font-size: 29px; line-height: 1.5; text-align: right }
+  .look { position: absolute; top: 210px; bottom: 0; width: 716px }
+  .look.terminal { left: 72px }
+  .look.desktop { right: 72px }
+  .name { height: 38px; padding-left: 12px; color: #a99c90; font-size: 20px; line-height: 26px }
+  .name::before { content: ""; display: inline-block; width: 9px; height: 9px; margin: 0 10px 3px 0; border-radius: 5px; background: #b7a0e8 }
+  .desktop .name::before { background: #63bcc4 }
+  .window {
+    height: 100%; overflow: hidden; border: 1px solid #ffffff1f; border-radius: 20px;
+    box-shadow: 0 30px 80px #000a, 0 4px 18px #0007;
+  }
+  .terminal .window { padding: 8px 8px 0; background: #262626 }
+  .window img { display: block; width: 100% }
+</style>
+<img class="mark" src="{mark}">
+<h1>Wavedeck</h1>
+<p>Your Claude Code session<br>at a glance, beside the chat.</p>
+<div class="look terminal"><div class="name">in the terminal</div><div class="window"><img src="{terminal}"></div></div>
+<div class="look desktop"><div class="name">in the desktop app</div><div class="window"><img src="{desktop}"></div></div>

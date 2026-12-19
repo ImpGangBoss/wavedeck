@@ -1,11 +1,12 @@
 import type { Codex, CodexRun, Unity } from '../types'
-import type { Card } from './deck'
-import { TEXT, LABEL, QUIET, TRACK, CODEX, GOOD, ICON, COLORS, lookOf } from './look'
+import type { Card, Deck } from './deck'
+import type { HeadFace } from './face'
+import { TEXT, LABEL, QUIET, TRACK, CLAUDE, CODEX, GOOD, ICON, COLORS, lookOf } from './look'
 import { budget } from './bars'
 import type { Grid } from './grid'
 import { agoWord, limitMore, limitNow, passed, resets, spanOf } from './limits'
 import { clock, sign } from './live'
-import { adds, cut, dotted, fact, flat, hhmm, lengthOf, padTo, rowsOrNull, seg, tokens, took, widthOf } from './row'
+import { adds, cut, dotted, fact, flat, hhmm, lead, lengthOf, padTo, rowsOrNull, seg, tokens, took, widthOf } from './row'
 import type { Columns, Ink, Item, Row } from './row'
 import { modelName } from './session'
 import { tr } from './text'
@@ -194,7 +195,8 @@ export const jobItem = (job: Job, table: Table, now: number): Item => {
   ]
   // The title is no news where the row shows it whole.
   const more = job.more().filter(line => adds(row, lengthOf(row), [line]))
-  return { key: `job-${job.id}`, row, more: rowsOrNull(more) }
+  const { id, state, depth, startedAt, endedAt, contextTokens } = job
+  return { key: `job-${id}`, row, more: rowsOrNull(more), face: { kind: 'job', id, name: job.name, state, depth, startedAt, endedAt, contextTokens } }
 }
 
 export const codexRows = (codex: Codex, now: number, grid: Grid): Columns => {
@@ -204,19 +206,21 @@ export const codexRows = (codex: Codex, now: number, grid: Grid): Columns => {
     const lengthMs = limit.minutes * 60_000
     const reported: Row[] = limit.at ? [fact(words.reported, words.ago(agoWord(now - limit.at)))] : []
     const key = `codex-${limit.minutes}`
+    const isOld = limit.at !== undefined && now - limit.at > STALE_LIMIT_MS
     const details = reading.isReset ? [seg(words.reset, QUIET)] : resets(reading.resetsAt, now)
     const more = reading.isReset
       ? [fact(words.window, tr().limits.ended), ...reported]
       : [...limitMore(reading.pct, reading.resetsAt, lengthMs, now), ...reported]
     return {
       key,
-      row: budget(
+      ...budget(
         {
           key,
-          icon: limit.minutes > MINUTES_PER_DAY ? ICON.days : ICON.hours,
+          icon: limit.minutes > MINUTES_PER_DAY ? 'days' : 'hours',
           name: spanOf(limit.minutes),
           pct: reading.pct,
           details,
+          isQuiet: reading.isReset || isOld,
           own: CODEX,
           mark: passed(reading.resetsAt, lengthMs, now),
         },
@@ -228,16 +232,15 @@ export const codexRows = (codex: Codex, now: number, grid: Grid): Columns => {
   return { left: first ? [first] : [], right: second ? [second] : [] }
 }
 
-export const codexState = (codex: Codex, running: number, room: number, now: number): Row => {
+export const codexHead = (codex: Codex, running: number, now: number): HeadFace => {
   const reportedAt = Math.max(0, ...codex.limits.map(limit => limit.at ?? 0))
   const words = tr().agents
   const old: Row[] = reportedAt > 0 && now - reportedAt > STALE_LIMIT_MS ? [[seg(words.limitsOld(agoWord(now - reportedAt)), QUIET)]] : []
   const activity = running > 0 ? seg(tr().common.running(running), GOOD) : seg(words.idle, QUIET)
-  return dotted(
-    [[activity], ...old, ...(codex.model ? [[seg(codex.model, QUIET)]] : []), ...(codex.effort ? [[seg(codex.effort, QUIET)]] : [])],
-    room,
-  )
+  return { notes: [[activity], ...old, ...(codex.model ? [[seg(codex.model, QUIET)]] : []), ...(codex.effort ? [[seg(codex.effort, QUIET)]] : [])] }
 }
+
+export const codexState = (codex: Codex, running: number, room: number, now: number): Row => dotted(codexHead(codex, running, now).notes, room)
 
 const WAITING_STATES = ['ready', 'dialog', 'not responding', 'paused']
 
@@ -252,10 +255,19 @@ const stateWord = (state: string) => {
   return Object.prototype.hasOwnProperty.call(states, state) ? (states[state] ?? state) : state
 }
 
-const unityText = (unity: Unity) =>
-  unity.state === 'dialog'
-    ? ` ${tr().agents.waitsForAnswer}`
-    : ` ${stateWord(unity.state)}${unity.detail ? ` ${cut(unity.detail, 20)}` : ''}`
+const unityText = (unity: Unity, detail: string) =>
+  unity.state === 'dialog' ? tr().agents.waitsForAnswer : `${stateWord(unity.state)}${detail ? ` ${detail}` : ''}`
+
+/** What stands beside the editor's state. */
+const unityNotes = (unity: Unity): Row[] => [
+  ...(unity.errors > 0 ? [] : [[seg(tr().agents.noErrors, QUIET)]]),
+  ...(unity.scene ? [[seg(unity.scene, QUIET), ...(unity.isDirty ? [seg(ICON.dirty, TEXT, true)] : [])]] : []),
+]
+
+export const unityHead = (unity: Unity): HeadFace =>
+  unity.state === 'closed'
+    ? { notes: [[seg(tr().agents.closed, QUIET)]] }
+    : { notes: [[seg(unityText(unity, flat(unity.detail)), unityColor(unity.state))], ...unityNotes(unity)] }
 
 export const unityState = (unity: Unity, room: number): Row => {
   if (unity.state === 'closed') return [seg(`${ICON.idle} ${tr().agents.closed}`, QUIET)]
@@ -264,12 +276,22 @@ export const unityState = (unity: Unity, room: number): Row => {
   const stateSign = isWaiting
     ? seg(unity.state === 'paused' ? ICON.paused : ICON.running, color)
     : sign('unity', ICON.running, color, unity.state === 'playing' ? 'breathe' : 'spin')
-  return dotted(
-    [
-      [stateSign, seg(unityText(unity), color)],
-      ...(unity.errors > 0 ? [] : [[seg(tr().agents.noErrors, QUIET)]]),
-      ...(unity.scene ? [[seg(unity.scene, QUIET), ...(unity.isDirty ? [seg(ICON.dirty, TEXT, true)] : [])]] : []),
-    ],
-    room,
-  )
+  return dotted([[stateSign, seg(` ${unityText(unity, cut(unity.detail, 20))}`, color)], ...unityNotes(unity)], room)
+}
+
+const ADVISOR_NAME_WIDTH = 12
+
+/** The advisor by the label set for it; the default label is said in the pane's language. */
+const advisorName = (label?: string) =>
+  label && label.toLowerCase() !== 'advisor' ? flat(`${label.charAt(0).toUpperCase()}${label.slice(1).toLowerCase()}`) : tr().sections.advisor
+
+export const advisorItem = (deck: Deck, label?: string): Item[] => {
+  const { consults, lastAdvice } = deck.architect
+  if (consults.length === 0) return []
+  const isThinking = consults.some(consult => consult.endAt === null)
+  const advice = isThinking ? tr().sections.thinking : flat(lastAdvice) || tr().sections.onCall
+  const name = advisorName(label)
+  const value = [seg(advice, QUIET)]
+  const row = [...lead(ICON.advisor, cut(name, ADVISOR_NAME_WIDTH), isThinking ? CLAUDE : QUIET), ...value]
+  return [{ key: 'advisor', row, more: () => [advice], face: { kind: 'fact', icon: 'advisor', name, value } }]
 }

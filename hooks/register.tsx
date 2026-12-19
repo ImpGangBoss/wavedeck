@@ -1,9 +1,9 @@
 import type { EngineInterface, Register } from 'claude-code'
 
+import { BOXED_BUTTONS } from './cards/boxed'
 import { collect, refreshStatus, resetAll } from './collect'
 import { faultKey, parseConfig } from './core'
 import { chooseLanguage, tr } from './text'
-import { SIGN_CELLS } from './frame'
 import { FONT_HELP } from './font'
 import { noteFocus } from './notify'
 import { openPane, paint, PANE } from './pane'
@@ -104,11 +104,11 @@ export const register: Register = (on, options) => {
       try {
         return await paint($, e, els, env)
       } catch (error) {
-        // Claude Code before 2.1.352 takes no Box inside a Button: there the signs of a row stay text, as on the terminal.
+        // Claude Code before 2.1.352 takes no Box inside a Button: there a row's name alone is the button, and the cards draw whole.
         const reason = error instanceof Error ? error.message : String(error)
-        if (e.surface !== 'desktop' || !/not <Box>/.test(reason) || faulted.has(SIGN_CELLS)) throw error
-        faulted.add(SIGN_CELLS)
-        $.ui.log('wavedeck: signs drawn as text: this Claude Code takes no Box inside a Button')
+        if (e.surface !== 'desktop' || !/not <Box>/.test(reason) || faulted.has(BOXED_BUTTONS)) throw error
+        faulted.add(BOXED_BUTTONS)
+        $.ui.log('wavedeck: only the name of a row is its button: this Claude Code takes no Box inside a Button')
         return await paint($, e, els, env)
       }
     } catch (error) {

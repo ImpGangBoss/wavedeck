@@ -1,17 +1,20 @@
 import type { TestRun } from '../types'
-import { codexRows, codexState, jobItem, unityState, withLastChildren } from './agents'
+import { advisorItem, codexRows, codexState, jobItem, unityState, withLastChildren } from './agents'
 import type { Job } from './agents'
 import { activity, logTrend, spanWord } from './charts'
-import { TITLE, headRoom, inside, isLabelOnly, isLoose, line, pieces } from './frame'
-import type { Head, Panel } from './frame'
+import { TITLE } from './drawing'
+import type { Head, Panel } from './drawing'
+import { headRoom, inside, line } from './frame'
 import { machineItem, machineRows } from './machine'
 import { checkItem, checksOf, testItem } from './results'
-import { lastLogRows, logItems } from './legend'
+import { lastLogRows, logItems } from './log'
+import { isLoose, pieces } from './pieces'
 import { sessionRows, working } from './session'
 import { CLAUDE, CODEX, COMPUTER, EDGE, GOOD, ICON, LABEL, lookOf, QUIET, TEXT, TRACK, UNITY } from './look'
-import { cut, dotted, fitRow, flat, isLive, lead, lengthOf, seg, wrap } from './row'
+import { dotted, fitRow, flat, isLive, lead, lengthOf, seg, wrap } from './row'
 import type { Columns, Item, Row, Seg } from './row'
 import { tr } from './text'
+import { isLabelOnly } from './webview'
 
 export type Name = 'deck' | 'agents' | 'codex' | 'unity' | 'computer' | 'log'
 
@@ -152,18 +155,6 @@ const runningJobRows = (panel: Panel, jobs: Job[]) => withLastChildren(jobs.filt
 const axis = (panel: Panel, isShown: boolean): Row[] =>
   isShown && panel.table.lane > 0 ? [[seg(tr().sections.last(spanWord(panel.table, panel.drawing.now)), QUIET)]] : []
 
-/** The advisor by the label set for it; the default label is said in the pane's language. */
-const advisorName = (label?: string) => (label && label.toLowerCase() !== 'advisor' ? cut(`${label.charAt(0).toUpperCase()}${label.slice(1).toLowerCase()}`, 12) : tr().sections.advisor)
-
-const advisorItem = (panel: Panel): Item[] => {
-  const { architect } = panel.drawing.deck
-  if (architect.consults.length === 0) return []
-  const isThinking = architect.consults.some(consult => consult.endAt === null)
-  const advice = isThinking ? tr().sections.thinking : flat(architect.lastAdvice) || tr().sections.onCall
-  const name = advisorName(panel.drawing.env.advisorLabel)
-  return [{ key: 'advisor', row: [...lead(ICON.advisor, name, isThinking ? CLAUDE : QUIET), seg(advice, QUIET)], more: () => [advice] }]
-}
-
 const deckSection = (panel: Panel): Section => {
   const { drawing, grid } = panel
   const { deck, snap, now } = drawing
@@ -172,7 +163,7 @@ const deckSection = (panel: Panel): Section => {
   const isBeside = grid.isTwo && rows.left.length < rows.right.length
   const strip = checkItem(deck, isBeside ? grid.half : panel.innerWidth, grid)
   const session: Columns = isBeside && strip ? { ...rows, left: [...rows.left, strip] } : rows
-  const extra: Item[] = [...(strip && !isBeside ? [strip] : []), ...advisorItem(panel)]
+  const extra: Item[] = [...(strip && !isBeside ? [strip] : []), ...advisorItem(drawing.deck, drawing.env.advisorLabel)]
   const short: Columns = {
     left: session.left.slice(0, 3),
     right: grid.isTwo ? sessionRows(deck, snap, now, grid, true).right.slice(0, 3) : [],

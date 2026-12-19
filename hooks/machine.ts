@@ -1,17 +1,15 @@
 import type { Snap } from '../types'
 import { TEXT, LABEL, QUIET, COMPUTER, ICON, COLORS } from './look'
 import { barOf, load, pairOf } from './bars'
-import { chart, cpuMore, gpuMore, heatOf } from './charts'
+import { chart, cpuMore, gpuMore, gpuNotes, heatOf } from './charts'
 import type { Grid } from './grid'
 import {
   cut,
   DETAILS_WIDTH,
   dotted,
-  isLive,
   moreOf,
   fact,
   lead,
-  LEAD_WIDTH,
   lengthOf,
   padLeft,
   padTo,
@@ -65,10 +63,10 @@ const diskRows = (disks: Disk[]): Row[] => {
 }
 
 /** `key` names the row the same in every language. */
-const pairItem = (key: string, name: string, icon: string, pair: Pair | null | undefined, more: (Row | string)[], grid: Grid): Item | null => {
+const pairItem = (key: string, name: string, icon: 'ram' | 'vram', pair: Pair | null | undefined, more: (Row | string)[], grid: Grid): Item | null => {
   if (!pair) return null
-  const row = load(name, icon, (pair[0] / pair[1]) * 100, pairOf(size(pair[0]), tr().machine.gigabytes(size(pair[1]))), grid, key)
-  return { key, row, more: moreOf(row, grid.half, more) }
+  const gauge = load({ key, name, icon, pct: (pair[0] / pair[1]) * 100, details: pairOf(size(pair[0]), tr().machine.gigabytes(size(pair[1]))) }, grid)
+  return { key, ...gauge, more: moreOf(gauge.row, grid.half, more) }
 }
 
 const disksItem = (disks: Disk[], width: number): Item | null => {
@@ -87,7 +85,16 @@ const disksItem = (disks: Disk[], width: number): Item | null => {
       ...(isLong ? [] : [seg(` ${words.gb}`, QUIET)]),
     ]
   }
-  return { key: 'disks', row: lengthOf(rowOf(true)) <= width ? rowOf(true) : rowOf(false), more: () => diskRows(disks) }
+  return {
+    key: 'disks',
+    row: lengthOf(rowOf(true)) <= width ? rowOf(true) : rowOf(false),
+    more: () => diskRows(disks),
+    face: {
+      kind: 'disks',
+      name: words.free,
+      disks: disks.map(disk => ({ letter: disk.letter, free: words.gigabytes(size(disk.free)), ink: shade(usedPercent(disk), TEXT, RED_FROM) })),
+    },
+  }
 }
 
 const processorItems = (snap: Snap, grid: Grid): (Item | null)[] => {
@@ -97,7 +104,7 @@ const processorItems = (snap: Snap, grid: Grid): (Item | null)[] => {
       ? null
       : {
           key: 'CPU',
-          row: load('CPU', ICON.cpu, snap.cpu, trend ? chart(trend.cpu, trend.n, DETAILS_WIDTH) : [], grid),
+          ...load({ key: 'CPU', name: 'CPU', icon: 'cpu', pct: snap.cpu, details: trend ? chart(trend.cpu, trend.n, DETAILS_WIDTH) : [], words: [] }, grid),
           more: rowsOrNull(cpuMore(snap)),
         }
   if (!gpu) return [cpu, null]
@@ -107,7 +114,7 @@ const processorItems = (snap: Snap, grid: Grid): (Item | null)[] => {
     cpu,
     {
       key: 'GPU',
-      row: load('GPU', ICON.gpu, gpu.pct, [temperature, ...gpuChart], grid),
+      ...load({ key: 'GPU', name: 'GPU', icon: 'gpu', pct: gpu.pct, details: [temperature, ...gpuChart], words: dotted(gpuNotes(gpu), Infinity) }, grid),
       more: rowsOrNull(gpuMore(snap, { temp: grid.hasDetails, power: false })),
     },
   ]
@@ -129,8 +136,8 @@ export const machineRows = (snap: Snap, grid: Grid, hasCharts = false): Columns 
     ...(isDiskShort ? [] : diskRows(snap.disks)),
     ...programs(snap),
   ]
-  const ram = pairItem('RAM', 'RAM', ICON.ram, snap.ram, ramMore, grid)
-  const vram = isVramShort ? pairItem('VRAM', 'VRAM', ICON.vram, vramPair, [freeFact(vramPair)], grid) : null
+  const ram = pairItem('RAM', 'RAM', 'ram', snap.ram, ramMore, grid)
+  const vram = isVramShort ? pairItem('VRAM', 'VRAM', 'vram', vramPair, [freeFact(vramPair)], grid) : null
   const disks = isDiskShort ? disksItem(snap.disks, grid.half) : null
   if (hasCharts) return { left: present([ram]), right: present([vram, disks]) }
   return { left: present([ram, disks]), right: present([...processorItems(snap, grid), vram]) }

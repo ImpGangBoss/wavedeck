@@ -18,6 +18,8 @@ export const log = {
   /** A call the person or a rule refused, after what it was. */
   callDenied: (call: string) => `${call}  denied`,
   deniedByRule: (detail: string) => `denied by rule · ${detail}`,
+  /** The detail of a log row that names who wrote it. */
+  from: 'From',
   /** Who wrote a line, by its id: you, the main session, the permission gate and the engine. An agent goes by its own name. */
   who: { you: 'you', main: 'main', gate: 'gate', engine: 'engine', agent: 'agent' } as Record<string, string>,
 }

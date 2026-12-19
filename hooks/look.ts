@@ -15,14 +15,17 @@ type Role =
   | 'bad'
   | 'ink'
   | 'glint'
+  | 'card'
+  | 'rail'
 type Palette = Record<Role, string>
 
-/** The light set keeps the owner's hue and only deepens it to read on white: 4.5:1 for words, 3:1 for lines. */
+/** The light set keeps the owner's hue and only deepens it to read on white: 4.5:1 for words, 3:1 for lines. Its `warn` is as light
+ * as that allows: to an eye that does not tell red from green, only lightness keeps it apart from `bad`. */
 export const PALETTES: Record<Look['palette'], Palette> = {
   dark: {
     text: '#f7efe5',
     label: '#bcae9e',
-    quiet: '#8f8275',
+    quiet: '#9a8d80',
     edge: '#6b5e53',
     track: '#655950',
     claude: '#b7a0e8',
@@ -34,6 +37,8 @@ export const PALETTES: Record<Look['palette'], Palette> = {
     bad: '#ff7d74',
     ink: '#1c1714',
     glint: '#ffffff',
+    card: '#232120',
+    rail: '#3b3530',
   },
   light: {
     text: '#1c1714',
@@ -46,14 +51,17 @@ export const PALETTES: Record<Look['palette'], Palette> = {
     computer: '#2f5f9e',
     unity: '#4a4038',
     good: '#2a7a35',
-    warn: '#8a5a00',
+    warn: '#a06000',
     bad: '#b3261e',
     ink: '#ffffff',
     glint: '#1c1714',
+    card: '#f7f4f1',
+    rail: '#e2dad2',
   },
 }
 
-/** The colours in force. `ink` is what is written on a badge, `glint` the brightest point of a light. */
+/** The colours in force. `ink` is what is written on a badge, `glint` the brightest point of a light,
+ * `card` the ground of a card on the desktop app and `rail` the thin lines on it. */
 export const COLORS: Palette = { ...PALETTES.dark }
 export let {
   text: TEXT,
@@ -75,7 +83,6 @@ const NERD = {
   unity: '\u{F06AF}',
   computer: '\u{F0379}',
   log: '\u{F0279}',
-  legend: '\u{F02D6}',
   hours: '\u{F051F}',
   days: '\u{F0A33}',
   cost: '\u{F01C1}',
@@ -129,7 +136,6 @@ const PLAIN: typeof NERD = {
   unity: '◈',
   computer: '▣',
   log: '≡',
-  legend: '?',
   hours: '⧖',
   days: '⊞',
   cost: '$',

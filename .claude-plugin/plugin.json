@@ -1,6 +1,6 @@
 {
   "name": "wavedeck",
-  "version": "0.15.2",
+  "version": "0.16.0",
   "description": "A quiet live dashboard beside your chat: context, limits, agents, permission checks, git and the computer, plus Codex and dotnet tests where you use them",
   "author": {
     "name": "Vitalii Boiko"
@@ -67,7 +67,7 @@
     },
     "palette": {
       "title": "Palette",
-      "description": "Colours tuned for a dark or a light terminal background",
+      "description": "Colours tuned for a dark or a light background",
       "type": "string",
       "options": [
         "dark",
@@ -83,7 +83,7 @@
     },
     "notify": {
       "title": "Notify",
-      "description": "Tell you when Claude has waited on you for 15 seconds, by a notification and a chime; the pane's frame has a switch for each. waiting-and-done also when a turn of a minute or more ends",
+      "description": "Tell you when Claude has waited on you for 15 seconds, by a notification and a chime; the pane has a switch for each. waiting-and-done also when a turn of a minute or more ends",
       "type": "string",
       "options": [
         "waiting",

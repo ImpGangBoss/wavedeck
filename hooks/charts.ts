@@ -1,10 +1,11 @@
 import type { Snap, LogTrend, Trend } from '../types'
 import type { Line } from './deck'
+import type { ChartFace } from './face'
 import { TEXT, LABEL, QUIET, TRACK, CLAUDE, COMPUTER, ICON, COLORS } from './look'
 import { barsOf, skyline } from './bars'
 import type { BarCell } from './bars'
 import type { Grid } from './grid'
-import { fact, LEAD_WIDTH, lengthOf, merged, mix, padTo, rowsOrNull, seg, shade } from './row'
+import { fact, LEAD_WIDTH, lengthOf, mix, padTo, RED_FROM, rowsOrNull, seg, shade } from './row'
 import type { Columns, Ink, Item, Live, Row, Seg } from './row'
 import { tr } from './text'
 
@@ -46,18 +47,26 @@ const cellsOver = (values: number[], readingCount: number, width: number, per: n
   return Array.from({ length: width }, (_, index) => cells.get(newest - width + 1 + index) ?? null)
 }
 
-/** The top of a scale: the first quarter above every value, so that a calm load is still a landscape. */
+/** The top of a one-row chart: the first quarter above every value. A row has seven steps: on a scale to 100 a calm load would be
+ * a flat line, and the percent that compares it with its neighbour stands beside it. Tall charts go to 100, all of them. */
 const topOf = (values: (number | null)[]) =>
   Math.min(100, Math.max(25, Math.ceil(Math.max(0, ...values.map(value => value ?? 0)) / 25) * 25))
 
-const loadInk = (value: number) => mix(TRACK, value >= 90 ? COLORS.bad : COMPUTER, 0.7)
+const TALL_TOP = 100
+
+/** History is calm whatever it was: a peak that is over is no alarm, and the words say how high it got. */
+const historyInk = (strength = 0.7) => mix(TRACK, COMPUTER, strength)
+
+const isHot = (values: number[]) => nowOf(values) >= RED_FROM
+
+const nowOf = (values: number[]) => Math.round(values[values.length - 1] ?? 0)
 
 export const chart = (values: number[], readingCount: number, width: number): Row => {
   const cells = cellsOver(values, readingCount, width, READINGS_PER_CELL)
   return skyline(
     cells.map(value => (value === null ? 0 : Math.max(value, 1))),
     topOf(cells),
-    loadInk,
+    (_, index) => (index === width - 1 && isHot(values) ? COLORS.bad : historyInk()),
   )
 }
 
@@ -81,10 +90,16 @@ const historyOver = (values: number[], readingCount: number, width: number): (nu
   return cells.flatMap(value => Array.from({ length: wide }, () => value)).slice(-width)
 }
 
+/** As in a gauge's row: a warning has a sign of its own. */
+const headSign = (icon: string, now: number): Seg => {
+  const ink = shade(now, COMPUTER)
+  return seg(`${ink === COMPUTER ? icon : ICON.alert} `, ink)
+}
+
 const tallHeads = (icon: string, name: string, note: Row, now: number, highest: number, span: string, height: number): Row[] => {
   const under = (row: Row): Row => [seg('  '), ...row, seg(' '.repeat(Math.max(0, LEAD_WIDTH - 2 - lengthOf(row))))]
   return [
-    [seg(`${icon} `, shade(now, COMPUTER)), seg(padTo(name, 4), LABEL), seg(`${now}%`.padStart(4), shade(now, TEXT), true), seg(' ')],
+    [headSign(icon, now), seg(padTo(name, 4), LABEL), seg(`${now}%`.padStart(4), shade(now, TEXT), true), seg(' ')],
     ...(height > 3 && note.length > 0 ? [under(note)] : []),
     under([seg(tr().charts.peak(highest), QUIET)]),
     under([seg(span, QUIET)]),
@@ -96,39 +111,39 @@ const tallHeads = (icon: string, name: string, note: Row, now: number, highest: 
 export const pictureChart = (icon: string, name: string, note: Row, values: number[], readingCount: number, width: number, height: number): Row[] => {
   const room = Math.max(1, width - 2)
   const cells = historyOver(values, readingCount, room)
-  const top = topOf(cells)
   const highest = Math.round(Math.max(0, ...cells.map(value => value ?? 0)))
-  const now = Math.round(values[values.length - 1] ?? 0)
+  const now = nowOf(values)
   const span = durationWord(values.length * READING_MS)
   const words: Row = [
-    seg(`${icon} `, shade(now, COMPUTER)),
+    headSign(icon, now),
     seg(`${name} `, LABEL),
     seg(`${now}%`, shade(now, TEXT), true),
     ...(note.length > 0 ? [seg('  '), ...note] : []),
     seg(`  ${tr().charts.peak(highest)}`, QUIET),
     seg(` · ${span}`, QUIET),
   ]
-  const picture = cells.map((value): [Seg, BarCell] =>
-    value === null ? [seg('▁', TRACK), { fill: 0.02, color: TRACK }] : [seg('▇', loadInk(value)), { fill: Math.max(0.02, value / top), color: loadInk(value) }],
-  )
+  const picture = cells.map((value, index): [Seg, BarCell] => {
+    if (value === null) return [seg('▁', TRACK), { fill: 0.02, color: TRACK }]
+    const color = index === room - 1 && isHot(values) ? COLORS.bad : historyInk()
+    return [seg('▇', color), { fill: Math.max(0.02, value / TALL_TOP), color }]
+  })
   return [words, [seg('  '), barsOf(`${name}-picture`, picture.map(([, cell]) => cell), picture.map(([still]) => still), height - 1)]]
 }
 
 export const tallChart = (icon: string, name: string, note: Row, values: number[], readingCount: number, width: number, height: number): Row[] => {
   const room = Math.max(1, width - LEAD_WIDTH)
   const cells = historyOver(values, readingCount, room)
-  const top = topOf(cells)
   const highest = Math.round(Math.max(0, ...cells.map(value => value ?? 0)))
   const span = durationWord(values.length * READING_MS)
-  const heads = tallHeads(icon, name, note, Math.round(values[values.length - 1] ?? 0), highest, span, height)
+  const heads = tallHeads(icon, name, note, nowOf(values), highest, span, height)
   return Array.from({ length: height }, (_, index): Row => {
     const below = height - 1 - index
-    const line = cells.map((value): [Seg, BarCell] => {
+    const line = cells.map((value, column): [Seg, BarCell] => {
       if (value === null) return [seg(below === 0 ? '▁' : ' ', TRACK), { fill: below === 0 ? 1 / 8 : 0, color: TRACK }]
-      const eighths = Math.round((value / top) * height * 8) - below * 8
+      const eighths = Math.round((value / TALL_TOP) * height * 8) - below * 8
       const least = below === 0 ? 1 : 0
-      // The crest is bright, what is under it only carries it.
-      const color = eighths > 8 ? mix(TRACK, value >= 90 ? COLORS.bad : COMPUTER, 0.4) : loadInk(value)
+      // One colour, the crest a touch brighter: a stronger step between them read as two loads.
+      const color = column === room - 1 && isHot(values) ? COLORS.bad : historyInk(eighths > 8 ? 0.65 : 0.7)
       const level = Math.max(least, Math.min(8, eighths))
       return [seg(EIGHTHS[level] ?? ' ', color), { fill: level / 8, color }]
     })
@@ -167,6 +182,35 @@ export const gpuMore = (snap: Snap, shown: { temp: boolean; power: boolean }): R
     ...(shown.temp ? [] : [fact(words.temperature, `${gpu.temp} °C`, heatOf(gpu.temp))]),
     ...(shown.power || gpu.watts <= 0 ? [] : [fact(words.power, words.watts(Math.round(gpu.watts)))]),
     ...peak(snap.trend?.gpu),
+  ]
+}
+
+type Gpu = NonNullable<Snap['gpu']>
+
+/** Its heat, and its power where the card tells it. */
+export const gpuNotes = (gpu: Gpu): Row[] => [
+  [seg(`${gpu.temp}°`, heatOf(gpu.temp))],
+  ...(gpu.watts > 0 ? [[seg(tr().charts.watts(Math.round(gpu.watts)), QUIET)]] : []),
+]
+
+/** The histories whole, for a picture of any size; none before the first reading. */
+export const chartFaces = (snap: Snap): { face: ChartFace; more: Item['more'] }[] => {
+  const { trend, gpu } = snap
+  if (!trend) return []
+  const faceOf = (icon: 'cpu' | 'gpu', name: string, values: number[], notes: Row[]): ChartFace => ({
+    kind: 'chart',
+    icon,
+    name,
+    now: nowOf(values),
+    ink: shade(nowOf(values), COMPUTER),
+    peak: Math.round(Math.max(0, ...values)),
+    values: [...values],
+    span: durationWord(values.length * READING_MS),
+    notes,
+  })
+  return [
+    ...(snap.cpu === null ? [] : [{ face: faceOf('cpu', 'CPU', trend.cpu, []), more: rowsOrNull(cpuMore(snap)) }]),
+    ...(gpu ? [{ face: faceOf('gpu', 'GPU', trend.gpu, gpuNotes(gpu)), more: rowsOrNull(gpuMore(snap, { temp: true, power: true })) }] : []),
   ]
 }
 

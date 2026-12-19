@@ -16,7 +16,8 @@ python tests/session.py   # macOS and Linux: a real session draws the pane
 All must pass. The type check needs `.claude-plugin/types/`, which Claude Code writes the first time it loads the mod with `claude --plugin-dir .`.
 
 A change you can see redraws the README's pictures: `python tools/media/make.py` draws the scenes of `tools/media/scenes.tsx.in`
-through the test kit into `docs/media`. It needs Pillow, fontTools and JetBrains Mono Nerd Font.
+through the test kit into `docs/media`. It needs Claude Code 2.1.352 or later, Chrome, Pillow, fontTools and JetBrains Mono Nerd Font.
+The cards of the desktop app are laid out by rules written down in `tools/media/desktop.py`: check a change to them in the app too.
 
 ## Releasing
 
@@ -32,6 +33,8 @@ on that commit. The release workflow runs all checks and publishes the release w
 - **Pure functions in `hooks/core.ts` and `hooks/view.ts`, with tests.** `collect.ts` wires events to state, `register.tsx` draws.
 - **Both sets of signs.** A new sign needs a plain form and a Nerd Font form of the same width.
 - **Narrow panes.** Check a change at 24, 40, 62, 100 and 160 columns.
+- **Two drawings, one source.** An item says what it has to say once, as a `face`; the terminal draws its `row` in cells, the desktop app its card (`hooks/cards/`).
+  On the desktop app a button holds exactly one Box.
 - **No secrets in state.** Anything stored from a tool input goes through `redact()` first.
 
 ## Code

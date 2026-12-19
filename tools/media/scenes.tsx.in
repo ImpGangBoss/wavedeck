@@ -1,6 +1,7 @@
 // Appended by tools/media/make.py to a copy of tests/wavedeck.test.tsx, whose DECK, reading, seat and pane it uses.
 // Each scene mounts the pane with motion off, lays its tree out in terminal cells and hands the lines back through a
-// failing expect (a test may write no file); make.py reads them and draws the pictures.
+// failing expect (a test may write no file); make.py reads them and draws the pictures. The scenes of the desktop app hand back
+// their tree instead: the app lays it out in pixels.
 
 type Cell = { ch: string; fg: string; bg: string; bold: boolean }
 type Style = { fg: string; bg: string; bold: boolean }
@@ -110,6 +111,7 @@ type Scene = {
   dotnet?: unknown
   press?: string[]
   placement?: 'dock' | 'inline'
+  surface?: 'desktop'
 }
 
 // A shop's checkout, mid-turn: the scene of the README.
@@ -154,18 +156,37 @@ const DEMO: Record<string, unknown> = {
   log: LOG_LINES.map(([minutes, who, text, kind]) => ({ at: NOW + minutes * MIN, who, text, agentId: null, kind: kind ?? 'info' })),
 }
 const wave = (base: number, swing: number, n: number) => Array.from({ length: n }, (_, i) => Math.round(base + swing * Math.sin(i / 9) + 4 * Math.sin(i / 2.3)))
+/** A graphics card at work: it idles, takes a build of shaders in two steps, then breathes with the preview. */
+const GPU_LOAD = Array.from({ length: 200 }, (_, i) => {
+  const shaders = 78 * Math.exp(-(((i - 78) / 15) ** 2)) + 38 * Math.exp(-(((i - 112) / 10) ** 2))
+  const preview = i > 125 ? 16 * (1 - Math.cos((i - 125) / 8)) : 0
+  return Math.round(Math.min(96, 9 + shaders + preview + 4 * Math.sin(i / 2.7) + 3 * Math.sin(i / 6.1)))
+})
 const DEMO_SNAP = reading(52, {
   ram: [19 * GB, 32 * GB],
   cpu: 55,
-  gpu: { pct: 12, temp: 51, watts: 28, vram: [2.1 * GB, 8 * GB] },
+  gpu: { pct: GPU_LOAD.at(-1)!, temp: 58, watts: 64, vram: [2.1 * GB, 8 * GB] },
   disks: [{ letter: 'C', free: 219 * GB, total: 700 * GB }, { letter: 'D', free: 64 * GB, total: 500 * GB }],
   top: [{ name: 'Chrome', count: 14, bytes: 4.2 * GB }, { name: 'Code', count: 6, bytes: 2.6 * GB }, { name: 'node', count: 3, bytes: 1.3 * GB }],
   place: { ...(reading(25) as any).place, root: 'C:\\code\\acme-shop', folder: 'acme-shop', branch: 'feature/one-rounding-rule', lastCommit: 'One rounding rule', changed: 24, new: 3, ahead: 2 },
   unity: null,
   codex: { ...CODEX, runs: [run('c2', 'Euler: totals by hand', { parent: 'c1', startedAt: NOW - 6 * MIN }), run('c1', 'review-checkout-2', { startedAt: NOW - 8 * MIN })] },
-  trend: { n: 200, cpu: wave(45, 18, 200), gpu: [...Array(140).fill(4), ...Array(40).fill(94), ...Array(20).fill(12)], context: [], log: undefined },
+  trend: { n: 200, cpu: wave(45, 18, 200), gpu: GPU_LOAD, context: [], log: undefined },
 })
+/** The cover has room for the context, the agents and the charts: a session that goes well, without Codex and tests. */
+const COVER: Record<string, unknown> = {
+  ...DEMO,
+  gate: {
+    recent: [...verdicts].map((v, i) => ({ verdict: v === 'd' ? 'deny' : 'rule', detail: `Read → src/${i}.ts` })),
+    totals: { file: { rule: 133, ask: 0, cleared: 0, deny: 0 }, shell: { rule: 79, ask: 0, cleared: 0, deny: 1 } },
+  },
+  agents: (DEMO.agents as { id: string }[]).filter(({ id }) => id !== 'c'),
+  turn: { startedAt: NOW - 4 * MIN - 9_000, edits: 6, errors: 0 },
+}
+const COVER_SNAP = { ...(DEMO_SNAP as object), codex: null }
 const SCENES: Scene[] = [
+  { name: 'cover', cols: 58, options: { icons: 'nerd' }, deck: COVER, snap: COVER_SNAP },
+  { name: 'desktop-cover', cols: 58, surface: 'desktop', options: { motion: 'while-active' }, deck: COVER, snap: COVER_SNAP },
   { name: 'docked', cols: 83, options: { icons: 'nerd' }, dotnet: DOTNET },
   { name: 'light', cols: 83, options: { icons: 'nerd', palette: 'light' }, dotnet: DOTNET },
   { name: 'narrow', cols: 47, options: { icons: 'nerd' }, dotnet: DOTNET },
@@ -174,12 +195,26 @@ const SCENES: Scene[] = [
   { name: 'waiting', cols: 83, options: { icons: 'nerd' }, dotnet: DOTNET, deck: { ...DEMO, main: { ...(DEMO.main as object), waiting: { on: 'permission prompt', since: NOW - 40_000 } } } },
   { name: 'uk', cols: 83, options: { icons: 'nerd', language: 'uk' }, dotnet: DOTNET },
   { name: 'zh', cols: 83, options: { icons: 'nerd', language: 'zh-Hans' }, dotnet: DOTNET },
+  { name: 'desktop', cols: 66, surface: 'desktop', options: { motion: 'while-active' } },
+  { name: 'desktop-light', cols: 66, surface: 'desktop', options: { motion: 'while-active', palette: 'light' } },
 ]
+
+/** A tree with the drawing of each moving part in its place, in pieces a line of the test's output holds. */
+const encodeTree = async (ui: any, root: unknown) => {
+  const filled = async (node: any): Promise<unknown> => {
+    if (!node || typeof node !== 'object') return node
+    const { onPress, ...props } = node.props ?? {}
+    const children = node.type === 'Client' ? [await ui.drawn({ in: props.key })] : await Promise.all((node.children ?? []).map(filled))
+    return { type: node.type, props, children }
+  }
+  const bytes = new TextEncoder().encode(JSON.stringify(await filled(root)))
+  return btoa(Array.from(bytes, byte => String.fromCharCode(byte)).join('')).match(/.{1,400}/g) ?? []
+}
 
 for (const scene of SCENES) {
   test(`media ${scene.name}`, { options: { motion: 'off', ...scene.options } }, async ($, on) => {
     seat(on, scene.deck ?? DEMO, scene.snap ?? DEMO_SNAP, scene.dotnet ?? null)
-    const mount = () => $.ui.mount(pane(scene.cols, scene.placement ?? 'dock'))
+    const mount = () => $.ui.mount({ ...pane(scene.cols, scene.placement ?? 'dock'), surface: scene.surface ?? 'terminal' })
     let ui = await mount()
     // A press opens details through the store: the pane drawn again shows them.
     for (const key of scene.press ?? []) {
@@ -188,6 +223,7 @@ for (const scene of SCENES) {
       ui = await mount()
     }
     const tree = await ui.drawn()
+    if (scene.surface) expect([`MEDIA ${scene.name}`, ...(await encodeTree(ui, tree))]).toEqual([])
     const lines = layOut(tree, { fg: '', bg: '', bold: false }, scene.cols)
     expect([`MEDIA ${scene.name}`, ...lines.map(encodeLine)]).toEqual([])
   })

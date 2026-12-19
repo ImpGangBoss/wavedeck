@@ -24,5 +24,6 @@ export const log: Catalogue['log'] = {
   failed: 'збій',
   callDenied: call => `${call}  відхилено`,
   deniedByRule: detail => `відхилено правилом · ${detail}`,
+  from: 'Від кого',
   who: { you: 'ви', main: 'основна', gate: 'дозволи', engine: 'рушій', agent: 'агент' },
 }

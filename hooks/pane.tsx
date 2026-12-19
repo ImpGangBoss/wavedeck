@@ -1,26 +1,29 @@
 import type { EngineInterface } from 'claude-code'
 
+import { cardsPane } from './cards/pane'
 import { agentsShown, jobOfCard, jobsOfCodex, tableOf } from './agents'
 import { alertItems } from './alerts'
-import { chartRows, spanWord } from './charts'
-import { faultKey, inputTotal } from './core'
+import { chartRows } from './charts'
+import { inputTotal } from './core'
 import { sessionStart } from './deck'
-import { LEGEND, TITLE, bottomOf, crest, drawn, drawnBare, drawnElements, headRoom, heading, inside, isFramedBySurface, isLabelOnly, line, pieces, stretch } from './frame'
-import type { Built, Drawing, Env, Head, Panel, Render } from './frame'
+import { TITLE } from './drawing'
+import type { Built, Drawing, Elements, Env, Head, Panel, Render } from './drawing'
+import { bareHeading, bottomOf, crest, drawn, drawnBare, headRoom, heading, inside, line } from './frame'
 import { gridOf, planOf } from './grid'
-import { lastLogRows, legendRows } from './legend'
-import { waveOf } from './live'
-import { CLAUDE, EDGE, ICON, iconsFor, QUIET, setLook, UNITY } from './look'
+import { lastLogRows } from './log'
+import { CLAUDE, ICON, iconsFor, QUIET, setLook } from './look'
 import { machineRows } from './machine'
-import { columns, isRunningJob, jobRows, rowOf, sectionsOf, unfold } from './sections'
+import { isLoose, pieces } from './pieces'
+import { columns, isRunningJob, jobRows, rowOf, sectionsOf } from './sections'
 import type { Name, Section } from './sections'
 import { contextItem, gitItem, limitItems, working } from './session'
-import { fitRow, LEAD_WIDTH, lengthOf, present, seg, widthOf } from './row'
+import { LEAD_WIDTH, present, seg } from './row'
 import type { Item } from './row'
 import { getDotnet, getOpen, getSnap, getSwitches, readDeck } from './store'
 import { tr } from './text'
+import { drawnElements, isLabelOnly } from './webview'
 
-export type { Env } from './frame'
+export type { Env } from './drawing'
 
 export const PANE = 'wavedeck'
 
@@ -35,14 +38,12 @@ const TALL_CHART_HEIGHT = 6
 const SHORT_CHART_HEIGHT = 4
 const LEAST_CHART_HEIGHT = 3
 
-type Elements = Drawing['elements']
-
 /** Columns apply when docked beside the transcript, rows when seated inline above the prompt. */
 export function openPane($: EngineInterface, columns: number) {
   return $.ui.open({ id: PANE, title: TITLE, columns, rows: 8 })
 }
 
-const panelOf = (drawing: Drawing, width: number, padding: number, innerWidth: number, hasLegend: boolean, isBare: boolean): Panel => ({
+const panelOf = (drawing: Drawing, width: number, padding: number, innerWidth: number, hasSwitches: boolean, isBare: boolean): Panel => ({
   drawing,
   width,
   padding,
@@ -50,16 +51,16 @@ const panelOf = (drawing: Drawing, width: number, padding: number, innerWidth: n
   grid: gridOf(innerWidth),
   table: tableOf([...drawing.jobs, ...drawing.codexJobs], drawing.now, innerWidth),
   alerts: alertItems(drawing.deck, drawing.snap, drawing.alertRuns, drawing.now, innerWidth),
-  hasLegend,
+  hasSwitches,
   isBare,
   headings: new Map(),
   mostDetails: Infinity,
   hasOpenRow: false,
 })
 
-const framedPanel = (drawing: Drawing, width: number, hasLegend: boolean) => {
+const framedPanel = (drawing: Drawing, width: number, hasSwitches: boolean) => {
   const padding = width >= 60 && gridOf(width - 6).isTwo === gridOf(width - 4).isTwo ? 2 : 1
-  return panelOf(drawing, width, padding, width - 2 - 2 * padding, hasLegend, false)
+  return panelOf(drawing, width, padding, width - 2 - 2 * padding, hasSwitches, false)
 }
 
 const barePanel = (drawing: Drawing, width: number) => panelOf(drawing, width, 0, width, false, true)
@@ -72,27 +73,6 @@ const built = (panel: Panel, body: unknown[], first: Head | null): Built => ({
   headings: panel.headings,
   width: panel.width,
 })
-
-const bareHeading = (panel: Panel, { title, icon, color, right }: Head) => {
-  const { drawing, width } = panel
-  const tail = right.length > 0 ? [seg(' '), ...right] : []
-  const rightWidth = right.length > 0 ? lengthOf(right) + 1 : 0
-  if (!drawing.isWave && isLabelOnly(drawing))
-    return (
-      <drawing.elements.Box width={width} flexWrap="nowrap">
-        {pieces(drawing, [seg(`${icon} `, color), seg(`${title} `, color, true)])}
-        {stretch(drawing)}
-        {pieces(drawing, tail)}
-      </drawing.elements.Box>
-    )
-  if (!drawing.isWave) {
-    const rule = seg('─'.repeat(Math.max(0, width - widthOf(title) - 3 - rightWidth)), EDGE)
-    return pieces(drawing, [seg(`${icon} `, color), seg(`${title} `, color, true), rule, ...tail])
-  }
-  const ring = { width, rows: 0 }
-  const to = width - rightWidth
-  return pieces(drawing, [seg(`${icon} `, color), waveOf('top', 2, Math.max(1, to - 2), ring, color, { words: `${title} ` }), ...tail])
-}
 
 /**
  * Above the prompt every row is spent on what a glance needs, most urgent first: what needs the person,
@@ -116,24 +96,9 @@ const inlinePanel = (panel: Panel): Built => {
   const shownJobs = jobs.length > room ? jobs.slice(0, Math.max(0, room - 1)) : jobs
   const hidden = jobs.length - shownJobs.length
   const more = hidden > 0 && room > 0 ? [inside(panel, pieces(drawing, [seg(tr().commands.moreRunning(hidden), QUIET)]))] : []
-  // A widget (the desktop app's small form of a minimized pane) keeps to the rows it is given, its heading among them.
-  const isWidget = drawing.render.props.placement === 'widget'
-  const most = isWidget ? Math.max(0, Math.min(MOST_INLINE_ROWS, drawing.room - 1)) : MOST_INLINE_ROWS
-  const rows = [...alerts, ...gauges, ...shownJobs.flatMap(job => jobRows(panel, job)), ...more].slice(0, most)
+  const rows = [...alerts, ...gauges, ...shownJobs.flatMap(job => jobRows(panel, job)), ...more].slice(0, MOST_INLINE_ROWS)
   const top: Head = { title: TITLE, icon: ICON.wavedeck, color: CLAUDE, right: working(drawing.deck, drawing.now, headRoom(panel, TITLE)) }
   return { ...built(panel, [<Box width={panel.width}>{bareHeading(panel, top)}</Box>, ...rows], top), bottomOf: () => null }
-}
-
-/** The legend gives way to the first section: it keeps what is left of the room, with its heading and the blank row before it. */
-const legendBody = (panel: Panel, sections: Section[]) => {
-  const { drawing } = panel
-  if (!panel.hasLegend || drawing.unfolded !== LEGEND) return []
-  const first = sections.reduce<Section | undefined>((best, section) => (best && best.rank <= section.rank ? best : section), undefined)
-  const room = Math.max(0, drawing.room - (first ? first.lean.length + 2 : 1) - 2)
-  const span = panel.table.lane > 0 ? spanWord(panel.table, drawing.now) : ''
-  return legendRows(panel.innerWidth, span, drawing.snap?.codex != null)
-    .slice(0, room)
-    .map((row, index) => unfold(panel, `legend-${index}`, fitRow(row, panel.innerWidth), index, ''))
 }
 
 const chartsOf = (panel: Panel, sections: Section[], plan: ReturnType<typeof planOf>) => {
@@ -143,7 +108,7 @@ const chartsOf = (panel: Panel, sections: Section[], plan: ReturnType<typeof pla
   const tallest = drawing.width >= WIDE ? TALL_CHART_HEIGHT : SHORT_CHART_HEIGHT
   const height = isRoomy ? Math.min(tallest, Math.floor(plan.spare / stack)) : 0
   if (!drawing.snap || height < LEAST_CHART_HEIGHT) return []
-  return columns(panel, chartRows(drawing.snap, panel.grid, height, isFramedBySurface(drawing)))
+  return columns(panel, chartRows(drawing.snap, panel.grid, height, isLabelOnly(drawing)))
 }
 
 type Extras = { charts: unknown[]; entries: Item[]; logLines: number }
@@ -169,19 +134,17 @@ const fullPanel = (panel: Panel, names: Name[], matchHeight: number): Built => {
   const { drawing } = panel
   const { Text } = drawing.elements
   const { sections, entries } = sectionsOf(panel, names)
-  const legend = legendBody(panel, sections)
-  const free = drawing.room - (legend.length > 0 ? legend.length + 2 : 0)
   const plan = planOf(
     sections.map(({ full, lean, rank, gap, isLive }) => ({ full: full.length, lean: lean.length, rank, gap, isLive })),
-    free,
+    drawing.room,
   )
-  const used = free - plan.spare
+  const used = drawing.room - plan.spare
   const charts = chartsOf(panel, sections, plan)
   const spare = Math.max(0, plan.spare - charts.length)
   const logLines = 3 + Math.min(spare, matchHeight > 0 ? Math.max(0, matchHeight - used) : MOST_LOG_LINES)
   const blank = () => inside(panel, <Text> </Text>)
-  // Off the terminal each section has its own box, and the boxes stand apart by themselves.
-  const hasAir = plan.hasAir && !isFramedBySurface(drawing)
+  // Where each section has a box of its own, the boxes stand apart by themselves.
+  const hasAir = plan.hasAir && !isLabelOnly(drawing)
   const body: unknown[] = []
   let top: Head | null = null
   sections.forEach((section, index) => {
@@ -195,10 +158,6 @@ const fullPanel = (panel: Panel, names: Name[], matchHeight: number): Built => {
     const spaced = hasGap ? [...rows.slice(0, section.gap), blank(), ...rows.slice(section.gap)] : rows
     body.push(heading(panel, section, body.length === 0), ...spaced)
   })
-  if (legend.length > 0) {
-    const legendHead: Head = { title: tr().commands.legend, icon: ICON.legend, color: UNITY, right: [] }
-    body.push(...(hasAir ? [blank()] : []), heading(panel, legendHead, body.length === 0), ...legend)
-  }
   closeBody(panel, body)
   return built(panel, body, top)
 }
@@ -223,8 +182,9 @@ async function drawingOf($: EngineInterface, render: Render, surfaceElements: El
     unfolded: open.row,
     width: Math.max(24, render.props.bodyColumns),
     room: render.props.scroll?.bodyRows ?? 40,
-    // While Claude waits on the person the turn runs on, but the frame rests: the yellow heading speaks.
-    isWave: deck.main.isRunning && !deck.main.waiting && !env.isStill && 'Client' in elements && !env.faulted.has(faultKey(render.surface, 'wave.tsx')),
+    // While Claude waits on the person the turn runs on, but the light rests: the yellow heading speaks. The cards draw it as
+    // a picture, which needs no moving part.
+    isWave: deck.main.isRunning && !deck.main.waiting && !env.isStill && (render.surface === 'desktop' || !isLoose({ render, elements, env }, 'wave.tsx')),
     jobs: shown.map(card => jobOfCard(card, inputTotal(deck.main.input))),
     codexJobs: codex ? jobsOfCodex(codex.runs) : [],
     runs: [unityRun, dotnet].filter(run => run !== null),
@@ -239,12 +199,9 @@ export async function paint($: EngineInterface, render: Render, elements: Elemen
   const drawing = await drawingOf($, render, elements, env)
   // After the last await: from here the drawing is built at once, so another surface drawing meanwhile cannot change the set.
   if (env.icons) setLook({ icons: iconsFor(render.surface, env.icons) })
+  if (render.surface === 'desktop') return cardsPane(drawing)
   const { width } = drawing
-  const isWidget = render.props.placement === 'widget'
-  const isInline = render.props.placement === 'inline' || isWidget
-  // A widget is a glance at a minimized pane: drawn still, as nothing there asks for the eye.
-  if (isWidget) Object.assign(drawing, { env: { ...drawing.env, isStill: true }, isWave: false })
-  if (isInline) return drawnBare(drawing, inlinePanel(barePanel(drawing, width)))
+  if (render.props.placement === 'inline') return drawnBare(drawing, inlinePanel(barePanel(drawing, width)))
   if (width < WIDE) return drawn(drawing, fullPanel(framedPanel(drawing, width, true), ALL_SECTIONS, 0))
   const side = Math.floor((width - 1) / 2)
   const left = fullPanel(framedPanel(drawing, side, false), ['deck', 'unity', 'computer'], 0)

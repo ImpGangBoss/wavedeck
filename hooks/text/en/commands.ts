@@ -8,5 +8,4 @@ export const commands = {
   couldNotDraw: (reason: string) => `Wavedeck could not draw this: ${reason}`,
   moreRunning: (amount: number) => `+${amount} more running`,
   tooLow: 'the window is too low for the rest',
-  legend: 'Legend',
 }

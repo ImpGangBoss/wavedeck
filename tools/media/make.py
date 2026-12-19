@@ -4,14 +4,16 @@
 
 A copy of the repository's working tree gets the scenes of scenes.tsx.in appended to its tests/wavedeck.test.tsx; Claude Code's
 own test kit draws each scene with motion off and lays it out in terminal cells; this script reads those cells from the test
-output and draws them in JetBrains Mono Nerd Font, as a terminal would. Out folder: docs/media (default).
-Needs: Claude Code on the PATH, Pillow, and JetBrains Mono Nerd Font (Mono) installed for the user or the system;
+output and draws them in JetBrains Mono Nerd Font, as a terminal would. The scenes of the desktop app come as trees, which
+desktop.py draws. Out folder: docs/media (default).
+Needs: Claude Code 2.1.352 or later on the PATH, Chrome, Pillow, fontTools, and JetBrains Mono Nerd Font (Mono) installed for the user or the system;
 Chinese is drawn in Microsoft YaHei where it is installed.
 """
 
 from __future__ import annotations
 
 import base64
+import io
 import json
 import os
 import re
@@ -24,10 +26,14 @@ from pathlib import Path
 from fontTools.ttLib import TTFont
 from PIL import Image, ImageDraw, ImageFont
 
+from desktop import Page, shoot
+
 ROOT = Path(__file__).resolve().parents[2]
 HERE = Path(__file__).resolve().parent
 
 CELL_W, CELL_H, FONT_SIZE, PAD = 12, 27, 20, 6
+#: As in scenes.tsx.in.
+DESKTOP_COLUMNS, COVER_COLUMNS = 66, 58
 GROUNDS = {"dark": ("#262626", "#f7efe5"), "light": ("#f5f5f5", "#1c1714")}
 
 
@@ -39,11 +45,12 @@ def font_path(name: str) -> str:
     sys.exit(f"font not found: {name}")
 
 
-def run_scenes() -> dict[str, list[list]]:
-    """Every scene's lines, each a list of runs [text, fg, bg, bold]; a wide character's second cell is NUL."""
+def run_scenes() -> tuple[dict[str, list[list]], dict[str, dict]]:
+    """The terminal scenes as lines, each a list of runs [text, fg, bg, bold], where a wide character's second cell is NUL;
+    and the scenes of the desktop app as trees."""
     with tempfile.TemporaryDirectory(prefix="wavedeck-media-") as tmp:
         copy = Path(tmp) / "copy"
-        files = subprocess.run(["git", "ls-files", "-z"], cwd=ROOT, capture_output=True, check=True).stdout.decode().split("\0")
+        files = subprocess.run(["git", "ls-files", "-z", "--cached", "--others", "--exclude-standard"], cwd=ROOT, capture_output=True, check=True).stdout.decode().split("\0")
         for name in filter(None, files):
             if not (ROOT / name).is_file():
                 continue
@@ -60,24 +67,26 @@ def run_scenes() -> dict[str, list[list]]:
         target.write_text(text, encoding="utf-8")
         claude = shutil.which("claude") or "claude"
         out = subprocess.run([claude, "plugin", "test", str(copy)], capture_output=True, text=True, encoding="utf-8", errors="replace")
-    scenes: dict[str, list[list]] = {}
+    parts: dict[str, list[str]] = {}
     current = None
     for line in (out.stdout + out.stderr).splitlines():
         match = re.match(r'\s*"MEDIA (\S+)",?$', line)
         if match:
             current = match.group(1)
-            scenes[current] = []
+            parts[current] = []
             continue
         if current is None:
             continue
         match = re.match(r'\s*"([A-Za-z0-9+/=]+)",?$', line)
         if match:
-            scenes[current].append(json.loads(base64.b64decode(match.group(1)).decode("utf-8")))
+            parts[current].append(match.group(1))
         else:
             current = None
-    if not scenes or any(not lines for lines in scenes.values()):
+    if not parts or any(not found for found in parts.values()):
         sys.exit("a scene came back empty:\n" + (out.stdout + out.stderr)[-3000:])
-    return scenes
+    read = lambda text: json.loads(base64.b64decode(text).decode("utf-8"))
+    trees = {name: read("".join(found)) for name, found in parts.items() if name.startswith("desktop")}
+    return {name: [read(line) for line in found] for name, found in parts.items() if name not in trees}, trees
 
 
 class Painter:
@@ -161,18 +170,36 @@ def find(lines: list[list], pattern: str, start: int = 0) -> int:
     sys.exit(f"no line matches {pattern!r}")
 
 
-def cover(panel: Image.Image) -> Image.Image:
-    """The name and its lines at the left (cover-ground.png), the pane in its card at the right, cut by the bottom edge."""
-    ground = Image.open(HERE / "cover-ground.png").convert("RGB")
-    small = panel.resize((800, round(panel.height * 800 / panel.width)), Image.LANCZOS)
-    ground.paste(small.crop((0, 0, 800, ground.height - 64)), (760, 64))
-    return ground
+def data_url(source: Image.Image | Path) -> str:
+    """The cover's page stands in a folder of its own, so what it shows travels inside it."""
+    kind = "font/ttf" if isinstance(source, Path) and source.suffix == ".ttf" else "image/png"
+    if isinstance(source, Path):
+        content = source.read_bytes()
+    else:
+        held = io.BytesIO()
+        source.save(held, "PNG")
+        content = held.getvalue()
+    return f"data:{kind};base64,{base64.b64encode(content).decode()}"
+
+
+def cover(terminal: Image.Image, desktop: Image.Image) -> Image.Image:
+    page = (HERE / "cover.html").read_text(encoding="utf-8")
+    parts = {
+        "regular": Path(font_path("JetBrainsMonoNerdFontMono-Regular.ttf")),
+        "bold": Path(font_path("JetBrainsMonoNerdFontMono-Bold.ttf")),
+        "mark": HERE / "mark.png",
+        "terminal": terminal,
+        "desktop": desktop,
+    }
+    for name, source in parts.items():
+        page = page.replace("{" + name + "}", data_url(source))
+    return shoot(page, 1600, 900, 1)
 
 
 def main() -> None:
     out = Path(sys.argv[1]) if len(sys.argv) > 1 else ROOT / "docs/media"
     out.mkdir(parents=True, exist_ok=True)
-    scenes = run_scenes()
+    scenes, trees = run_scenes()
     dark, light = Painter("dark"), Painter("light")
     pictures = {name: (light if name == "light" else dark).draw(lines) for name, lines in scenes.items()}
     for name in ("docked", "light", "narrow", "uk", "zh"):
@@ -194,10 +221,13 @@ def main() -> None:
     first = find(plain, r"Context")
     crop_rows(pictures["plain"], first, first + 3, 41).save(out / "icons-plain.png", optimize=True)
     crop_rows(pictures["docked"], session, session + 3, 41).save(out / "icons-nerd.png", optimize=True)
-    cover(pictures["docked"]).save(out / "cover.png", optimize=True)
-    # GitHub's preview of a shared link: 1280 x 640, the cover's middle.
-    Image.open(out / "cover.png").crop((0, 50, 1600, 850)).resize((1280, 640), Image.LANCZOS).save(out / "social.png", optimize=True)
-    print("drew:", ", ".join(sorted(pictures)), "->", out)
+    Page("dark").picture(trees["desktop"], DESKTOP_COLUMNS).save(out / "desktop.png", optimize=True)
+    Page("light").picture(trees["desktop-light"], DESKTOP_COLUMNS).save(out / "desktop-light.png", optimize=True)
+    front = cover(pictures["cover"], Page("dark").picture(trees["desktop-cover"], COVER_COLUMNS))
+    front.save(out / "cover.png", optimize=True)
+    # GitHub's preview of a shared link: 1280 x 640, the cover without its last lines.
+    front.crop((0, 0, 1600, 800)).resize((1280, 640), Image.LANCZOS).save(out / "social.png", optimize=True)
+    print("drew:", ", ".join(sorted([*pictures, *trees])), "->", out)
 
 
 if __name__ == "__main__":

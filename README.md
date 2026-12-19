@@ -8,11 +8,12 @@
 
 **Your Claude Code session at a glance, beside the chat.** Context, limits, agents, permission checks, git and your computer in one calm pane, plus Codex and `dotnet` tests where you use them.
 
-![Wavedeck: the name at the left, the live pane with context, agents, Codex and the computer at the right](docs/media/cover.png)
+![Wavedeck: the name at the top, the same session below it as the terminal draws it and as the desktop app draws it](docs/media/cover.png)
 
-[Install](#install) · [What you see](#what-you-see) · [Reading the pane](#reading-the-pane) · [Options](#options) · [What it can reach](#what-it-can-reach) · [Troubleshooting](#troubleshooting)
+[Install](#install) · [What you see](#what-you-see) · [In the desktop app](#in-the-desktop-app) · [Reading the pane](#reading-the-pane) · [Options](#options) · [What it can reach](#what-it-can-reach) · [Troubleshooting](#troubleshooting)
 
 - **Nothing to set up.** Install it, and the pane opens with every session. What you do not use is not shown.
+- **At home in the terminal and in the desktop app.** One plugin, the same numbers, drawn for each: a frame of characters there, rounded cards here.
 - **Only real numbers.** Every figure comes from a session event or a reading of your computer. An estimate says that it is one.
 - **Nothing leaves your machine.** It watches, calls no model and sends nothing over the network.
 
@@ -31,7 +32,7 @@ Git, tests, the computer and the chime on Windows and Linux need **Python 3.9 or
 
 ### Icons
 
-Wavedeck starts with plain signs that work in every font. The pictures on this page use a free [Nerd Font](https://www.nerdfonts.com), which you install once:
+In a terminal Wavedeck starts with plain signs that work in every font; the desktop app needs nothing, its cards bring their own. The terminal pictures on this page use a free [Nerd Font](https://www.nerdfonts.com), which you install once:
 
 1. **Windows:** `winget install DEVCOM.JetBrainsMonoNerdFont`<br>
    **macOS:** `brew install --cask font-jetbrains-mono-nerd-font`<br>
@@ -53,7 +54,7 @@ Light glides along the frame while Claude works and rests when it does. Press a 
 
 ![Context at 75%, the 5-hour limit at 31%, the 7-day limit in yellow at 88%](docs/media/limits.png)
 
-Context is measured up to the point where Claude Code compacts it. On the limits, the hollow square **□** is where an even pace would be by now. Filled past it, the bar turns yellow: at this speed the limit ends before its reset.
+Context is measured up to the point where Claude Code compacts it. On the limits, the hollow square **□** is where an even pace would be by now. Filled past it, the bar turns yellow and its sign becomes a warning: at this speed the limit ends before its reset.
 
 ### Who is working on what?
 
@@ -71,7 +72,7 @@ How many calls went through, which one waits for you and what was denied. If you
 
 ![RAM, free disk space, processor and graphics card with ten minutes of history](docs/media/computer.png)
 
-Memory, processor and graphics card, with ten minutes of history. A press on RAM gives what is committed, the video memory, the disks and the hungriest programs; video memory and a disk get rows of their own once they run short.
+Memory, processor and graphics card, with ten minutes of history on a scale from 0 to 100%, so two charts compare at a glance. A press on RAM gives what is committed, the video memory, the disks and the hungriest programs; video memory and a disk get rows of their own once they run short.
 
 ### And the rest
 
@@ -87,7 +88,7 @@ What needs you stands at the top in red: a failed test, a limit, memory or a dis
 
 ![The heading in yellow: waits for you 0:40, for a permission](docs/media/waits.png)
 
-When Claude waits for your permission or an answer, the heading turns yellow and says so at once, with how long it has waited, and the frame's light stops. After 15 seconds Wavedeck tells you by a notification and a short chime, so a session does not stand still while you are away. While you look at the window it stays quiet, and tells you as you look away (where the terminal reports its focus). It also tells you once when the 5-hour or 7-day limit, past half used, would run out before it resets at the pace of the last half hour. The frame has a switch for each: press `✉ notify` or `♪ sound` to turn it off, again to turn it on. They stay as you leave them.
+When Claude waits for your permission or an answer, the heading turns yellow and says so at once, with how long it has waited, and the frame's light stops. After 15 seconds Wavedeck tells you by a notification and a short chime, so a session does not stand still while you are away. While you look at the window it stays quiet, and tells you as you look away (where the terminal reports its focus). It also tells you once when the 5-hour or 7-day limit, past half used, would run out before it resets at the pace of the last half hour. The frame has a switch for each (in the desktop app they stand under the cards): press `✉ notify` or `♪ sound` to turn it off, again to turn it on. They stay as you leave them.
 
 ### Where did the usage go?
 
@@ -96,11 +97,24 @@ When Claude waits for your permission or an answer, the heading turns yellow and
 - **Cost** unfolds into the last turns, each with its cost, length and edits, and how much of the input the prompt cache served, this session and last turn, until when the cache is warm and why it last missed.
 - **An agent** unfolds into its share of the session's input tokens.
 
+## In the desktop app
+
+In Claude's desktop app the same pane is drawn as cards: rings for the context and the limits, smooth charts for the computer, and the light running round the first card while Claude works.
+
+| Dark | Light |
+| --- | --- |
+| ![The cards in the dark palette: rings for context and limits, agents, Codex, the computer and the log](docs/media/desktop.png) | ![The same cards in the light palette](docs/media/desktop-light.png) |
+
+- **A press on a ring, a chart or a row unfolds it**, as in the terminal. What opens lights up whole under the pointer and shows a `›`.
+- **On a ring or a bar the short line is where an even pace would be by now.** Only what is used past it is yellow.
+- **A wide pane** sets the cards in two columns; a minimised one becomes one small card.
+- With a light theme in the app, set `palette` to `light` in `/config`.
+
 ## Reading the pane
 
 - **Colours say whose a number is:** violet Claude, teal Codex, blue the computer. Yellow is high or faster than an even pace, red is from 90% or failed, green runs or passed.
 - **Rows without ▸ already say everything.** A narrow pane has no room for the sign, its rows still open. With the keyboard: `ctrl+x tab` to the pane, then `tab` and `enter`.
-- **`? legend`** at the bottom explains every sign.
+- **What is high or needs you has a warning sign too,** `!` among the plain signs, so nothing hangs on colour alone.
 
 It fits the window you have. In a low one the least important sections leave first and what runs stays; without fullscreen it is a summary of at most 8 rows above the prompt: what needs you, the context beside the 5-hour limit, the week beside git, then the work that runs, with `+3 more running` where it cannot all fit.
 
@@ -132,7 +146,7 @@ In `/config`, or in your user `settings.json` under `pluginConfigs["wavedeck@wav
 | Option | Default | Meaning |
 | --- | --- | --- |
 | `icons` | `plain` | `nerd` draws [Nerd Font](https://www.nerdfonts.com) icons; your terminal's font must have them |
-| `palette` | `dark` | `light` for a light terminal background |
+| `palette` | `dark` | `light` for a light terminal or a light theme of the desktop app |
 | `language` | `auto` | the pane's language: `en`, `uk` (Ukrainian), `zh-Hans` (Simplified Chinese); `auto` follows the system's, Traditional Chinese as Simplified. Log lines stay in the language they were written in |
 | `motion` | `while-active` | `off` draws everything still |
 | `paneColumns` | `66` | the width asked for beside the chat, 40 or more; Claude Code gives at most 45% of the window |
@@ -185,6 +199,7 @@ While the pane is on screen, a Python script reads the computer every three seco
 ## Troubleshooting
 
 - **No pane, or an empty one:** check that `claude --version` is 2.1.333 or later, then run `/reload-plugins` and `/wavedeck`. Below 144 columns Claude Code does not open a pane by itself; the command does.
+- **In the desktop app only a row's name can be pressed:** its Claude Code is older than 2.1.352. Update the app and the whole row is the button.
 - **Boxes instead of icons:** your terminal's font has no Nerd Font icons. Run `/wavedeck font`, or set `icons` to `plain`.
 - **A drawing error:** the transcript has a line that starts with `wavedeck:`. Please open an issue with it.
 
