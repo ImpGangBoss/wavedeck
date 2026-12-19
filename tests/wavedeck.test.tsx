@@ -254,24 +254,25 @@ test('what needs the person stands on top and says what to do on a press', async
   await ui.unmount()
 })
 
-test('a press on any row unfolds its details, the next one folds them', async ($, on) => {
-  seat(on, DECK, reading(25))
-  const cases: [string, RegExp][] = [
-    ['context', /2 times/],
-    ['claude-5 hours', /At this pace/],
-    ['branch', /C:\\code/],
-    ['branch', /Lamp room/],
-    ['git', /Fix tide table/],
-    ['checks', /rm -rf/],
-    ['cost', /Opus 5\.5/],
-    ['job-a', /src\/lamp\.py/],
-    ['job-c1', /The beam reads well/],
-    ['codex-300', /Resets/],
-    ['RAM', /3 processes/],
-    ['RAM', /Commit/],
-    ['RAM', /221 of 700 GB free/],
-  ]
-  for (const [key, text] of cases) {
+const UNFOLDED: [string, RegExp][] = [
+  ['context', /2 times/],
+  ['claude-5 hours', /At this pace/],
+  ['branch', /C:\\code/],
+  ['branch', /Lamp room/],
+  ['git', /Fix tide table/],
+  ['checks', /rm -rf/],
+  ['cost', /Opus 5\.5/],
+  ['job-a', /src\/lamp\.py/],
+  ['job-c1', /The beam reads well/],
+  ['codex-300', /Resets/],
+  ['RAM', /3 processes/],
+  ['RAM', /Commit/],
+  ['RAM', /221 of 700 GB free/],
+]
+// A test for each: together they mount the pane 52 times, more than a slow machine does in a test's five seconds.
+for (const [key, text] of UNFOLDED) {
+  test(`a press on ${key} unfolds its details with ${text.source}, the next one folds them`, async ($, on) => {
+    seat(on, DECK, reading(25))
     for (const isThere of [true, false]) {
       let ui = await $.ui.mount(pane(83))
       await ui.press({ key })
@@ -280,8 +281,8 @@ test('a press on any row unfolds its details, the next one folds them', async ($
       expect([key, isThere, await unfolds(ui, key, text)]).toEqual([key, isThere, isThere])
       await ui.unmount()
     }
-  }
-})
+  })
+}
 
 test('every width from very narrow to very wide is drawn', async ($, on) => {
   seat(on, DECK, reading(25))
