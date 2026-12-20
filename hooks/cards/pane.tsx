@@ -3,7 +3,7 @@ import type { Drawing } from '../frame'
 import { compactCard } from './compact'
 import { kitOf } from './kit'
 import type { Kit } from './kit'
-import { agentsCard, codexCard, computerCard, logCard, sessionCard, unityCard } from './sections'
+import { agentsCard, computerCard, logCard, sessionCard, unityCard } from './sections'
 import { alertsCard, footer, header } from './status'
 import type { AlertItem } from './status'
 
@@ -12,13 +12,13 @@ const WIDE = 125
 const LEAST_LOG = 5
 const MOST_LOG = 9
 /** The rows a pane needs for all its cards with the least log: each row more is a line of the log. */
-const ROWS_OF_ALL = 46
+const ROWS_OF_ALL = 38
 const ROWS_OF_ALL_WIDE = 28
 const INLINE_ROWS = 8
 
 const alertsOf = (kit: Kit) => {
-  const { deck, snap, alertRuns, now, width } = kit.drawing
-  return alertItems(deck, snap, alertRuns, now, width).filter((item): item is AlertItem => item.face?.kind === 'alert')
+  const { deck, read, alertRuns, now, width } = kit.drawing
+  return alertItems(deck, read, alertRuns, now, width).filter((item): item is AlertItem => item.face?.kind === 'alert')
 }
 
 const logLines = (drawing: Drawing, rowsOfAll: number) => Math.min(MOST_LOG, Math.max(LEAST_LOG, LEAST_LOG + drawing.room - rowsOfAll))
@@ -47,7 +47,7 @@ export const cardsPane = (given: Drawing) => {
         <Box key="columns" columnGap="lg" alignItems="flex-start">
           {[
             [sessionCard(half), unityCard(half), computerCard(half, true)],
-            [agentsCard(half), codexCard(half), log],
+            [agentsCard(half), log],
           ].map((cards, index) => (
             <Box key={`column-${index}`} flexDirection="column" rowGap="lg" flexGrow={1} flexShrink={1} width="0%">
               {column(cards) as never}
@@ -55,7 +55,7 @@ export const cardsPane = (given: Drawing) => {
           ))}
         </Box>,
       ]
-    : [sessionCard(kit), agentsCard(kit), codexCard(kit), unityCard(kit), computerCard(kit), log]
+    : [sessionCard(kit), agentsCard(kit), unityCard(kit), computerCard(kit), log]
   return (
     <Box flexDirection="column" rowGap="lg" width="100%">
       {column([header(kit), alertsCard(kit, alertsOf(kit)), ...body, footer(kit)]) as never}

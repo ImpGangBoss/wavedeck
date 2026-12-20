@@ -1,6 +1,6 @@
 import { expect, test } from 'claude-code/testing'
 
-import { advisorItem, codexHead, codexRows, jobItem, jobOfCard, jobsOfCodex, tableOf, unityHead } from '../hooks/agents'
+import { advisorItem, codexHead, codexRows, jobItem, jobOfCard, jobsOfRuns, tableOf, unityHead } from '../hooks/agents'
 import { alertItems } from '../hooks/alerts'
 import { chart, chartFaces, pictureChart, tallChart } from '../hooks/charts'
 import { deckOf } from '../hooks/deck'
@@ -61,7 +61,7 @@ const DECK = {
 const deckWith = (over: Record<string, unknown> = {}) => deckOf({ ...DECK, ...over })
 const runOf = (id: string, over = {}) => ({
   id, parent: null, title: `Run ${id}`, status: 'running', startedAt: NOW - 2 * MIN, endedAt: null, ctx: 74_000, model: 'gpt-6.1-sol', effort: 'high',
-  cwd: '', answer: '', ...over,
+  cwd: '', answer: '', window: 0, sent: 0, cached: 0, out: 0, tools: [], ...over,
 })
 const CODEX = {
   model: 'gpt-6.1-sol',
@@ -89,6 +89,7 @@ const SNAP: any = {
   place: PLACE,
   unity: null,
   codex: CODEX,
+  gemini: null,
   error: null,
 }
 const RUN = { name: 'A very long name of tests', passed: 4377, failed: 2, skipped: 3, seconds: 169.6, at: NOW - HOUR, names: ['Prices_never_negative'] }
@@ -115,7 +116,7 @@ const said = <T extends { detail: Row }>({ detail, ...rest }: T) => ({ ...rest, 
 /** What a row shows in its place. */
 const shownIn = (item: Item, width: number) => plain(fitRow(item.row, width))
 
-const jobsOf = (deck: ReturnType<typeof deckOf>) => [...deck.agents.map(agent => jobOfCard(agent)), ...jobsOfCodex(CODEX.runs as never)]
+const jobsOf = (deck: ReturnType<typeof deckOf>) => [...deck.agents.map(agent => jobOfCard(agent)), ...jobsOfRuns(CODEX.runs as never)]
 
 const consult = (endAt: number | null) => ({
   consults: [{ id: 'x', at: NOW, endAt, moment: 'error repeats', via: 'a' }],
@@ -204,7 +205,7 @@ test('an old reading and an ended window are quiet and say so; a share past the 
   expect([pct, ink, detail]).toEqual([100, COLORS.bad, '440k / 400k'])
   const [five, week] = both(codexRows(CODEX as never, NOW, gridOf(62))).map(item => said(faceOf(item, 'gauge')))
   expect(five).toEqual({ kind: 'gauge', icon: 'hours', name: '5 hours', pct: 22, own: COLORS.codex, ink: COLORS.codex, mark: 80, detail: '→ 13:00' })
-  expect([week?.name, week?.icon, week?.pct, week?.isQuiet, week?.detail]).toEqual(['7 days', 'days', 26, true, '→ Sat 12:00'])
+  expect([week?.name, week?.icon, week?.pct, week?.isQuiet, week?.detail]).toEqual(['7 days', 'days', 26, true, 'as of 11:30'])
 })
 
 test("a gauge's ink is the colour of its row at 50, 80 and 95 percent, with and without a pace; a warning has the sign ! too", () => {
@@ -289,11 +290,11 @@ test('a job says its name whole, its state and its numbers', () => {
   expect(plain(items[0]?.row ?? [])).toContain('…')
   const at = NOW - 3 * MIN
   expect(items.map(item => item.face) as unknown[]).toEqual([
-    { kind: 'job', id: 'a', name, state: 'running', depth: 0, startedAt: at, endedAt: null, contextTokens: 84_000 },
-    { kind: 'job', id: 'b', name: 'Task b', state: 'done', depth: 0, startedAt: at, endedAt: NOW - MIN, contextTokens: 0 },
-    { kind: 'job', id: 'c', name: 'Task c', state: 'failed', depth: 0, startedAt: at, endedAt: NOW, contextTokens: 84_000 },
-    { kind: 'job', id: 'c1', name: 'Run c1', state: 'running', depth: 0, startedAt: NOW - 2 * MIN, endedAt: null, contextTokens: 74_000 },
-    { kind: 'job', id: 'c2', name: 'Run c2', state: 'stopped', depth: 1, startedAt: NOW - 2 * MIN, endedAt: NOW - MIN, contextTokens: 74_000 },
+    { kind: 'job', id: 'a', name, state: 'running', depth: 0, startedAt: at, endedAt: null, contextTokens: 84_000, contextPct: null },
+    { kind: 'job', id: 'b', name: 'Task b', state: 'done', depth: 0, startedAt: at, endedAt: NOW - MIN, contextTokens: 0, contextPct: null },
+    { kind: 'job', id: 'c', name: 'Task c', state: 'failed', depth: 0, startedAt: at, endedAt: NOW, contextTokens: 84_000, contextPct: null },
+    { kind: 'job', id: 'c1', name: 'Run c1', state: 'running', depth: 0, startedAt: NOW - 2 * MIN, endedAt: null, contextTokens: 74_000, contextPct: null },
+    { kind: 'job', id: 'c2', name: 'Run c2', state: 'stopped', depth: 1, startedAt: NOW - 2 * MIN, endedAt: NOW - MIN, contextTokens: 74_000, contextPct: null },
   ])
 })
 
@@ -404,10 +405,17 @@ test('the state of the main thread: a word, its colour, since when, and what wei
   })
 })
 
+test('a run says how full its context is only where its tool says how much it holds', () => {
+  const [known, unknown, over] = jobsOfRuns([runOf('a', { window: 475_000 }), runOf('b'), runOf('c', { window: 70_000 })] as never)
+  expect([known?.contextPct, unknown?.contextPct, over?.contextPct]).toEqual([16, null, 100])
+  const table = tableOf([known!, unknown!], NOW, 100)
+  expect(plain(jobItem(known!, table, NOW).row)).toMatch(/2:00 ◔  74k$/)
+  expect(plain(jobItem(unknown!, table, NOW).row)).toMatch(/2:00    74k$/)
+})
+
 test('the headings of Codex and Unity are pieces, whole', () => {
-  expect(texts(codexHead(CODEX as never, 2, NOW).notes)).toEqual(['2 running', 'gpt-6.1-sol', 'high'])
-  const old = { ...CODEX, limits: [{ ...CODEX.limits[0], at: NOW - 30 * MIN }] }
-  expect(texts(codexHead(old as never, 0, NOW).notes)).toEqual(['idle', 'limits 30 min old', 'gpt-6.1-sol', 'high'])
+  expect(texts(codexHead(CODEX as never, 2).notes)).toEqual(['2 running', 'gpt-6.1-sol', 'high'])
+  expect(texts(codexHead(CODEX as never, 0).notes)).toEqual(['idle', 'gpt-6.1-sol', 'high'])
   const unityNotes = (over: object) => unityHead({ ...UNITY, ...over } as never).notes
   const busy = unityNotes({ state: 'busy', detail: 'has not answered for 40 seconds' })
   expect([texts(busy), busy.map(colourOf)]).toEqual([['busy has not answered for 40 seconds', 'no errors', 'Game*'], [COLORS.good, COLORS.quiet, COLORS.quiet]])

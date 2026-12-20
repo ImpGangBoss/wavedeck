@@ -14,9 +14,9 @@
 
 [Install](#install) · [What you see](#what-you-see) · [In the desktop app](#in-the-desktop-app) · [Reading the pane](#reading-the-pane) · [Options](#options) · [What it can reach](#what-it-can-reach) · [Troubleshooting](#troubleshooting)
 
-- **Will my limit last?** Each limit shows where an even pace would be by now, and one past 75% turns yellow when you run ahead of it.
+- **Will my limit last?** Each limit shows where an even pace would be by now, and what you use ahead of it is yellow.
 - **Is Claude waiting for me?** The pane says so at once; after 15 seconds you get a notification and a chime, unless you are looking.
-- **What are my agents doing?** Every agent with its task, time and tokens, and Codex runs beside them.
+- **What are my agents doing?** Every agent with its task, time and tokens, and the runs of Codex and Gemini in the same list.
 - **And the rest at a glance:** context, cost, git, permission checks, `dotnet` tests, memory, processor and graphics card.
 
 Nothing to set up, and nothing leaves your machine: Wavedeck only watches, calls no model and sends nothing over the network. Every number comes from a session event or a reading of your computer, and an estimate says that it is one.
@@ -60,15 +60,15 @@ Light glides along the frame while Claude works and rests when it does. Press a 
 
 ### Will it last?
 
-![Context at 75%, the 5-hour limit at 31%, the 7-day limit in yellow at 88%](docs/media/limits.png)
+![Context at 75%; Claude's 5-hour limit at 31%, its 7-day limit in yellow at 88% with about 16 hours left; the limits of Codex below](docs/media/limits.png)
 
-Context is measured up to the point where Claude Code compacts it. On the limits, the hollow square **□** is where an even pace would be by now. From 75%, a bar filled past it turns yellow and its sign becomes a warning: at this speed the limit ends before its reset.
+Context is measured up to the point where Claude Code compacts it. On the limits, the hollow square **□** is where an even pace would be by now. What is filled past it is yellow: at this speed the limit ends before its reset, and from 50% the row says how long it lasts, `≈16 h left`, in the place of the reset, which a press shows.
 
 ### Who is working on what?
 
-![Claude agents and Codex runs with their working time drawn on one shared axis](docs/media/agents.png)
+![Claude agents and Codex runs in one list, with their working time drawn on one shared axis](docs/media/agents.png)
 
-Every agent has its task, when it ran, how long and with how many tokens. Codex runs of the same project stand below, on the same time axis, with the runs they started.
+Every agent has its task, when it ran, how long and with how many tokens. The runs of Codex and of Gemini's command line (Antigravity CLI, `agy`) in the same project are in the same list, on the same time axis, with the runs they started. While one of them works, and for 10 minutes after, its limits stand in one table with Claude's; after that it is one quiet row, `Idle`, with the fullest limit of each, and a press shows them all. A narrow window keeps a section for each tool.
 
 ### What did Claude ask for?
 
@@ -88,7 +88,7 @@ Memory, processor and graphics card, with ten minutes of history on a scale from
 | --- | --- |
 | **Session** | context, limits, cost (the model and the cache in its details), branch, what is not committed or pushed |
 | **Tests** | the last `dotnet test` run |
-| **Log** | prompts, edits, agents, errors and denied calls |
+| **Log** | prompts, edits, agents, errors and denied calls; the small steps of one minute share a row where they fit |
 
 What needs you stands at the top in red: a failed test, a limit, memory or a disk about to run out.
 
@@ -104,6 +104,7 @@ When Claude waits for your permission or an answer, the heading turns yellow and
 - **5 hours** and **7 days** also give the pace of the last half hour, which catches a burst that the average over the window hides. A limit read more than 10 minutes ago says `as of` and its time: other sessions may have used more since. A gateway's spend limit has a row of its own.
 - **Cost** unfolds into the last turns, each with its cost, length and edits, and how much of the input the prompt cache served, this session and last turn, until when the cache is warm and why it last missed.
 - **An agent** unfolds into its share of the session's input tokens.
+- **A run of Codex or Gemini** unfolds into its whole task, its tokens with the part the cache served, and the last five things it did, a failed one in red, and how full its context is.
 
 ## In the desktop app
 
@@ -111,7 +112,7 @@ In Claude's desktop app the same pane is drawn as cards: rings for the context a
 
 | Dark | Light |
 | --- | --- |
-| ![The cards in the dark palette: rings for context and limits, agents, Codex, the computer and the log](docs/media/desktop.png) | ![The same cards in the light palette](docs/media/desktop-light.png) |
+| ![The cards in the dark palette: rings for Claude's context and limits, smaller ones for Codex, one list of work, the computer and the log](docs/media/desktop.png) | ![The same cards in the light palette](docs/media/desktop-light.png) |
 
 - **A press on a ring, a chart or a row unfolds it**, as in the terminal. What opens lights up whole under the pointer and shows a `›`.
 - **On a ring or a bar the short line is where an even pace would be by now.** Only what is used past it is yellow.
@@ -120,7 +121,7 @@ In Claude's desktop app the same pane is drawn as cards: rings for the context a
 
 ## Reading the pane
 
-- **Colours say whose a number is:** violet Claude, teal Codex, blue the computer. Yellow is high or faster than an even pace, red is from 90% or failed, green runs or passed.
+- **Colours say whose a number is:** violet Claude, teal Codex, pink Gemini, blue the computer. Yellow is high or faster than an even pace, red is from 90% or failed, green runs or passed.
 - **Rows without ▸ already say everything.** A narrow pane has no room for the sign, its rows still open. With the keyboard: `ctrl+x tab` to the pane, then `tab` and `enter`.
 - **What is high or needs you has a warning sign too,** `!` among the plain signs, so nothing hangs on colour alone.
 
@@ -146,6 +147,8 @@ The pane, the status line, the notifications and `/wavedeck` speak English, Ukra
 | `/wavedeck close` | closes it |
 | `/wavedeck reset` | starts agents, checks, log and counts again |
 | `/wavedeck font` | shows whether your font has the nicer icons, and how to get one that does |
+| `/wavedeck limits` | asks Codex and `agy` for their limits now |
+| `/wavedeck gemini` | brings Gemini's limits into the pane; `/wavedeck gemini off` undoes it |
 
 ## Options
 
@@ -172,7 +175,7 @@ In `/config`, or in your user `settings.json` under `pluginConfigs["wavedeck@wav
 | | Windows | macOS | Linux |
 | --- | --- | --- | --- |
 | Session, agents, checks, log | yes | yes | yes |
-| Git, tests, Codex | yes | yes | yes |
+| Git, tests, Codex, Gemini | yes | yes | yes |
 | RAM, processor, disks, programs | yes | yes | yes |
 | Commit or swap | commit | swap | swap |
 | Graphics card | NVIDIA | no | NVIDIA |
@@ -182,7 +185,9 @@ Wavedeck is made and used on Windows. On macOS and Linux automated tests run its
 
 ## What it can reach
 
-Wavedeck only watches. Every hook passes its event on unchanged: it never denies, rewrites or delays a tool call, a prompt or an agent. It calls no model and sends nothing over the network.
+Wavedeck only watches. Every hook passes its event on unchanged: it never denies, rewrites or delays a tool call, a prompt or an agent. It calls no model and sends nothing over the network. `/wavedeck limits` has Codex (`codex app-server`) and `agy` (`agy usage`) ask for their own limits, which they do over the network with your sign-in; Wavedeck sees only the answer. It happens once each time you run the command, never by itself.
+
+One thing it changes, and only when you run `/wavedeck gemini`: `agy` tells its limits to nobody but the command of its status line, so Wavedeck puts a small script into `~/.gemini/antigravity-cli` and names it in `settings.json` there. Your status line in `agy` stays as it is, and a command of your own there is never replaced. `/wavedeck gemini off` takes both away; run it before you uninstall Wavedeck.
 
 Where Claude Code offers an event that only reports, Wavedeck takes that one: the session's state, the start of each run and each model response, the engine's own list of agents. It hooks an event that could refuse or change something only where nothing else tells the same exactly: tool calls, permission checks and compactions. That is why the mod's page lists those powers.
 
@@ -193,13 +198,16 @@ Where Claude Code offers an event that only reports, Wavedeck takes that one: th
 | `git` in the project, without taking its locks | branch, changes, commits to push |
 | memory, processor, disks, the names of running programs | Computer |
 | `~/.codex` session files, and the folder in `codexLogs` if you set it | Codex limits and runs |
+| the conversations of Antigravity CLI in `~/.gemini/antigravity-cli` | Gemini runs |
+| with `/wavedeck gemini`: what `agy` gives the command of its status line, of which only the limits, your plan and the size of the model's context are kept | Gemini limits, how full a run's context is |
 | with `unity` on: the project's test results and log (`Logs/Editor.log` in the project before the editor's own), and the [Unity MCP](https://github.com/CoplayDev/unity-mcp) bridge on this computer, if it runs | the Unity section |
 
-While the pane is on screen, a Python script reads the computer every three seconds; it stops when the pane is closed. A notification goes through your own notification channel in Claude Code; a chime plays one of the plugin's own sounds, by Python on Windows and Linux, by Claude Code on macOS and by the desktop app where it shows the session. Credentials are masked before anything is kept. Session data ends with the session; only the last `dotnet test` result of a project is kept for the next one.
+While the pane is on screen, a Python script reads the computer every three seconds; it stops when the pane is closed. A notification goes through your own notification channel in Claude Code; a chime plays one of the plugin's own sounds, by Python on Windows and Linux, by Claude Code on macOS and by the desktop app where it shows the session. Credentials are masked before anything is shown or kept in the session. Between two readings the script keeps what it read of Codex's files, unmasked, in a file in your temporary folder that only you can open. Session data ends with the session; only the last `dotnet test` result of a project is kept for the next one.
 
 ## Good to know
 
 - **Context** is measured against the window Claude Code compacts in, as `/context` shows it, which can be smaller than the model's. The details of the row name the point of compaction.
+- **Gemini's limits are as old as your last conversation opened in `agy`:** a run with `agy -p` has no status line and tells none. Codex tells its limits only while it works, and a reset it gives in between shows late. A limit's details say how old it is; `/wavedeck limits` brings fresh ones.
 - **A limit past its reset** shows 0% and `reset` until the next reading.
 - **`(estimated)` compactions:** under a Team or Enterprise login Claude Code does not tell mods about compactions, so Wavedeck counts them from the emptied context. 
 - **The advisor's server-side advice is encrypted**, so the pane shows when it was asked, not what it said.

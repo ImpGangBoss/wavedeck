@@ -1,0 +1,59 @@
+"""What the runs of another coding agent (Codex, Gemini) have in common: which belong to this project, which still run, and how
+what they did is said."""
+import os
+import re
+
+KEEP_FINISHED = 3600
+STALE_OPEN_SECONDS = 1800
+TITLE_CHARS = 300
+ANSWER_CHARS = 600
+ACTION_CHARS = 160
+ACTIONS_KEPT = 5
+SHOWN = ("id", "parent", "title", "ctx", "window", "sent", "cached", "out", "model", "effort", "cwd", "tools", "answer")
+
+
+def one_line(text, most):
+    line = " ".join(text.split())
+    return line if len(line) <= most else line[:most - 1] + "…"
+
+
+def answer_of(text):
+    """The start of an answer as it reads: a link by its words, without the marks of bold and code."""
+    return one_line(re.sub(r"\[([^\]]*)\]\([^)]*\)", r"\1", text).replace("**", "").replace("`", ""), ANSWER_CHARS)
+
+
+def short_path(path):
+    """The file and its folder."""
+    return "/".join(path.replace("\\", "/").split("/")[-2:])
+
+
+def action(tool, about, has_failed):
+    return {"tool": tool, "text": one_line(f"{tool} → {about}" if about else tool, ACTION_CHARS), "isError": has_failed}
+
+
+def is_inside(folder, root):
+    here, there = (os.path.normcase(os.path.normpath(path)) + os.sep for path in (root, folder))
+    return there.startswith(here)
+
+
+def rows_of(items, root, is_running, now, is_named=lambda item: False):
+    """`items` have what is SHOWN, with start, end, isOpen, isCut, hasFailed and touched. A child belongs where the run it came from does.
+    `is_running`: whether any process of that agent is alive; without one an open turn was cut short."""
+    by_id = {item["id"]: item for item in items}
+
+    def top(item):
+        while item["parent"] in by_id:
+            item = by_id[item["parent"]]
+        return item
+
+    rows = []
+    for item in items:
+        live = item["isOpen"] and is_running and now - item["touched"] < STALE_OPEN_SECONDS
+        end = None if live else item["end"] or item["touched"]
+        first = top(item)
+        if not (is_named(first) or is_inside(first["cwd"], root)) or (end and now - end > KEEP_FINISHED):
+            continue
+        status = "running" if live else "failed" if item["hasFailed"] else "stopped" if item["isOpen"] or item["isCut"] else "done"
+        rows.append({**{key: item[key] for key in SHOWN}, "status": status,
+                     "startedAt": int(item["start"] * 1000), "endedAt": end and int(end * 1000)})
+    return rows

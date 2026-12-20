@@ -1,5 +1,30 @@
 # Changelog
 
+## 0.17.0
+
+Claude, Codex and Gemini share one pane: one table of limits, one list of work, and what does not work steps back.
+
+- **One table of limits, one list of work.** Claude, Codex and Gemini had a section each, with the same rows again. Their limits now stand under each other, 5 hours beside 7 days where the window is wide enough, and all runs share one list that says whose each is. A window narrower than 60 columns or so, and VS Code, keep the sections.
+- **A tool that does not work steps back.** Codex and Gemini are on the pane while they run and for 10 minutes after. Then both are one quiet row, `Idle`, with the fullest limit of each; a press shows all of them with their resets, and from 90% they warn as before.
+- **Gemini's runs,** where its command line (Antigravity CLI, `agy`) works in the project: each conversation with its task, time and tokens, its subagents under it.
+- **Gemini's limits, when you ask for them.** `/wavedeck gemini` has `agy` give them to a small script of Wavedeck through its status line, which stays as it is; `/wavedeck gemini off` undoes it. Nothing goes over the network. They are as old as the last conversation opened in `agy`, and the pane says how old; from 90% they warn like the others. A paid account has four: 5 hours and 7 days for Gemini, and the same for the Claude and GPT models in `agy`.
+- **`/wavedeck limits` asks Codex and `agy` for their limits now,** once, and runs no model. Between two runs Codex tells nothing, so a limit that was reset early stood in the pane as used. What `agy` starts for this and leaves running, like your MCP servers, is stopped with it.
+- **Rings for Codex and Gemini** in the desktop app, in the card of Claude's own and smaller; a narrow card keeps the bars. The limits agy has for Claude and GPT models stand below Gemini's as `Claude/GPT in agy`.
+- **The computer's card is shorter:** memory, processor and graphics card stand side by side where they fit.
+- **A limit that will not last till its reset says how long it does,** `≈16 h left`, from 50% on; a press shows the reset, and so does the warning at the top from 90%.
+- **The log is shorter:** the small steps one agent makes in a minute share a row where they fit whole.
+- **The name of failed work is red,** not only its sign.
+- **Names in the log of the desktop app are whole** where they fit: `main` was cut to `m…` when nobody else wrote, and longer names had less room than the card has.
+- **How full a run's context is** shows before its tokens: a small ring on the cards, the moon of the Context row in the terminal, wherever the tool says how much it holds.
+- **Ahead of the pace is yellow in the terminal too,** from any level, as on the cards; it was from 75% only. In the first 2% of a window nothing is: a few requests there are always ahead.
+- **A narrow card gives the names of runs the room** that the time lanes took.
+- **The plan** stands in the details of a limit of Codex and Gemini, and a run of Gemini says how full its context is, once `agy` has told the model's size through `/wavedeck gemini`.
+- **A run of Codex is named by its task,** not by its folder, and unfolds into how full its context is, its tokens and the part the cache served, and the last five things it did, a failed one in red. A run of Gemini unfolds into the same.
+- **A long turn of Codex no longer shows as done while it runs.** Only the last 2 MB of its record were read, and a turn with pictures or long outputs is longer. The record is now read on from where the last reading ended.
+- **A turn of Codex that failed is red and says why,** the limit it hit for one, and an aborted one is stopped; both were shown as done.
+- **An old limit looks old.** In the terminal its bar is grey, as on the cards; one read more than an hour ago gives no forecast, as its pace says nothing of now; and its age is in hours up to two days.
+- **The file the computer reader keeps between two readings** can be opened by you alone; on Linux other users of the computer could read it.
+
 ## 0.16.0
 
 Wavedeck has a look of its own in Claude's desktop app, and the terminal's pane is calmer.

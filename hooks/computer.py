@@ -63,7 +63,8 @@ def load_state():
 def save_state(state):
     try:
         temp = f"{STATE_FILE}.{os.getpid()}"
-        with open(temp, "w", encoding="utf-8") as f:
+        # For this person's eyes only: it holds what the runs of Codex did, and the folder for temporary files may be shared.
+        with open(os.open(temp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600), "w", encoding="utf-8") as f:
             json.dump(state, f)
         os.replace(temp, STATE_FILE)
     except OSError:

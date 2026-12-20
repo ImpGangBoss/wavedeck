@@ -1,3 +1,4 @@
+import { LEAST_AHEAD } from '../limits'
 import type { IconName } from '../face'
 import { CLAUDE, COLORS } from '../look'
 import { mix } from '../row'
@@ -65,13 +66,10 @@ export const dotPicture = (color: Ink, isStill: boolean) => {
 /** A share used. `mark` is how much of the time has passed: what is used past it is drawn in `over`. */
 export type Share = { pct: number; mark?: number | null; ink: Ink; over?: Ink }
 
-/** A step past the mark too small to see says nothing but noise. */
-const LEAST_OVER = 2
-
 /** Where the own colour ends and where the fill does. */
 const partsOf = ({ pct, mark = null, over }: Share) => {
   const to = clamp(pct)
-  const isOver = over !== undefined && mark !== null && to - mark >= LEAST_OVER
+  const isOver = over !== undefined && mark !== null && to - mark >= LEAST_AHEAD
   return { to, from: isOver ? clamp(mark) : to, isOver }
 }
 

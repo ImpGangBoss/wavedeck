@@ -12,6 +12,8 @@ export const sections = {
   onCall: 'on call',
   loops: (amount: number) => `${amount} ${plural(amount, { one: 'background loop', other: 'background loops' })}`,
   earlier: (amount: number) => `${amount} earlier`,
+  idleTools: (_amount: number): string => 'Idle',
+  work: 'Work',
   claudeAgents: 'Claude agents',
   agents: 'Agents',
   tests: 'Tests',

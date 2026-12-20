@@ -29,8 +29,9 @@ export const alerts: Catalogue['alerts'] = {
   runCompact: 'виконайте /compact, щоб звільнити місце',
   claudeSpend: 'Ліміт витрат Claude',
   claudeLimit: (span: string) => `Claude ${span}`,
-  codexLimit: (span: string) => `Codex ${span}`,
-  used: (percent: number) => `використано ${percent}%`,
+  // The number first: a narrow card cuts the end.
+  usedUntil: (percent: number, when: string) => `${percent}%, скидання ${when}`,
+  used: (percent: number) => `${percent}% використано`,
   diskLeft: (letter: string, free: string) => `На диску ${letter} лишилося ${free} ГБ`,
   disk: (letter: string, free: string) => `Диск ${letter} ${free} ГБ`,
 }

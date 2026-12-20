@@ -8,6 +8,7 @@ type Role =
   | 'track'
   | 'claude'
   | 'codex'
+  | 'gemini'
   | 'computer'
   | 'unity'
   | 'good'
@@ -30,6 +31,7 @@ export const PALETTES: Record<Look['palette'], Palette> = {
     track: '#655950',
     claude: '#b7a0e8',
     codex: '#63bcc4',
+    gemini: '#e5a0c8',
     computer: '#93add6',
     unity: '#d8cfc4',
     good: '#8bc48c',
@@ -48,6 +50,7 @@ export const PALETTES: Record<Look['palette'], Palette> = {
     track: '#b5a89b',
     claude: '#6a45b0',
     codex: '#0b6f78',
+    gemini: '#9c3a78',
     computer: '#2f5f9e',
     unity: '#4a4038',
     good: '#2a7a35',
@@ -71,6 +74,7 @@ export let {
   track: TRACK,
   claude: CLAUDE,
   codex: CODEX,
+  gemini: GEMINI,
   computer: COMPUTER,
   unity: UNITY,
   good: GOOD,
@@ -80,6 +84,7 @@ const NERD = {
   wavedeck: '\u{F056E}',
   agents: '\u{F06A9}',
   codex: '\u{F018D}',
+  gemini: '\u{F0A81}',
   unity: '\u{F06AF}',
   computer: '\u{F0379}',
   log: '\u{F0279}',
@@ -133,6 +138,7 @@ const PLAIN: typeof NERD = {
   wavedeck: '◆',
   agents: '»',
   codex: '◇',
+  gemini: '❖',
   unity: '◈',
   computer: '▣',
   log: '≡',
@@ -211,6 +217,7 @@ export const setLook = (next: Partial<Look>) => {
     track: TRACK,
     claude: CLAUDE,
     codex: CODEX,
+    gemini: GEMINI,
     computer: COMPUTER,
     unity: UNITY,
     good: GOOD,

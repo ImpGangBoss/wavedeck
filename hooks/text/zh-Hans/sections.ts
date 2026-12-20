@@ -11,6 +11,8 @@ export const sections: Catalogue['sections'] = {
   onCall: '待命',
   loops: (amount: number) => `${amount} ${plural(amount, { other: '个后台循环' })}`,
   earlier: (amount: number) => `更早 ${amount} 个`,
+  idleTools: (_amount: number): string => '空闲',
+  work: '任务',
   claudeAgents: 'Claude 代理',
   agents: '代理',
   tests: '测试',

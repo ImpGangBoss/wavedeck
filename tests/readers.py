@@ -1,6 +1,9 @@
 """Tests of the data readers in hooks/*.py (run: python tests/readers.py). Standard library only."""
 import json
 import os
+import shutil
+import sqlite3
+import stat
 import subprocess
 import sys
 import tempfile
@@ -10,11 +13,16 @@ import unittest
 ROOT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..")
 HOOKS = os.path.abspath(os.path.join(ROOT, "hooks"))
 sys.path.insert(0, HOOKS)
+import agy_limits  # noqa: E402
+import ask_limits  # noqa: E402
+import asked  # noqa: E402
 import codex  # noqa: E402
 import computer  # noqa: E402
+import gemini  # noqa: E402
+import runs  # noqa: E402
 import unity  # noqa: E402
 
-KEYS = {"ram", "commit", "cpu", "threads", "gpu", "disks", "top", "place", "unity", "codex", "error"}
+KEYS = {"ram", "commit", "cpu", "threads", "gpu", "disks", "top", "place", "unity", "codex", "gemini", "error"}
 PLACE_KEYS = {"root", "folder", "branch", "lastCommit", "changed", "new", "files", "ahead", "behind", "upstream", "toPush"}
 
 MEMINFO = """MemTotal:       16384000 kB
@@ -170,7 +178,7 @@ class CodexReading(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             code = ("import sys; sys.path.insert(0, sys.argv[1]); import codex; "
                     "print(codex.reading(sys.argv[2], {}, False), codex.names(''))")
-            env = {**os.environ, "CODEX_HOME": os.path.join(tmp, "none")}
+            env = {**os.environ, "CODEX_HOME": os.path.join(tmp, "none"), "TMPDIR": tmp}
             done = run(["-c", code, HOOKS, tmp], env=env)
         self.assertEqual((done.returncode, done.stdout.strip()), (0, "None {}"), done.stderr)
 
@@ -181,6 +189,396 @@ class CodexReading(unittest.TestCase):
             with open(os.path.join(tmp, "review-1", "out.log"), "w", encoding="utf-8") as file:
                 file.write("model: some\nsession id: abc-1\n")
             self.assertEqual(codex.names(tmp), {"abc-1": "review-1"})
+
+
+def codex_line(kind, at=1_797_000_000, **body):
+    stamp = time.strftime("%Y-%m-%dT%H:%M:%S.000Z", time.gmtime(at))
+    record = {"timestamp": stamp, "type": "event_msg", "payload": {"type": kind, **body}}
+    return json.dumps(record, separators=(",", ":")) + "\n"
+
+
+def codex_item(**item):
+    return codex_line("item_completed", thread_id="t", turn_id="u", item=item)
+
+
+CODEX_COUNT = codex_line("token_count", info={
+    "total_token_usage": {"input_tokens": 400, "cached_input_tokens": 300, "output_tokens": 20},
+    "last_token_usage": {"total_tokens": 120}, "model_context_window": 1000})
+
+
+class CodexRecord(unittest.TestCase):
+    """One record file, written and read as Codex adds to it."""
+
+    def setUp(self):
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        self.path = os.path.join(folder.name, "r.jsonl")
+        meta = {"id": "r", "timestamp": "2026-12-11T10:00:00.000Z", "cwd": folder.name}
+        self.write(json.dumps({"timestamp": meta["timestamp"], "type": "session_meta", "payload": meta}) + "\n")
+
+    def write(self, *lines):
+        with open(self.path, "a", encoding="utf-8", newline="\n") as file:
+            file.write("".join(lines))
+
+    def test_a_run_is_named_by_its_task_and_keeps_its_last_actions(self):
+        self.write(
+            codex_line("task_started", started_at=5),
+            codex_item(type="UserMessage", content=[{"type": "local_image", "path": "a.png"}, {"type": "text", "text": "Check\nthe lamps"}]),
+            *[codex_item(type="CommandExecution", status="completed", parsed_cmd=[{"cmd": f"run {i}"}]) for i in range(6)],
+            codex_item(type="CommandExecution", status="failed", command=["sh", "-c", "npm test"]),
+            codex_item(type="FileChange", status="completed", changes={"C:\\code\\lamp\\a.py": {}}),
+            CODEX_COUNT)
+        got = codex.session(self.path)["value"]
+        self.assertEqual((got["asked"], got["isOpen"], got["start"]), ("Check the lamps", True, 5))
+        self.assertEqual([tool["text"] for tool in got["tools"]],
+                         ["Shell → run 3", "Shell → run 4", "Shell → run 5", "Shell → npm test", "Edit → lamp/a.py"])
+        self.assertEqual([tool["isError"] for tool in got["tools"]], [False, False, False, True, False])
+        self.assertEqual([got[key] for key in ("ctx", "window", "sent", "cached", "out")], [120, 1000, 400, 300, 20])
+
+    def test_a_turn_longer_than_what_is_read_first_still_runs(self):
+        was = codex.FIRST_BYTES
+        codex.FIRST_BYTES = 2000
+        self.addCleanup(setattr, codex, "FIRST_BYTES", was)
+        self.write(codex_line("task_started", started_at=5), codex_line("picture", data="x" * 5000), CODEX_COUNT)
+        self.assertTrue(codex.session(self.path)["value"]["isOpen"])
+        self.write(codex_line("task_complete", completed_at=9))
+        self.assertFalse(codex.session(self.path)["value"]["isOpen"])
+
+    def test_only_what_was_added_is_read_and_a_line_half_written_waits(self):
+        self.write(codex_line("task_started", started_at=5))
+        first = codex.session(self.path)
+        end = codex_line("task_complete", completed_at=9, last_agent_message="All good")
+        self.write(end[:40])
+        half = codex.session(self.path, first)
+        self.assertEqual((half["offset"], half["value"]["isOpen"]), (first["offset"], True))
+        self.write(end[40:])
+        whole = codex.session(self.path, half)
+        self.assertEqual((whole["value"]["isOpen"], whole["value"]["answer"], whole["offset"]), (False, "All good", os.path.getsize(self.path)))
+        self.assertEqual(whole, codex.session(self.path))
+
+    def test_a_turn_that_ended_in_an_error_has_failed_and_says_why(self):
+        self.write(codex_line("task_started", started_at=5),
+                   codex_line("task_complete", completed_at=9, last_agent_message=None,
+                              error={"message": "You hit your limit.", "codex_error_info": "usage_limit_exceeded"}))
+        item = codex.session(self.path)["value"]
+        rows = runs.rows_of([{**item, "title": "t", "touched": 9}], item["cwd"], True, 10)
+        self.assertEqual([(row["status"], row["answer"]) for row in rows], [("failed", "You hit your limit.")])
+        self.write(codex_line("task_started", started_at=20))
+        self.assertFalse(codex.session(self.path)["value"]["hasFailed"])
+
+    def test_a_limit_of_another_kind_does_not_replace_the_one_shown(self):
+        def count(**limits):
+            return codex_line("token_count", info=None, rate_limits=limits)
+        self.write(count(limit_id="codex", primary={"used_percent": 40}), count(limit_id="premium", primary={"used_percent": 3}))
+        self.assertEqual(codex.session(self.path)["value"]["limits"][0], {"used_percent": 40})
+
+    def test_an_aborted_turn_is_stopped_not_done(self):
+        self.write(codex_line("task_started", started_at=5), codex_line("turn_aborted", completed_at=9))
+        value = {**codex.session(self.path)["value"], "title": "t", "touched": 9}
+        [row] = runs.rows_of([value], value["cwd"], True, 10)
+        self.assertEqual((row["status"], row["endedAt"]), ("stopped", 9000))
+
+
+class AgyLimits(unittest.TestCase):
+    """What agy 1.6.1 gives the command of its status line, and the switch that asks for it, in a made-up home folder."""
+    NOW = 1_797_000_000
+    WEEK = {"gemini-weekly": {"remaining_fraction": 0.8875, "reset_time": "2026-12-27T10:04:17Z", "reset_in_seconds": 603024}}
+    RESET = 1_798_365_857
+
+    def setUp(self):
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        self.user = os.path.join(folder.name, "my ага home")
+        self.addCleanup(setattr, agy_limits, "HOME", agy_limits.HOME)
+        agy_limits.HOME = os.path.join(self.user, ".gemini", "antigravity-cli")
+        os.makedirs(agy_limits.HOME)
+        self.settings = os.path.join(agy_limits.HOME, "settings.json")
+
+    def write(self, text):
+        with open(self.settings, "w", encoding="utf-8") as file:
+            file.write(text)
+
+    def read(self):
+        with open(self.settings, encoding="utf-8") as file:
+            return json.load(file)
+
+    def test_the_limits_the_plan_and_the_models_window_are_kept_and_nothing_else(self):
+        given = {"quota": self.WEEK, "email": "me@example.com", "cwd": "/secret", "plan_tier": "Starter",
+                 "model": {"id": "Gemini Helium (High)"}, "context_window": {"context_window_size": 1048576}}
+        agy_limits.note(given, self.NOW)
+        week = {"pct": 11.25, "resetsAt": self.RESET * 1000, "minutes": 10080, "at": self.NOW * 1000}
+        whole = {"limits": [week], "plan": "Starter", "windows": {"gemini-helium-high": 1048576}}
+        self.assertEqual(agy_limits.told(), whole)
+        agy_limits.note({"agent_state": "initializing"}, self.NOW + 60)  # its first moments: nothing is known yet
+        self.assertEqual(agy_limits.told(), whole)
+
+    def test_a_paid_account_has_four_windows_gemini_first_then_those_of_other_models(self):
+        left = {"remaining_fraction": 0.5, "reset_time": "2026-12-27T10:04:17Z"}
+        unused = {"remaining_fraction": 1, "reset_time": "1970-01-01T00:00:00Z"}
+        quota = {"3p-weekly": left, "3p-5h": unused, "gemini-weekly": left, "gemini-5h": left, "gemini-argon-weekly": left}
+        self.assertEqual([(limit["minutes"], limit.get("isOther", False), limit["resetsAt"]) for limit in agy_limits.limits_in(quota, self.NOW)],
+                         [(300, False, self.RESET * 1000), (10080, False, self.RESET * 1000), (300, True, None), (10080, True, self.RESET * 1000)])
+
+    def test_the_switch_adds_its_line_to_the_settings_and_takes_it_away(self):
+        self.write('\ufeff{"theme": "тема"}')
+        self.assertEqual(agy_limits.switch(True, "python3"), "on")
+        got = self.read()
+        self.assertEqual((got["theme"], got["statusLine"]["stack_with_default"]), ("тема", True))
+        self.assertTrue(os.path.exists(os.path.join(agy_limits.HOME, agy_limits.SCRIPT)))
+        agy_limits.note({"quota": self.WEEK}, self.NOW)
+        self.assertEqual(agy_limits.switch(False), "off")
+        self.assertEqual((self.read(), os.listdir(agy_limits.HOME)), ({"theme": "тема"}, ["settings.json"]))
+
+    def test_a_status_line_of_the_persons_own_and_broken_settings_stay(self):
+        for text in ('{"statusLine": {"type": "command", "command": "~/mine.sh"}}', "{ // a note\n}"):
+            self.write(text)
+            for word in ("on", "off"):
+                try:
+                    said = agy_limits.switch(word == "on", "python3")
+                except ValueError:
+                    said = "failed"
+                self.assertEqual(said, "taken" if "mine" in text else "failed")
+            with open(self.settings, encoding="utf-8") as file:
+                self.assertEqual((file.read(), os.listdir(agy_limits.HOME)), (text, ["settings.json"]))
+
+    def test_the_command_runs_as_agy_runs_it_also_where_the_folder_has_a_space(self):
+        python = "python" if os.name == "nt" else "python3"
+        if not shutil.which(python):
+            self.fail(f"no {python} to run the command with")
+        agy_limits.switch(True, python)
+        shell = ["cmd", "/c"] if os.name == "nt" else ["sh", "-c"]
+        ran = subprocess.run([*shell, self.read()["statusLine"]["command"]], input=json.dumps({"quota": self.WEEK}).encode(),
+                             capture_output=True, timeout=20, env={**os.environ, "HOME": self.user, "USERPROFILE": self.user})
+        self.assertEqual((ran.returncode, ran.stdout, ran.stderr), (0, b"", b""))
+        self.assertEqual([limit["pct"] for limit in agy_limits.told()["limits"]], [11.25])
+
+
+class AskLimits(unittest.TestCase):
+    """The question for limits, put to stand-ins that speak as codex 0.174.0 and agy 1.6.1 do."""
+    AGY = """import json, subprocess, sys
+left = subprocess.Popen([sys.executable, "-c", "import time; time.sleep(60)"], stdout=subprocess.DEVNULL)
+open(sys.argv[1], "w").write(str(left.pid))
+bucket = {"id": "gemini-weekly", "window": "weekly", "remaining_fraction": 0.75, "reset_time": "2026-12-27T10:04:17Z"}
+print(json.dumps({"command": {"data": {"groups": [{"buckets": [bucket]}]}}}))
+"""
+    CODEX = """import json, sys
+for line in sys.stdin:
+    asked = json.loads(line)
+    if asked["method"] == "account/rateLimits/read":
+        print(json.dumps({"method": "remoteControl/status/changed"}), flush=True)
+        windows = {"primary": {"usedPercent": 7, "windowDurationMins": 300, "resetsAt": 50}, "secondary": None}
+        print(json.dumps({"id": asked["id"], "result": {"rateLimits": windows}}), flush=True)
+    elif "id" in asked:
+        print(json.dumps({"id": asked["id"], "result": {}}), flush=True)
+"""
+
+    def stand_in(self, text, *more):
+        """Asks the stand-in as if it were the tool: its first word is Python, the rest goes before the words of the question."""
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        path = os.path.join(folder.name, "tool.py")
+        with open(path, "w", encoding="utf-8") as file:
+            file.write(text)
+        was = ask_limits.Started
+        self.addCleanup(setattr, ask_limits, "Started", was)
+        ask_limits.Started = lambda program, *words: was(program, path, *more, *words)
+        return folder.name
+
+    def test_agy_is_asked_and_what_it_leaves_running_is_stopped(self):
+        left = os.path.join(tempfile.mkdtemp(), "pid")
+        self.addCleanup(shutil.rmtree, os.path.dirname(left))
+        self.stand_in(self.AGY, left)
+        self.assertEqual([(limit["pct"], limit["minutes"], limit["resetsAt"]) for limit in ask_limits.ask_agy(sys.executable)],
+                         [(25, 10080, 1_798_365_857_000)])
+        with open(left, encoding="utf-8") as file:
+            number = int(file.read())
+        for _ in range(50):
+            if not is_alive(number):
+                return
+            time.sleep(0.1)
+        self.fail("the program it started still runs")
+
+    def test_codex_is_asked_past_its_other_messages(self):
+        self.stand_in(self.CODEX)
+        self.assertEqual([(limit["pct"], limit["minutes"], limit["resetsAt"]) for limit in ask_limits.ask_codex(sys.executable)],
+                         [(7, 300, 50_000)])
+
+    def test_a_tool_that_fails_keeps_its_last_answer_and_one_that_is_missing_is_not_named(self):
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        for owner, name in ((asked, "KEPT"), (ask_limits, "found"), (ask_limits, "ask_codex")):
+            self.addCleanup(setattr, owner, name, getattr(owner, name))
+        asked.KEPT = os.path.join(folder.name, "asked.json")
+        limit = {"pct": 5, "resetsAt": None, "minutes": 300, "at": int(time.time() * 1000)}
+        ask_limits.found = lambda name: name if name == "codex" else None
+        ask_limits.ask_codex = lambda program: [limit]
+        self.assertEqual(ask_limits.ask_all(), {"codex": [limit]})
+        ask_limits.ask_codex = lambda program: 1 / 0
+        self.assertEqual(ask_limits.ask_all(), {"codex": None})
+        self.assertEqual(asked.kept("codex", time.time()), [limit])
+
+
+def is_alive(number):
+    if os.name == "nt":
+        listed = subprocess.run(["tasklist", "/FI", f"PID eq {number}", "/NH"], capture_output=True, text=True).stdout
+        return str(number) in listed
+    ran = subprocess.run(["ps", "-o", "stat=", "-p", str(number)], capture_output=True, text=True).stdout.strip()
+    return bool(ran) and not ran.startswith("Z")
+
+
+class GeminiReading(unittest.TestCase):
+    """The records of Antigravity CLI 1.6.1, made up in a temporary folder."""
+    NOW = 1_797_000_000
+    NEVER = "0001-01-01 00:00:00+00:00"
+
+    def setUp(self):
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        was = gemini.HOME
+        self.addCleanup(setattr, gemini, "HOME", was)
+        gemini.HOME = os.path.join(folder.name, "ага home #1")  # a person's folder may have any name
+        self.addCleanup(setattr, agy_limits, "HOME", agy_limits.HOME)
+        agy_limits.HOME = gemini.HOME
+        self.addCleanup(setattr, asked, "KEPT", asked.KEPT)
+        asked.KEPT = os.path.join(folder.name, "asked.json")
+        self.root = os.path.join(folder.name, "my proj")
+        os.makedirs(os.path.join(gemini.HOME, "conversations"))
+        self.summaries = os.path.join(gemini.HOME, "conversation_summaries.db")
+        self.sql(f"create table conversation_summaries ({', '.join(gemini.COLUMNS)})")
+
+    def sql(self, text, values=()):
+        records = sqlite3.connect(self.summaries)
+        records.execute(text, values)
+        records.commit()
+        records.close()
+        os.utime(self.summaries, (self.NOW, self.NOW))
+
+    def day(self, at, between=" "):
+        return time.strftime(f"%Y-%m-%d{between}%H:%M:%S", time.gmtime(at))
+
+    def talk(self, name, steps, status=gemini.IDLE, ended=None, parent="", agent="", folder=None, touched=None):
+        uri = "file:///" + (folder or self.root).replace(os.sep, "/").lstrip("/").replace(" ", "%20")
+        ended_at = self.day(ended) + ".3385681+00:00" if ended else self.NEVER
+        self.sql("insert into conversation_summaries values (?,?,?,?,?,?,?,?,?)",
+                 (name, parent, "", "", agent, status, json.dumps([uri]), ended_at, self.NEVER))
+        transcript = gemini.transcript_of(name)
+        os.makedirs(os.path.dirname(transcript))
+        with open(transcript, "w", encoding="utf-8") as file:
+            file.write("".join(json.dumps(step) + "\n" for step in steps))
+        record = os.path.join(gemini.HOME, "conversations", name + ".db")
+        open(record, "w").close()
+        for path in (transcript, record):
+            os.utime(path, (touched or self.NOW,) * 2)
+
+    def asked(self, at, text):
+        return {"type": "USER_INPUT", "source": "USER_EXPLICIT", "created_at": self.day(at, "T") + "Z",
+                "content": f"<USER_REQUEST>\n{text}\n</USER_REQUEST>\n<ADDITIONAL_METADATA>\nnoise\n</ADDITIONAL_METADATA>"}
+
+    def reply(self, at, text="", calls=(), tokens=(100, 50, 5)):
+        fresh, cached, out = tokens
+        return {"type": "PLANNER_RESPONSE", "source": "MODEL", "status": "DONE", "created_at": self.day(at, "T") + "Z",
+                "model": "gemini-helium-high", "input_tokens": fresh, "cache_read_tokens": cached, "output_tokens": out,
+                "content": text, "tool_calls": [{"name": name, "args": args} for name, args in calls]}
+
+    def result(self, at, status="DONE"):
+        return {"type": "GENERIC", "source": "MODEL", "status": status, "created_at": self.day(at, "T") + "Z", "content": "…"}
+
+    def read(self, is_running=False):
+        got = gemini.reading(self.root, is_running, now=self.NOW)
+        return got and {row["id"]: row for row in got["runs"]}
+
+    def test_a_finished_run_has_its_task_tokens_actions_and_answer(self):
+        calls = [("read_file", {"Path": json.dumps("C:\\code\\lamp\\a.txt")}), ("run_command", {"CommandLine": json.dumps("npm test")})]
+        self.talk("a", [self.asked(self.NOW - 60, "Check\nthe lamps"), self.reply(self.NOW - 50, calls=calls), self.result(self.NOW - 49),
+                        self.result(self.NOW - 48, "ERROR"), self.reply(self.NOW - 40, "**All** good, see [a.txt](file:///C:/code/lamp/a.txt)", tokens=(10, 150, 7))], ended=self.NOW - 30)
+        got = self.read()["a"]
+        self.assertEqual((got["title"], got["status"], got["answer"], got["model"]), ("Check the lamps", "done", "All good, see a.txt", "gemini-helium-high"))
+        self.assertEqual((got["startedAt"], got["endedAt"]), ((self.NOW - 60) * 1000, (self.NOW - 30) * 1000))
+        self.assertEqual([got[key] for key in ("ctx", "sent", "cached", "out")], [167, 310, 200, 12])
+        self.assertEqual([(tool["text"], tool["isError"]) for tool in got["tools"]],
+                         [("read_file → lamp/a.txt", False), ("run_command → npm test", True)])
+
+    def test_an_open_run_runs_only_while_agy_does(self):
+        self.talk("a", [self.asked(self.NOW - 60, "Check")], status="CASCADE_RUN_STATUS_RUNNING")
+        self.assertEqual([self.read(is_running)["a"]["status"] for is_running in (True, False)], ["running", "stopped"])
+        self.assertEqual(self.read(True)["a"]["startedAt"], (self.NOW - 60) * 1000)
+
+    def test_a_subagent_stands_under_its_run_by_its_kind_and_task(self):
+        order = {"type": "SYSTEM_MESSAGE", "source": "SYSTEM", "created_at": self.day(self.NOW - 50, "T") + "Z",
+                 "content": "note\n<SYSTEM_MESSAGE>\n[Message] sender=a priority=HIGH content=Count the lamps\n</SYSTEM_MESSAGE>"}
+        self.talk("a", [self.asked(self.NOW - 60, "Check")], ended=self.NOW - 30)
+        self.talk("b", [order, self.reply(self.NOW - 45, "7")], ended=self.NOW - 40, parent="a", agent="research", folder=self.root + " elsewhere")
+        got = self.read()["b"]
+        self.assertEqual((got["parent"], got["title"], got["startedAt"]), ("a", "research: Count the lamps", (self.NOW - 50) * 1000))
+
+    def test_other_projects_old_runs_and_broken_records_are_left_out(self):
+        steps = [self.asked(self.NOW - 60, "Check")]
+        self.talk("other", steps, ended=self.NOW - 30, folder=self.root + "-2")
+        self.assertIsNone(self.read())
+        self.talk("old", steps, ended=self.NOW - 9000, touched=self.NOW - 9000)
+        self.talk("broken", [{"type": "USER_INPUT"}], ended=self.NOW - 30)
+        self.talk("good", steps, ended=self.NOW - 30)
+        self.assertEqual(list(self.read()), ["good"])
+
+    def test_reading_leaves_no_files_behind(self):
+        records = sqlite3.connect(self.summaries)
+        records.execute("pragma journal_mode=wal")
+        records.close()
+        self.talk("a", [self.asked(self.NOW - 60, "Check")], ended=self.NOW - 30)
+        before = sorted(os.listdir(gemini.HOME))
+        self.assertEqual(list(self.read()), ["a"])
+        self.assertEqual(sorted(os.listdir(gemini.HOME)), before)
+
+    def test_what_agy_has_not_yet_moved_out_of_its_log_is_read(self):
+        writer = sqlite3.connect(self.summaries)
+        self.addCleanup(writer.close)
+        writer.execute("pragma journal_mode=wal")
+        writer.execute("select * from conversation_summaries").fetchall()  # from here on the log stays while this one is open
+        self.talk("a", [self.asked(self.NOW - 60, "Check")], ended=self.NOW - 30)
+        self.assertGreater(os.path.getsize(self.summaries + "-wal"), 0)
+        self.assertEqual(list(self.read()), ["a"])
+
+    def test_a_text_that_is_cut_says_so(self):
+        self.talk("a", [self.asked(self.NOW - 60, "lamp " * 200)], ended=self.NOW - 30)
+        title = self.read()["a"]["title"]
+        self.assertEqual((len(title), title[-1]), (runs.TITLE_CHARS, "…"))
+
+    def test_limits_make_a_section_without_any_run_until_they_are_a_week_old(self):
+        agy_limits.note({"quota": {"gemini-weekly": {"remaining_fraction": 0.5}}}, self.NOW - 3600)
+        got = gemini.reading(self.root, False, now=self.NOW)
+        self.assertEqual(([limit["pct"] for limit in got["limits"]], got["runs"]), ([50], []))
+        self.assertIsNone(gemini.reading(self.root, False, now=self.NOW + 7 * 86_400))
+
+    def test_the_limits_reported_last_are_shown_asked_for_or_not(self):
+        def shown():
+            return gemini.reading(self.root, False, now=self.NOW)["limits"][0]["pct"]
+        agy_limits.note({"quota": {"gemini-weekly": {"remaining_fraction": 0.5}}}, self.NOW - 3600)
+        with open(asked.KEPT, "w", encoding="utf-8") as file:
+            json.dump({"gemini": [{"pct": 60, "resetsAt": None, "minutes": 10080, "at": (self.NOW - 60) * 1000}]}, file)
+        self.assertEqual(shown(), 60)
+        agy_limits.note({"quota": {"gemini-weekly": {"remaining_fraction": 0.3}}}, self.NOW - 5)
+        self.assertEqual(shown(), 70)
+
+    def test_a_run_has_the_window_agy_told_for_its_model(self):
+        agy_limits.note({"model": {"id": "Gemini Helium (High)"}, "context_window": {"context_window_size": 1000}}, self.NOW)
+        self.talk("a", [self.asked(self.NOW - 60, "Check"), self.reply(self.NOW - 50)], ended=self.NOW - 30)
+        self.assertEqual(self.read()["a"]["window"], 1000)
+
+    def test_without_agy_there_is_no_section(self):
+        gemini.HOME = os.path.join(self.root, "none")
+        self.assertIsNone(self.read())
+
+
+class StateFile(unittest.TestCase):
+    @unittest.skipIf(os.name == "nt", "Windows has no such modes; its temporary folder is the person's own")
+    def test_only_the_person_may_read_it(self):
+        was = computer.STATE_FILE
+        self.addCleanup(setattr, computer, "STATE_FILE", was)
+        with tempfile.TemporaryDirectory() as tmp:
+            computer.STATE_FILE = os.path.join(tmp, "state.json")
+            computer.save_state({"a": 1})
+            self.assertEqual(stat.S_IMODE(os.stat(computer.STATE_FILE).st_mode), 0o600)
+            self.assertEqual(computer.load_state(), {"a": 1})
 
 
 class WholeScript(unittest.TestCase):

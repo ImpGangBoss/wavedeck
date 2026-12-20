@@ -1,22 +1,26 @@
 import type { TestRun } from '../types'
-import { advisorItem, codexRows, codexState, jobItem, unityState, withLastChildren } from './agents'
+import { advisorItem, codexRows, codexState, geminiHead, geminiRows, jobItem, otherRows, unityState, withLastChildren, TABLE_FROM } from './agents'
 import type { Job } from './agents'
 import { activity, logTrend, spanWord } from './charts'
 import { TITLE } from './drawing'
 import type { Head, Panel } from './drawing'
 import { headRoom, inside, line } from './frame'
+import { idleItem } from './idle'
+import { ledgerItems, ledgerRows, MATRIX_FROM, matrixOf } from './ledger'
+import type { LedgerItem } from './ledger'
+import { otherModels } from './limits'
 import { machineItem, machineRows } from './machine'
 import { checkItem, checksOf, testItem } from './results'
 import { lastLogRows, logItems } from './log'
 import { isLoose, pieces } from './pieces'
 import { sessionRows, working } from './session'
-import { CLAUDE, CODEX, COMPUTER, EDGE, GOOD, ICON, LABEL, lookOf, QUIET, TEXT, TRACK, UNITY } from './look'
+import { CLAUDE, CODEX, COMPUTER, EDGE, GEMINI, GOOD, ICON, LABEL, lookOf, QUIET, TEXT, TRACK, UNITY } from './look'
 import { dotted, fitRow, flat, isLive, lead, lengthOf, seg, wrap } from './row'
 import type { Columns, Item, Row, Seg } from './row'
 import { tr } from './text'
 import { isLabelOnly } from './webview'
 
-export type Name = 'deck' | 'agents' | 'codex' | 'unity' | 'computer' | 'log'
+export type Name = 'deck' | 'agents' | 'codex' | 'gemini' | 'unity' | 'computer' | 'log'
 
 export type Section = Head & { name: Name; full: unknown[]; lean: unknown[]; rank: number; gap?: number; isLive: boolean }
 
@@ -90,7 +94,8 @@ export const rowOf = (panel: Panel, item: Item) => [
 export const columns = (panel: Panel, { left, right }: Columns): unknown[] => {
   const { Box, Text } = panel.drawing.elements
   const { isTwo, half } = panel.grid
-  if (!isTwo) return [...left, ...right].flatMap(item => rowOf(panel, item))
+  // With nothing at the right there is nothing to divide.
+  if (!isTwo || right.length === 0) return [...left, ...right].flatMap(item => rowOf(panel, item))
   return Array.from({ length: Math.max(left.length, right.length) }, (_, index) => index).flatMap(index => {
     const [leftItem, rightItem] = [left[index], right[index]]
     return [
@@ -116,7 +121,7 @@ export const columns = (panel: Panel, { left, right }: Columns): unknown[] => {
 }
 
 const LEAST_DETAILS = 2
-/** The section's own heading, the bottom line and the headings of the agents and Codex. */
+/** The section's own heading, the bottom line and the headings of the agents and of the other tools. */
 const ROWS_AROUND_OPEN = 4
 
 const rowsWithin = (panel: Panel, mostDetails: number, build: () => unknown[]) => {
@@ -153,28 +158,74 @@ const runningJobRows = (panel: Panel, jobs: Job[]) => withLastChildren(jobs.filt
 
 /** The lanes are an axis without numbers, so the first table that has them says how long it is. */
 const axis = (panel: Panel, isShown: boolean): Row[] =>
-  isShown && panel.table.lane > 0 ? [[seg(tr().sections.last(spanWord(panel.table, panel.drawing.now)), QUIET)]] : []
+  isShown && panel.table.lane > 0 && panel.table.from < panel.drawing.now ? [[seg(tr().sections.last(spanWord(panel.table, panel.drawing.now)), QUIET)]] : []
+
+/** On a surface of labels a row's name is its button, so there the limits stay rows with a name of their own. */
+export const hasTable = ({ innerWidth, drawing }: Pick<Panel, 'innerWidth' | 'drawing'>) => innerWidth >= TABLE_FROM && !isLabelOnly(drawing)
+
+/** The gauges have a table of their own: here stand the facts. */
+const factsOf = ({ left, right }: Columns): Columns => {
+  const cost = left.filter(item => item.face?.kind !== 'gauge')
+  return { left: right, right: cost }
+}
+
+/** A tool in a row, its windows in two columns; the details of either unfold under the row. */
+const matrix = (panel: Panel, items: LedgerItem[]): unknown[] | null => {
+  const { Box, Text } = panel.drawing.elements
+  const made = matrixOf(items, panel.innerWidth)
+  if (!made) return null
+  const { widths, head, rows, long } = made
+  return [
+    ...long.flatMap(item => rowOf(panel, item)),
+    ...(head.length > 0 ? [line(panel, head)] : []),
+    ...rows.flatMap(({ left, right }) => [
+      inside(
+        panel,
+        <Box>
+          <Box width={widths[0]} flexShrink={0} overflow="hidden">{left ? pressed(panel, left, widths[0]) : <Text> </Text>}</Box>
+          <Text> </Text>
+          {(pointer(panel, right ?? undefined) ?? <Text> </Text>) as never}
+          <Text> </Text>
+          <Box width={widths[1]} flexShrink={0} overflow="hidden">{right ? pressed(panel, right, widths[1]) : <Text> </Text>}</Box>
+        </Box>,
+        pointer(panel, left ?? undefined),
+      ),
+      ...details(panel, left ?? undefined),
+      ...details(panel, right ?? undefined),
+    ]),
+  ]
+}
 
 const deckSection = (panel: Panel): Section => {
   const { drawing, grid } = panel
   const { deck, snap, now } = drawing
-  const rows = sessionRows(deck, snap, now, grid)
-  // Where the left column is the shorter, the checks take its free cell instead of a row of their own.
-  const isBeside = grid.isTwo && rows.left.length < rows.right.length
+  const partOf = (isShort: boolean) => (hasTable(panel) ? factsOf : (all: Columns) => all)(sessionRows(deck, snap, now, grid, isShort))
+  const rows = partOf(false)
+  const gauges = hasTable(panel) ? ledgerItems(drawing, grid) : []
+  const ledger = () => {
+    if (gauges.length === 0) return []
+    return (panel.innerWidth >= MATRIX_FROM ? matrix(panel, gauges) : null) ?? ledgerRows(gauges, panel.innerWidth).flatMap(item => rowOf(panel, item))
+  }
+  const idle = idleItem(drawing, grid, panel.innerWidth)
+  const idleRow = () => (idle ? rowOf(panel, idle) : [])
+  const gap = gauges.length > 0 ? [line(panel, [seg(' ')])] : []
+  // Where a column is the shorter, calm checks take its free cell; one that asked or was denied needs the whole row for its words.
+  const isCalm = checksOf(deck).ask + checksOf(deck).deny === 0
+  const isBeside = hasTable(panel) && isCalm && grid.isTwo && rows.right.length < rows.left.length
   const strip = checkItem(deck, isBeside ? grid.half : panel.innerWidth, grid)
-  const session: Columns = isBeside && strip ? { ...rows, left: [...rows.left, strip] } : rows
+  const session: Columns = isBeside && strip ? { ...rows, right: [...rows.right, strip] } : rows
   const extra: Item[] = [...(strip && !isBeside ? [strip] : []), ...advisorItem(drawing.deck, drawing.env.advisorLabel)]
   const short: Columns = {
-    left: session.left.slice(0, 3),
-    right: grid.isTwo ? sessionRows(deck, snap, now, grid, true).right.slice(0, 3) : [],
+    left: hasTable(panel) ? (grid.isTwo ? partOf(true).left : []) : session.left.slice(0, 3),
+    right: [],
   }
   const alertRows = () => panel.alerts.flatMap(item => rowOf(panel, item))
   return sectionOf(panel, {
     name: 'deck',
     rank: 1,
     head: () => ({ title: TITLE, icon: ICON.wavedeck, color: CLAUDE, right: working(deck, now, headRoom(panel, TITLE)) }),
-    full: () => [...alertRows(), ...columns(panel, session), ...extra.flatMap(item => rowOf(panel, item))],
-    lean: () => [...alertRows(), ...columns(panel, short), ...(strip && checksOf(deck).ask > 0 ? rowOf(panel, strip) : [])],
+    full: () => [...alertRows(), ...ledger(), ...(hasTable(panel) ? idleRow() : []), ...gap, ...columns(panel, session), ...(hasTable(panel) ? [] : idleRow()), ...extra.flatMap(item => rowOf(panel, item))],
+    lean: () => [...alertRows(), ...ledger(), ...columns(panel, short), ...(strip && checksOf(deck).ask > 0 ? rowOf(panel, strip) : [])],
     gap: alertRows().length,
   })
 }
@@ -182,24 +233,25 @@ const deckSection = (panel: Panel): Section => {
 const agentsSection = (panel: Panel, rowsAbove: number): Section => {
   const { drawing } = panel
   const loops = drawing.deck.loops.filter(loop => !loop.isDone).length
-  const running = drawing.jobs.filter(isRunningJob).length
+  const work = hasTable(panel) ? drawing.allJobs : drawing.jobs
+  const running = work.filter(isRunningJob).length
   const words = tr().sections
-  const work: Row[] = [
-    [seg(tr().common.running(running), running > 0 ? GOOD : QUIET)],
+  const notes: Row[] = [
+    ...(running > 0 || !hasTable(panel) ? [[seg(tr().common.running(running), running > 0 ? GOOD : QUIET)]] : []),
     ...(loops > 0 ? [[seg(words.loops(loops), QUIET)]] : []),
     ...(drawing.hidden > 0 ? [[seg(words.earlier(drawing.hidden), QUIET)]] : []),
-    ...axis(panel, drawing.jobs.length > 0),
+    ...axis(panel, work.length > 0),
   ]
   // Whose agents they are, where the heading has room for that without losing a word of its right part.
-  const long = words.claudeAgents
-  const title = lengthOf(dotted(work, headRoom(panel, long))) === lengthOf(dotted(work, headRoom(panel, words.agents))) ? long : words.agents
+  const long = work.some(job => job.tool !== 'Claude') ? words.work : words.claudeAgents
+  const title = lengthOf(dotted(notes, headRoom(panel, long))) === lengthOf(dotted(notes, headRoom(panel, words.agents))) ? long : words.agents
   return sectionOf(panel, {
     name: 'agents',
     rank: 2,
     isLive: running > 0,
-    head: () => ({ title, icon: ICON.agents, color: CLAUDE, right: dotted(work, headRoom(panel, title)) }),
-    full: () => drawing.jobs.flatMap(job => jobRows(panel, job)),
-    lean: () => runningJobRows(panel, drawing.jobs),
+    head: () => ({ title, icon: ICON.agents, color: CLAUDE, right: dotted(notes, headRoom(panel, title)) }),
+    full: () => work.flatMap(job => jobRows(panel, job)),
+    lean: () => runningJobRows(panel, work),
     rowsAbove,
   })
 }
@@ -207,11 +259,12 @@ const agentsSection = (panel: Panel, rowsAbove: number): Section => {
 const codexSection = (panel: Panel, rowsAbove: number): Section | null => {
   const { drawing } = panel
   const codex = drawing.snap?.codex ?? null
-  if (!codex) return null
+  // With the table its limits stand there and its runs with all the work.
+  if (!codex || hasTable(panel)) return null
+  const limits = () => columns(panel, codexRows(codex, drawing.now, panel.grid))
   const runningCount = drawing.codexJobs.filter(isRunningJob).length
   const room = headRoom(panel, 'Codex')
-  const state = dotted([codexState(codex, runningCount, room, drawing.now), ...axis(panel, drawing.jobs.length === 0)], room)
-  const limits = () => columns(panel, codexRows(codex, drawing.now, panel.grid))
+  const state = dotted([codexState(codex, runningCount, room), ...axis(panel, drawing.jobs.length === 0 && drawing.codexJobs.length > 0)], room)
   return sectionOf(panel, {
     name: 'codex',
     rank: 3,
@@ -219,6 +272,27 @@ const codexSection = (panel: Panel, rowsAbove: number): Section | null => {
     head: () => ({ title: 'Codex', icon: ICON.codex, color: CODEX, right: state }),
     full: () => [...limits(), ...drawing.codexJobs.flatMap(job => jobRows(panel, job))],
     lean: () => [...limits(), ...runningJobRows(panel, drawing.codexJobs)],
+    rowsAbove,
+  })
+}
+
+const geminiSection = (panel: Panel, rowsAbove: number): Section | null => {
+  const { drawing } = panel
+  const gemini = drawing.snap?.gemini ?? null
+  if (!gemini || hasTable(panel)) return null
+  const others = otherRows(gemini, drawing.now, panel.grid)
+  const othersTitle = others.left.length > 0 ? [line(panel, [seg('  '), seg(otherModels(), QUIET)])] : []
+  const limits = () => [...columns(panel, geminiRows(gemini, drawing.now, panel.grid)), ...othersTitle, ...columns(panel, others)]
+  const runningCount = drawing.geminiJobs.filter(isRunningJob).length
+  const isFirstTable = drawing.jobs.length === 0 && drawing.codexJobs.length === 0 && drawing.geminiJobs.length > 0
+  const notes = [...geminiHead(gemini, runningCount).notes, ...axis(panel, isFirstTable)]
+  return sectionOf(panel, {
+    name: 'gemini',
+    rank: 4,
+    isLive: runningCount > 0,
+    head: () => ({ title: 'Gemini', icon: ICON.gemini, color: GEMINI, right: dotted(notes, headRoom(panel, 'Gemini')) }),
+    full: () => [...limits(), ...drawing.geminiJobs.flatMap(job => jobRows(panel, job))],
+    lean: () => [...limits(), ...runningJobRows(panel, drawing.geminiJobs)],
     rowsAbove,
   })
 }
@@ -234,7 +308,7 @@ const unitySection = (panel: Panel, rowsAbove: number): Section | null => {
     list.length > 0 ? list.flatMap(run => rowOf(panel, testItem(run, drawing.now, panel.innerWidth, drawing.runs))) : [none]
   return sectionOf(panel, {
     name: 'unity',
-    rank: 4,
+    rank: 5,
     head: () => ({
       title,
       icon: unity ? ICON.unity : ICON.tests,
@@ -254,7 +328,7 @@ const computerSection = (panel: Panel, rowsAbove: number): Section => {
   const failed = snap?.error ? [line(panel, [...lead(ICON.computer, words.noReading, QUIET), seg(flat(snap.error), QUIET)])] : []
   return sectionOf(panel, {
     name: 'computer',
-    rank: 5,
+    rank: 6,
     head: () => ({ title: words.computer, icon: ICON.computer, color: COMPUTER, right: [] }),
     full: () => {
       if (!snap) return [line(panel, [seg(words.readingComputer, QUIET)])]
@@ -279,7 +353,7 @@ const logSection = (panel: Panel, entries: Item[], rowsAbove: number): Section =
   const viewed = panel.drawing.render.props.view?.agentId ?? null
   return sectionOf(panel, {
     name: 'log',
-    rank: 6,
+    rank: 7,
     head: () => ({ title: tr().sections.log, icon: ICON.log, color: UNITY, right: logHeadRight(panel, viewed) }),
     full: () => lastLogRows(entries, 3).flatMap(item => rowOf(panel, item)),
     lean: () => [],
@@ -297,6 +371,7 @@ export const sectionsOf = (panel: Panel, names: Name[]) => {
     ['deck', () => deck],
     ['agents', () => agentsSection(panel, rowsAbove)],
     ['codex', () => codexSection(panel, rowsAbove)],
+    ['gemini', () => geminiSection(panel, rowsAbove)],
     ['unity', () => unitySection(panel, rowsAbove)],
     ['computer', () => computerSection(panel, rowsAbove)],
     ['log', () => logSection(panel, entries, rowsAbove)],

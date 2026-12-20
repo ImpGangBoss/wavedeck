@@ -33,7 +33,7 @@ HERE = Path(__file__).resolve().parent
 
 CELL_W, CELL_H, FONT_SIZE, PAD = 12, 27, 20, 6
 #: As in scenes.tsx.in.
-DESKTOP_COLUMNS, COVER_COLUMNS = 66, 58
+DESKTOP_COLUMNS, COVER_COLUMNS = 66, 62
 GROUNDS = {"dark": ("#262626", "#f7efe5"), "light": ("#f5f5f5", "#1c1714")}
 
 
@@ -213,17 +213,17 @@ def main() -> None:
     lines = scenes["docked"]
     # Pieces of the docked pane for the sections of the README.
     session = find(lines, r"Context")
-    agents, codex = find(lines, r"Claude agents"), find(lines, r"Codex")
+    work, branch = find(lines, r"Work "), find(lines, r"Branch")
     computer, log = find(lines, r"Computer"), find(lines, r"Log")
     allowed = find(lines, r"Allowed")
-    crop_rows(pictures["docked"], session, session + 2, 41).save(out / "limits.png", optimize=True)
-    crop_rows(pictures["docked"], agents, find(lines, r"Tests") - 2).save(out / "agents.png", optimize=True)
+    crop_rows(pictures["docked"], session, branch - 2).save(out / "limits.png", optimize=True)
+    crop_rows(pictures["docked"], work, find(lines, r"Tests") - 2).save(out / "agents.png", optimize=True)
     crop_rows(pictures["docked"], allowed, allowed).save(out / "checks.png", optimize=True)
     crop_rows(pictures["docked"], computer, log - 2).save(out / "computer.png", optimize=True)
     plain = scenes["plain"]
-    first = find(plain, r"Context")
-    crop_rows(pictures["plain"], first, first + 3, 41).save(out / "icons-plain.png", optimize=True)
-    crop_rows(pictures["docked"], session, session + 3, 41).save(out / "icons-nerd.png", optimize=True)
+    first = find(plain, r"Branch")
+    crop_rows(pictures["plain"], first, first + 1).save(out / "icons-plain.png", optimize=True)
+    crop_rows(pictures["docked"], branch, branch + 1).save(out / "icons-nerd.png", optimize=True)
     Page("dark").picture(trees["desktop"], DESKTOP_COLUMNS).save(out / "desktop.png", optimize=True)
     Page("light").picture(trees["desktop-light"], DESKTOP_COLUMNS).save(out / "desktop-light.png", optimize=True)
     front = cover(pictures["cover"], Page("dark").picture(trees["desktop-cover"], COVER_COLUMNS))

@@ -1,4 +1,5 @@
-import type { Snap } from '../types'
+import type { OutsideRun, Snap } from '../types'
+import { redact } from './core'
 import { TEXT, LABEL, QUIET, COMPUTER, ICON, COLORS } from './look'
 import { barOf, load, pairOf } from './bars'
 import { chart, cpuMore, gpuMore, gpuNotes, heatOf } from './charts'
@@ -181,10 +182,24 @@ export const machineItem = (snap: Snap, room: number): Item => {
   return { key: 'computer', row, more: rowsOrNull(programs(snap)) }
 }
 
+/** What another agent was asked, ran and answered is free text: a credential in it goes no further than here. */
+const masked = (run: OutsideRun): OutsideRun => ({
+  ...run,
+  title: redact(run.title),
+  answer: redact(run.answer),
+  tools: run.tools.map(tool => ({ ...tool, text: redact(tool.text) })),
+})
+
 export const parseSnap = (text: string): Snap | null => {
   try {
     const snap = JSON.parse(text) as Snap
-    return Array.isArray(snap.disks) && Array.isArray(snap.top) ? snap : null
+    if (!Array.isArray(snap.disks) || !Array.isArray(snap.top)) return null
+    const { codex, gemini } = snap
+    return {
+      ...snap,
+      codex: codex && { ...codex, runs: codex.runs.map(masked) },
+      gemini: gemini && { ...gemini, runs: gemini.runs.map(masked) },
+    }
   } catch {
     return null
   }

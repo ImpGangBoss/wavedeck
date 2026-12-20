@@ -12,6 +12,8 @@ export const sections: Catalogue['sections'] = {
   loops: (amount: number) =>
     `${amount} ${plural(amount, { one: 'фоновий цикл', few: 'фонові цикли', many: 'фонових циклів', other: 'фонового циклу' })}`,
   earlier: (amount: number) => `${amount} раніше`,
+  idleTools: (amount: number) => plural(amount, { one: 'Простоює', other: 'Простоюють' }),
+  work: 'Робота',
   claudeAgents: 'Агенти Claude',
   agents: 'Агенти',
   tests: 'Тести',

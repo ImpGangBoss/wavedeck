@@ -1,6 +1,7 @@
 import type { GaugeFace, IconName } from './face'
-import { TEXT, QUIET, TRACK, COMPUTER, GLYPH, ICON, lookOf, moon } from './look'
+import { COLORS, TEXT, QUIET, TRACK, COMPUTER, GLYPH, ICON, lookOf, moon } from './look'
 import type { Grid } from './grid'
+import { LEAST_AHEAD } from './limits'
 import { lead, merged, mix, RED_FROM, seg, shade } from './row'
 import type { Ink, Live, Row, Seg } from './row'
 
@@ -12,7 +13,7 @@ const LEVELS = '▁▂▃▄▅▆▇'
 const clampPercent = (percent: number) => Math.min(100, Math.max(0, percent))
 
 /** The cells of a bar. The last lit one is as bright as the level got into it, and is never dark above zero; `dim` (0 to 1)
- * fades it. `mark` is a second level, in percent, shown as a hollow cell. */
+ * fades it. `mark` is a second level, in percent, shown as a hollow cell; with `isAhead` what is past it is yellow. */
 export const cellsOf = (
   glyph: string,
   percent: number,
@@ -22,17 +23,22 @@ export const cellsOf = (
   mark: number | null = null,
   warn = WARN_FROM,
   bad = RED_FROM,
+  isAhead = false,
 ): Seg[] => {
   const color = shade(percent, own, warn, bad)
+  const past = isAhead && color === own ? COLORS.warn : color
   const exact = (clampPercent(percent) / 100) * width
   const end = percent > 0 ? Math.max(0, Math.ceil(exact - 0.001) - 1) : -1
-  const markAt = mark === null ? -1 : Math.min(width - 1, Math.floor((clampPercent(mark) / 100) * width))
+  const markCell = mark === null ? -1 : Math.min(width - 1, Math.floor((clampPercent(mark) / 100) * width))
+  // Over the only lit cell the mark would say that nothing is used.
+  const markAt = end === 0 && markCell === 0 ? -1 : markCell
   return merged(
     Array.from({ length: width }, (_, cell) => {
       const level = end === 0 ? Math.max(0.4, Math.min(1, exact)) : exact - cell
       // A square is counted whole: a half-lit one read as a third colour. A line (━) keeps its blend, which reads as length.
       const shown = glyph === '━' ? Math.min(1, level) : end === 0 || level >= 0.5 ? 1 : 0
-      const lit = cell < end ? color : cell === end ? mix(TRACK, color, shown * (1 - dim * 0.7)) : TRACK
+      const ink = cell > markAt ? past : color
+      const lit = cell < end ? ink : cell === end ? mix(TRACK, ink, shown * (1 - dim * 0.7)) : TRACK
       return cell === markAt ? seg(GLYPH.mark, cell <= end ? color : QUIET) : seg(glyph, lit)
     }),
   )
@@ -47,12 +53,13 @@ export const barOf = (
   mark: number | null = null,
   warn = WARN_FROM,
   bad = RED_FROM,
+  isAhead = false,
 ): Live => ({
   live: 'gauge',
   key: `gauge-${key}`,
   width,
-  props: { glyph, pct: Math.round(percent), width, own, mark, warn, bad, look: lookOf() },
-  still: cellsOf(glyph, percent, width, own, 0, mark, warn, bad),
+  props: { glyph, pct: Math.round(percent), width, own, mark, warn, bad, isAhead, look: lookOf() },
+  still: cellsOf(glyph, percent, width, own, 0, mark, warn, bad, isAhead),
 })
 
 /** One cell of a chart drawn as a picture: how full it is, 0 to 1 of its row, and its colour. */
@@ -100,6 +107,8 @@ type Bar = {
   /** The details whole, for the face, where the row draws a chart in their place or pads them. */
   words?: Row
   isQuiet?: boolean
+  isTooEarly?: boolean
+  owner?: string
   own: Ink
   mark?: number | null
   warn?: number
@@ -111,19 +120,22 @@ type Gauge = { row: Row; face: GaugeFace }
 
 const bar = (
   glyph: string,
-  { key, icon, name, pct, details, words = details, isQuiet, own, mark = null, warn = WARN_FROM, bad = RED_FROM }: Bar,
+  { key, icon, name, pct, details, words = details, isQuiet, isTooEarly, owner, own, mark = null, warn = WARN_FROM, bad = RED_FROM }: Bar,
   grid: Grid,
 ): Gauge => {
   const percent = Math.round(pct)
   const ink = shade(percent, own, warn, bad)
-  const gauge = grid.barWidth > 0 ? [barOf(key, glyph, percent, grid.barWidth, own, mark, warn, bad)] : []
+  // A number from a while ago steps back from the fresh ones, as on the cards.
+  const rowOwn = isQuiet ? QUIET : own
+  const isAhead = mark !== null && percent - mark >= LEAST_AHEAD && !isQuiet && !isTooEarly
+  const gauge = grid.barWidth > 0 ? [barOf(key, glyph, percent, grid.barWidth, rowOwn, mark, warn, bad, isAhead)] : []
   const tail = grid.hasDetails && details.length > 0 ? [seg('  '), ...details] : []
   return {
     row: [
       // A warning has a sign of its own: not every eye tells its colour.
-      ...lead(ink !== own ? ICON.alert : icon === 'context' ? moon(pct) : ICON[icon], name, ink),
+      ...lead(ink !== own ? ICON.alert : icon === 'context' ? moon(pct) : ICON[icon], name, shade(percent, rowOwn, warn, bad)),
       ...gauge,
-      seg(`${percent}%`.padStart(5), shade(percent, TEXT, warn, bad), true),
+      seg(`${percent}%`.padStart(5), shade(percent, isAhead ? COLORS.warn : TEXT, warn, bad), true),
       ...tail,
     ],
     face: {
@@ -136,6 +148,8 @@ const bar = (
       mark: mark === null ? null : clampPercent(mark),
       detail: words,
       ...(isQuiet ? { isQuiet } : {}),
+      ...(isTooEarly ? { isTooEarly } : {}),
+      ...(owner ? { owner } : {}),
     },
   }
 }

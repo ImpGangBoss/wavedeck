@@ -68,8 +68,37 @@ export type LogItem = Item & { whole?: Item }
 export const lastLogRows = (entries: LogItem[], count: number): Item[] =>
   entries.slice(-count).map((item, index) => (index === 0 && item.whole ? item.whole : item))
 
-export const logItems = (lines: Line[], width: number): LogItem[] => {
-  const groups = lines.reduce<{ line: Line; times: number }[]>((out, line) => {
+/** `Edit a.ts` and `Edit b.ts` as `Edit a.ts, b.ts`; another verb starts after a dot. */
+const joinedText = (texts: string[]) => {
+  const verbOf = (text: string) => /^([A-Z]\w+) \S/.exec(text)?.[1] ?? null
+  return texts.reduce((out, text, index) => {
+    if (index === 0) return text
+    const verb = verbOf(text)
+    const isSame = verb !== null && verb !== 'Bash' && verb === verbOf(texts[index - 1] ?? '')
+    return isSame ? `${out}, ${text.slice(verb.length + 1)}` : `${out} · ${text}`
+  }, '')
+}
+
+type Group = { line: Line; times: number; texts: string[] }
+
+const isRepeatOf = (above: Line, line: Line) => above.who === line.who && hhmm(above.at) === hhmm(line.at)
+
+const isStep = (line: Line) => line.kind === 'info' && line.who !== 'you'
+
+/** The small steps one writer made in one minute share a row as long as they fit it whole. */
+const inMinutes = (groups: Group[], isFitting: (text: string) => boolean) =>
+  groups.reduce<Group[]>((out, group) => {
+    const last = out[out.length - 1]
+    const text = group.times > 1 ? `${flat(group.line.text)} ×${group.times}` : flat(group.line.text)
+    const texts = [...(last?.texts ?? []), text]
+    const isNext = last !== undefined && isStep(last.line) && isStep(group.line) && isRepeatOf(last.line, group.line)
+    if (isNext && isFitting(joinedText(texts))) out[out.length - 1] = { line: { ...group.line, text: joinedText(texts) }, times: 1, texts }
+    else out.push({ ...group, texts: [text] })
+    return out
+  }, [])
+
+export const logItems = (lines: Line[], width: number, isFitting?: (text: string) => boolean): LogItem[] => {
+  const same = lines.reduce<{ line: Line; times: number }[]>((out, line) => {
     const last = out[out.length - 1]
     if (last && last.line.who === line.who && last.line.text === line.text && last.line.kind === line.kind) {
       last.line = line
@@ -78,12 +107,13 @@ export const logItems = (lines: Line[], width: number): LogItem[] => {
     return out
   }, [])
   const who = whoWidth(
-    groups.map(group => group.line.who),
+    same.map(group => group.line.who),
     width,
   )
+  const groups = inMinutes(same.map(group => ({ ...group, texts: [] })), isFitting ?? (text => widthOf(text) <= width - LEAD_WIDTH - who))
   return groups.map((group, index) => {
     const above = groups[index - 1]?.line
-    const isRepeat = above !== undefined && above.who === group.line.who && hhmm(above.at) === hhmm(group.line.at)
+    const isRepeat = above !== undefined && isRepeatOf(above, group.line)
     const item = logItem(group.line, width, who, group.times, isRepeat)
     return isRepeat ? { ...item, whole: logItem(group.line, width, who, group.times) } : item
   })

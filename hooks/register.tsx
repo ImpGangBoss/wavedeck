@@ -8,7 +8,7 @@ import { FONT_HELP } from './font'
 import { noteFocus } from './notify'
 import { openPane, paint, PANE } from './pane'
 import type { Env } from './pane'
-import { noteDrawn } from './start'
+import { askLimits, noteDrawn, switchGemini } from './start'
 import { flipSwitch, getSnap, updateDotnet, updateOpen } from './store'
 import { dotnetRun, setLook } from './view'
 
@@ -37,7 +37,7 @@ export const register: Register = (on, options) => {
   collect(on, cfg)
 
   on('command.run', { command: 'wavedeck' }, async ($, e) => {
-    const verb = e.args.trim().split(/\s+/)[0] || 'open'
+    const [verb = 'open', more] = e.args.trim().split(/\s+/).filter(Boolean)
     const words = tr().commands
     if (verb === 'close') {
       await $.ui.close({ id: PANE })
@@ -49,6 +49,8 @@ export const register: Register = (on, options) => {
       return { text: words.forgot }
     }
     if (verb === 'font') return { text: FONT_HELP }
+    if (verb === 'limits') return { text: await askLimits($) }
+    if (verb === 'gemini' && (!more || more === 'off')) return { text: await switchGemini($, more !== 'off') }
     if (verb !== 'open') return { text: words.usage }
     const opened = await openPane($, cfg.paneColumns)
     if (!opened.isPlaced) return { text: words.notShown(opened.reason) }

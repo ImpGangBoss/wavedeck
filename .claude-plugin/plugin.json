@@ -1,6 +1,6 @@
 {
   "name": "wavedeck",
-  "version": "0.16.0",
+  "version": "0.17.0",
   "description": "Know whether your Claude limit lasts until its reset, and when Claude is waiting for you: a live pane beside your chat with context, limits, agents, permission checks, git and the computer, in the terminal and the desktop app",
   "author": {
     "name": "Vitalii Boiko"
@@ -15,6 +15,7 @@
     "agents",
     "observability",
     "codex",
+    "gemini",
     "tui",
     "claude",
     "context-window",

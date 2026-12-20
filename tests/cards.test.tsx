@@ -47,7 +47,8 @@ const DECK: Record<string, unknown> = {
 const FRESH: Record<string, unknown> = { main: { model: 'claude-opus-5-5', steps: 0, isRunning: false }, agents: [], log: [], loops: [] }
 const TESTS = { name: 'EditMode', passed: 4377, failed: 1, skipped: 3, seconds: 169.6, at: NOW - 60 * MIN, names: ['Prices_never_negative'] }
 const run = (id: string, title: string, over = {}) => ({
-  id, parent: null, title, status: 'running', startedAt: NOW - 2 * MIN, endedAt: null, ctx: 74_000, model: 'gpt-6.1-sol', effort: 'high', cwd: 'C:\\code\\shop', answer: '', ...over,
+  id, parent: null, title, status: 'running', startedAt: NOW - 2 * MIN, endedAt: null, ctx: 74_000, model: 'gpt-6.1-sol', effort: 'high', cwd: 'C:\\code\\shop', answer: '',
+  window: 475_000, sent: 400_000, cached: 344_000, out: 5_600, tools: [{ tool: 'Shell', text: 'Shell → npm test', isError: true }], ...over,
 })
 const SNAP = {
   ram: [19 * GB, 32 * GB], commit: [74 * GB, 80 * GB], cpu: 55, threads: 32,
@@ -63,6 +64,10 @@ const SNAP = {
     model: 'gpt-6.1-sol', effort: 'high',
     limits: [{ pct: 22, resetsAt: NOW + 60 * MIN, minutes: 300 }, { pct: 26, resetsAt: NOW + 4 * 1440 * MIN, minutes: 10_080 }],
     runs: [run('c2', 'Euler: tide table check', { parent: 'c1', status: 'done', endedAt: NOW - MIN }), run('c1', 'harbour-review-1')],
+  },
+  gemini: {
+    limits: [{ pct: 12, resetsAt: NOW + 90 * 3_600_000, minutes: 10_080, at: NOW }],
+    runs: [run('g1', 'Check the lamp colours', { model: 'gemini-helium-high', effort: '', window: 0 })],
   },
   trend: { n: 100, cpu: Array.from({ length: 100 }, (_, i) => 40 + (i % 20)), gpu: Array(100).fill(12), context: [], log: undefined },
   error: null,
@@ -81,7 +86,7 @@ const pane = (bodyColumns: number, placement: Placement = 'dock', bodyRows = 50,
 /** The stored state behind the pane. `time.now` may be moved between two draws; a request of another name is drawn by `other`. */
 const seat = (on: any, deck: Record<string, unknown>, snap: unknown, other?: (elements: any, e: any, mine: Record<string, unknown>) => unknown) => {
   const time = { now: NOW }
-  const mine: Record<string, unknown> = { ...deck, snap: { shape: 'snap-3', value: snap }, open: { shape: 'open-2', value: { row: null } }, dotnet: { shape: 'dotnet-1', value: null } }
+  const mine: Record<string, unknown> = { ...deck, snap: { shape: 'snap-5', value: snap }, open: { shape: 'open-2', value: { row: null } }, dotnet: { shape: 'dotnet-1', value: null } }
   on('clock.now', () => ({ value: time.now }))
   on('state.get', (_: any, e: any) => ({ value: { value: mine[e.key], version: 1 } }))
   on('state.set', (_: any, e: any) => {
@@ -129,12 +134,12 @@ for (const [language, words] of LANGUAGES) {
     const failure = words.commands.couldNotDraw('').slice(0, 12)
     for (const width of WIDTHS) {
       const nodes = await drawn($, pane(width))
-      expect([width, keyed(nodes, 'card-').sort()]).toEqual([width, ['agents', 'alerts', 'codex', 'computer', 'log', 'session', 'unity'].map(name => `card-${name}`)])
+      expect([width, keyed(nodes, 'card-').sort()]).toEqual([width, ['agents', 'alerts', 'computer', 'log', 'session', 'unity'].map(name => `card-${name}`)])
       expect(saying(nodes)).toContain(words.sections.computer)
       expect(saying(nodes)).not.toContain(failure)
       expect(/undefined|NaN|\[object/.test(JSON.stringify(nodes[0]))).toBe(false)
     }
-    Object.assign(mine, { usage: undefined, gate: undefined, turn: undefined, architect: undefined, ...FRESH, snap: { shape: 'snap-3', value: null } })
+    Object.assign(mine, { usage: undefined, gate: undefined, turn: undefined, architect: undefined, ...FRESH, snap: { shape: 'snap-5', value: null } })
     for (const width of WIDTHS) {
       const nodes = await drawn($, pane(width))
       expect([width, keyed(nodes, 'card-').sort()]).toEqual([width, ['card-computer', 'card-log', 'card-session']])
@@ -160,7 +165,7 @@ test('from 125 columns two columns of cards stand side by side, the session firs
     return nodes.filter(node => /^column-/.test(String(node.props.key))).map(column => keyed(under(column), 'card-').map(key => key.slice(5)))
   }
   expect(await order(124)).toEqual([])
-  expect(await order(125)).toEqual([['session', 'unity', 'computer'], ['agents', 'codex', 'log']])
+  expect(await order(125)).toEqual([['session', 'unity', 'computer'], ['agents', 'log']])
 })
 
 // ---------------------------------------------------------------- buttons
@@ -312,7 +317,7 @@ test('the running light is the same image at another time and reading, so it nev
   const source = async () => lights(await drawn($, pane(83))).map(node => [node.props.source, node.props.width, node.props.height])
   const before = await source()
   time.now = NOW + 7 * MIN
-  mine.snap = { shape: 'snap-3', value: CALM }
+  mine.snap = { shape: 'snap-5', value: CALM }
   mine.turn = { startedAt: NOW - 4 * MIN, edits: 9, errors: 3 }
   const after = await source()
   expect(before.length).toBe(1)
@@ -336,7 +341,7 @@ test('what runs has a clock outside the buttons, in the place its row leaves fre
   const nodes = await drawn($, pane(83))
   const clocks = ofType(nodes, 'Client')
   // The state, one agent and one run of Codex.
-  expect(clocks.map(node => node.props.key).sort()).toEqual(['clock-a', 'clock-c1', 'clock-state'])
+  expect(clocks.map(node => node.props.key).sort()).toEqual(['clock-a', 'clock-c1', 'clock-g1', 'clock-state'])
   expect(ofType(nodes, 'Button').flatMap(button => ofType(under(button), 'Client')).length).toBe(0)
 })
 
@@ -366,6 +371,110 @@ test('above the prompt the pane is one card with the light, and a gauge opens in
   const nodes = await pressed($, pane(83, 'inline', 8), 'context')
   expect(keyed(nodes, 'more-')).toEqual(['more-context'])
   expect(saying(nodes)).toContain('102k')
+})
+
+// ---------------------------------------------------------------- the other tools
+
+const cardOf = (nodes: Node[], name: string) => under(nodes.find(node => node.props.key === `card-${name}`)!)
+/** The sizes of the rings in a card, one for each. */
+const rings = (nodes: Node[]) =>
+  ofType(nodes, 'Svg').filter(({ props }) => /<circle[^>]*stroke=/.test(props.source) && !/viewBox="0 0 16 16"/.test(props.source))
+
+/** The sizes of Claude's rings, of the other tools' and of the contexts of their runs. */
+const TOOL_RING = 30
+
+test("the limits of Codex and Gemini stand with the session's as smaller rings, and as bars where two do not fit", async ($: any, on: any) => {
+  seat(on, DECK, SNAP)
+  for (const width of [52, 83, 150]) {
+    const nodes = await drawn($, pane(width))
+    const sizesIn = (name: string) => rings(cardOf(nodes, name)).map(node => node.props.width as number)
+    const session = sizesIn('session')
+    expect([width, session.filter(size => size > TOOL_RING).length, session.filter(size => size === TOOL_RING).length]).toEqual([width, 4, 3])
+    // The contexts of two runs; a run of Gemini has no known size of its context.
+    expect([width, sizesIn('agents')]).toEqual([width, [14, 14]])
+  }
+  const narrow = cardOf(await drawn($, pane(40)), 'session')
+  expect(rings(narrow).length).toBe(0)
+  expect(ofType(narrow, 'Text').map(wordsOf)).toContain('12%')
+})
+
+test('one limit alone is as wide as each of two, and a tool without limits has only its runs', async ($: any, on: any) => {
+  const { mine } = seat(on, DECK, SNAP)
+  const partsOf = async (width: number, row: string) => {
+    const halves = (node: Node) => (node.children ?? []).filter(isNode).filter(child => child.props?.width === '0%')
+    const line = cardOf(await drawn($, pane(width)), 'session').find(node => halves(node).some(half => keyed(under(half), 'row-').includes(`row-${row}`)))!
+    return halves(line).length
+  }
+  // From a width on the tool's name is a column of its own, so that its windows stand under those of the session.
+  expect([await partsOf(52, 'codex-300'), await partsOf(52, 'gemini-10080')]).toEqual([2, 2])
+  expect([await partsOf(83, 'codex-300'), await partsOf(83, 'gemini-10080')]).toEqual([3, 3])
+  mine.snap = { shape: 'snap-5', value: { ...SNAP, gemini: { ...SNAP.gemini, limits: [] } } }
+  const without = await drawn($, pane(66))
+  expect(keyed(cardOf(without, 'session'), 'row-gemini')).toEqual([])
+  expect(keyed(cardOf(without, 'agents'), 'row-job-g1')).toEqual(['row-job-g1'])
+})
+
+test('the ring of another tool keeps the even pace, warns by it, and is grey once its reading is old', async ($: any, on: any) => {
+  const { mine } = seat(on, DECK, SNAP)
+  const HOUR = 60 * MIN
+  /** The ring of a Gemini week with `pct` used after `passed` percent of it. */
+  const week = async (pct: number, passed: number, age = 0) => {
+    const limit = { pct, resetsAt: NOW + 168 * HOUR * (1 - passed / 100), minutes: 10_080, at: NOW - age }
+    mine.snap = { shape: 'snap-5', value: { ...SNAP, codex: null, gemini: { ...SNAP.gemini, limits: [limit] } } }
+    const source = String(rings(cardOf(await drawn($, pane(66)), 'session')).find(node => node.props.width === TOOL_RING)!.props.source)
+    const { gemini, warn, bad } = COLORS
+    return { inks: [gemini, warn, bad].filter(ink => source.includes(ink)), hasMark: source.includes('<line') }
+  }
+  expect(await week(40, 60)).toEqual({ inks: [COLORS.gemini], hasMark: true })
+  expect(await week(78, 43)).toEqual({ inks: [COLORS.gemini, COLORS.warn], hasMark: true })
+  expect(await week(93, 50)).toEqual({ inks: [COLORS.bad], hasMark: true })
+  expect(await week(78, 43, 3 * HOUR)).toEqual({ inks: [], hasMark: true })
+  expect(await week(78, 100)).toEqual({ inks: [], hasMark: false })
+})
+
+test('a limit is ahead of the time only from where its details give a forecast, not in the first part of its window', async ($: any, on: any) => {
+  const { mine } = seat(on, DECK, SNAP)
+  const at = pane(66)
+  const weekAt = async (passed: number, pct: number) => {
+    const resetsAt = NOW + 168 * 60 * MIN * (1 - passed / 100)
+    mine.snap = { shape: 'snap-5', value: { ...SNAP, codex: null, gemini: { ...SNAP.gemini, limits: [{ pct, resetsAt, minutes: 10_080, at: NOW }] } } }
+    mine.usage = { ...(DECK.usage as object), limits: [{ kind: 'seven_day', pct, resetsAt }] }
+    const open = await pressed($, at, 'gemini-10080')
+    const details = wordsOf(open.find(node => node.props.key === 'more-gemini-10080'))
+    await pressed($, at, 'gemini-10080')
+    const isYellow = (isTool: boolean) =>
+      rings(cardOf(open, 'session')).some(node => (node.props.width === TOOL_RING) === isTool && String(node.props.source).includes(COLORS.warn))
+    return { gemini: isYellow(true), hasForecast: details.includes(en.limits.atThisPace), claude: isYellow(false) }
+  }
+  expect(await weekAt(1.6, 12)).toEqual({ gemini: false, hasForecast: false, claude: false })
+  expect(await weekAt(2.5, 12)).toEqual({ gemini: true, hasForecast: true, claude: true })
+  // A high number needs no pace to be one.
+  expect((await weekAt(1.6, 80)).gemini).toBe(true)
+})
+
+test("agy's four limits stand as two pairs, the second under the name of its models, each in a state of its own", async ($: any, on: any) => {
+  const { mine } = seat(on, DECK, SNAP)
+  const own = [{ pct: 3, resetsAt: NOW + 240 * MIN, minutes: 300, at: NOW }, { pct: 12, resetsAt: NOW + 90 * 60 * MIN, minutes: 10_080, at: NOW }]
+  const others = [{ ...own[0], pct: 95, isOther: true }, { ...own[1], pct: 0, resetsAt: null, isOther: true }]
+  const gemini = async (width: number, limits: object[]) => {
+    mine.snap = { shape: 'snap-5', value: { ...SNAP, codex: null, gemini: { ...SNAP.gemini, limits } } }
+    return cardOf(await drawn($, pane(width)), 'session')
+  }
+  for (const width of [40, 52, 83, 150]) {
+    const nodes = await gemini(width, [...own, ...others])
+    expect([width, keyed(nodes, 'row-gemini')]).toEqual([width, ['300', '10080', 'other-300', 'other-10080'].map(id => `row-gemini-${id}`)])
+    const words = ofType(nodes, 'Text').map(wordsOf)
+    const order = ['3%', '12%', 'Claude/GPT in agy', '95%', '0%'].map(word => words.indexOf(word))
+    expect([width, order.includes(-1), order]).toEqual([width, false, [...order].sort((a, b) => a - b)])
+    const pictures = ofType(nodes, 'Svg').filter(node => /used|%/.test(node.props.alt)).map(node => [node.props.alt, node.props.source.includes(COLORS.bad)])
+    expect(pictures.slice(-4)).toEqual([
+      ['5 hours: 3% used, 20% of the time gone', false],
+      ['7 days: 12% used, 46% of the time gone', false],
+      ['Claude/GPT in agy 5 hours: 95% used, 20% of the time gone', true],
+      ['Claude/GPT in agy 7 days: 0%', false],
+    ])
+  }
+  expect(ofType(await gemini(52, own), 'Text').map(wordsOf)).not.toContain('Claude/GPT in agy')
 })
 
 // ---------------------------------------------------------------- pictures and words
@@ -402,6 +511,26 @@ test('a path too long for its line is cut from the left, and its file stays', ()
   expect(shortPaths('Bash npm test', 10, 'footnote')).toBe('Bash npm test')
 })
 
+test('the estimate of a name leaves it the room it takes in the app, in letters wide and narrow', () => {
+  // Measured in Segoe UI Semibold at the footnote's 13 px.
+  const measured: [string, number][] = [['main', 29.3], ['mmm', 34.6], ['summary', 54.4], ['дозволи', 51.4], ['Payment docs', 82.6], ['Checkout copy', 87.4]]
+  for (const [name, px] of measured) {
+    expect([name, pxOf(name, 'footnote') >= px, pxOf(name, 'footnote') <= px * 1.15]).toEqual([name, true, true])
+  }
+})
+
+test('the names in the log get a column they fit whole, unless the card is narrow', async ($: any, on: any) => {
+  const line = { at: NOW - MIN, agentId: null, kind: 'info', text: 'Bash npm test' }
+  seat(on, { ...DECK, log: [{ ...line, who: 'Payment docs' }] }, SNAP)
+  const roomOf = async (width: number) => {
+    const boxes = ofType(cardOf(await drawn($, pane(width)), 'log'), 'Box').filter(box => wordsOf(box) === 'Payment docs' && typeof box.props.width === 'number')
+    expect([width, boxes.length]).toEqual([width, 1])
+    return boxes[0]!.props.width * 7.5
+  }
+  expect(await roomOf(66)).toBeGreaterThanOrEqual(82.6)
+  expect(await roomOf(42)).toBeLessThan(82.6)
+})
+
 test('the button of a row is its whole zone: as much room at both ends, inside the button, and above what moves', async ($: any, on: any) => {
   seat(on, DECK, SNAP, probe)
   const isBoxed = await takesBoxes($)
@@ -423,4 +552,26 @@ test('the button of a row is its whole zone: as much room at both ends, inside t
     expect([columns, clockAt >= 0, clockAt < buttonAt]).toEqual([columns, true, true])
   }
   expect(checked).toBe(16)
+})
+
+test('a tool that does nothing leaves the cards but for its place in one quiet row, and its alert stays', async ($: any, on: any) => {
+  const { mine } = seat(on, DECK, SNAP)
+  const at = pane(66)
+  const idle = { ...SNAP.codex, limits: [{ ...SNAP.codex.limits[0], pct: 93 }, SNAP.codex.limits[1]], runs: [run('old', 'harbour-review-0', { status: 'done', endedAt: NOW - 11 * MIN })] }
+  mine.snap = { shape: 'snap-5', value: { ...SNAP, codex: idle } }
+  const nodes = await drawn($, at)
+  expect(keyed(cardOf(nodes, 'session'), 'row-codex')).toEqual([])
+  expect(saying(nodes)).not.toContain('harbour-review-0')
+  expect(wordsOf(nodes.find(node => node.props.key === 'row-idle-tools'))).toContain('Codex 93%')
+  expect(wordsOf(nodes.find(node => node.props.key === 'card-alerts'))).toContain('Codex 5 hours')
+  const details = wordsOf((await pressed($, at, 'idle-tools')).find(node => node.props.key === 'more-idle-tools'))
+  for (const said of ['Codex 5 hours', 'Codex 7 days', '26%']) expect(details).toContain(said)
+})
+
+test("Claude's limits say whose they are only beside the limits of another tool", async ($: any, on: any) => {
+  const { mine } = seat(on, DECK, SNAP)
+  const isNamed = async (width: number) => ofType(cardOf(await drawn($, pane(width)), 'session'), 'Text').map(wordsOf).includes('Claude')
+  expect([await isNamed(40), await isNamed(83)]).toEqual([true, true])
+  mine.snap = { shape: 'snap-5', value: { ...SNAP, codex: null, gemini: null } }
+  expect([await isNamed(40), await isNamed(83)]).toEqual([false, false])
 })

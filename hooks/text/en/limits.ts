@@ -6,6 +6,7 @@ const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', '
 export const limits = {
   fiveHours: '5 hours',
   sevenDays: '7 days',
+  otherModels: 'Claude/GPT in agy',
   spend: 'Spend',
   ended: 'ended, no new reading since',
   /** `day` 0 is Sunday, as Date.getDay counts. */
@@ -19,6 +20,7 @@ export const limits = {
   hoursMinutes: (hours: number, minutes: number) => `${hours} h ${minutes} min`,
   spanDays: (amount: number) => `${amount} days`,
   spanHours: (amount: number) => `${amount} hours`,
+  lastsFor: (span: string) => `≈${span} left`,
   resets: 'Resets',
   resetsAt: (when: string, until: string) => `${when}, in ${until}`,
   atThisPace: 'At this pace',

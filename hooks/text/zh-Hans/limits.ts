@@ -5,6 +5,7 @@ const DAYS = ['周日', '周一', '周二', '周三', '周四', '周五', '周�
 export const limits: Catalogue['limits'] = {
   fiveHours: '5小时',
   sevenDays: '7天',
+  otherModels: 'agy 中的 Claude/GPT',
   spend: '支出',
   ended: '已结束，此后尚无新读数',
   /** No space: a reset time with its arrow has 11 cells, and the day alone takes four. */
@@ -18,6 +19,7 @@ export const limits: Catalogue['limits'] = {
   hoursMinutes: (hours: number, minutes: number) => `${hours}小时${minutes}分钟`,
   spanDays: (amount: number) => `${amount}天`,
   spanHours: (amount: number) => `${amount}小时`,
+  lastsFor: (span: string) => `还剩≈${span}`,
   resets: '重置',
   resetsAt: (when: string, until: string) => `${when}，${until}后`,
   atThisPace: '按此速度',

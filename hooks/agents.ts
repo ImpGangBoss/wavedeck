@@ -1,37 +1,45 @@
-import type { Codex, CodexRun, Unity } from '../types'
+import type { Codex, Gemini, OutsideRun, ToolNote, Unity } from '../types'
 import type { Card, Deck } from './deck'
-import type { HeadFace } from './face'
-import { TEXT, LABEL, QUIET, TRACK, CLAUDE, CODEX, GOOD, ICON, COLORS, lookOf } from './look'
+import type { HeadFace, JobFace } from './face'
+import { TEXT, LABEL, QUIET, TRACK, CLAUDE, CODEX, GEMINI, GOOD, ICON, COLORS, lookOf, moon } from './look'
 import { budget } from './bars'
 import type { Grid } from './grid'
-import { agoWord, limitMore, limitNow, passed, resets, spanOf } from './limits'
+import { agoWord, isTooEarlyForPace, lastsFor, limitMore, limitNow, otherModels, passed, resets, spanOf } from './limits'
 import { clock, sign } from './live'
 import { adds, cut, dotted, fact, flat, hhmm, lead, lengthOf, padTo, rowsOrNull, seg, tokens, took, widthOf } from './row'
 import type { Columns, Ink, Item, Row } from './row'
 import { modelName } from './session'
 import { tr } from './text'
 
+export type Tool = 'Claude' | 'Codex' | 'Gemini'
+
 export type Job = {
+  tool: Tool
   more: () => (Row | string)[]
   id: string
   name: string
+  /** The name is a whole request, of any length: it is cut rather than taking the lanes' place. */
+  isRequest: boolean
   depth: number
   state: 'running' | 'done' | 'failed' | 'stopped'
   startedAt: number
   endedAt: number | null
   contextTokens: number
+  /** How full its context is, in percent; null where the size of it is not known. */
+  contextPct: number | null
   /** The last of the runs under one parent closes the branch. */
   isLastChild: boolean
 }
 
 const MOST_AGENTS = 6
 const MOST_ENDED_AGENTS = 3
-const MOST_CODEX_JOBS = 6
-const DEEPEST_CODEX_RUN = 4
+const MOST_OUTSIDE_JOBS = 6
+const DEEPEST_OUTSIDE_RUN = 4
+const MINUTE = 60_000
 const MINUTES_PER_DAY = 1440
 const TOOLS_SHOWN = 5
 
-/** Codex reports its limits only while it works, so a number can be old. */
+/** Codex and Gemini report their limits only while they work, so a number can be old. */
 const STALE_LIMIT_MS = 2 * 60_000
 
 export const agentsShown = (cards: Card[]) => {
@@ -54,14 +62,25 @@ const shareOf = (card: Card, sessionInput: number) =>
     ? [fact(tr().agents.share, tr().agents.shareOf(Math.max(1, Math.round((card.sent * 100) / sessionInput))))]
     : []
 
+const toolRows = (tools: ToolNote[]) =>
+  tools
+    .slice(-TOOLS_SHOWN)
+    .map((tool): Row => [
+      seg(`${tool.isError ? ICON.failed : ICON.step} `, tool.isError ? COLORS.bad : QUIET),
+      seg(flat(tool.text), tool.isError ? COLORS.bad : LABEL),
+    ])
+
 export const jobOfCard = (card: Card, sessionInput = 0): Job => ({
+  tool: 'Claude',
   id: card.id,
   name: flat(card.description || card.type || tr().agents.agent),
+  isRequest: false,
   depth: 0,
   state: cardState(card),
   startedAt: card.spawnedAt,
   endedAt: card.endedAt,
   contextTokens: card.ctx,
+  contextPct: null,
   isLastChild: false,
   more: () => {
     const words = tr().agents
@@ -70,25 +89,46 @@ export const jobOfCard = (card: Card, sessionInput = 0): Job => ({
       ...(card.type || card.model ? [fact(words.kind, tr().common.list([card.type, card.model ? modelName(card.model) : ''].filter(Boolean)))] : []),
       fact(words.started, words.startedWith(hhmm(card.spawnedAt), card.steps, card.out > 0 ? tokens(card.out) : '')),
       ...shareOf(card, sessionInput),
-      ...card.tools
-        .slice(-TOOLS_SHOWN)
-        .map((tool): Row => [
-          seg(`${tool.isError ? ICON.failed : ICON.step} `, tool.isError ? COLORS.bad : QUIET),
-          seg(flat(tool.text), tool.isError ? COLORS.bad : LABEL),
-        ]),
+      ...toolRows(card.tools),
       ...(card.answer ? [card.answer] : []),
     ]
   },
 })
 
-const jobOfRun = (run: CodexRun, depth: number): Job => ({
+const amountOf = (count: number) => (count < 1000 ? String(count) : tokens(count))
+
+const percentOf = (part: number, whole: number) => Math.round((part * 100) / whole)
+
+const tokenFacts = (run: OutsideRun): Row[] => {
+  const words = tr().agents
+  return [
+    ...(run.window > 0 && run.ctx > 0 ? [fact(words.context, words.contextOf(amountOf(run.ctx), amountOf(run.window), percentOf(run.ctx, run.window)))] : []),
+    ...(run.sent > 0
+      ? [
+          fact(words.tokens, words.tokensOf(amountOf(run.sent), amountOf(run.out))),
+          fact(tr().session.fromCache, `${percentOf(run.cached, run.sent)}%`),
+        ]
+      : []),
+  ]
+}
+
+/** The task a run was given. In its first seconds the tool has not written it down yet; a record without one says only its folder. */
+const runName = (run: OutsideRun) => {
+  if (run.title) return flat(run.title)
+  return run.status === 'running' && run.ctx === 0 ? tr().agents.starting : (run.cwd.split(/[\\/]/).pop() ?? '')
+}
+
+const jobOfRun = (run: OutsideRun, depth: number, tool: Tool): Job => ({
+  tool,
   id: run.id,
-  name: flat(run.title),
+  name: runName(run),
+  isRequest: true,
   depth,
   state: run.status,
   startedAt: run.startedAt,
   endedAt: run.endedAt,
   contextTokens: run.ctx,
+  contextPct: run.window > 0 && run.ctx > 0 ? Math.min(100, percentOf(run.ctx, run.window)) : null,
   isLastChild: false,
   more: () => {
     const words = tr().agents
@@ -96,7 +136,9 @@ const jobOfRun = (run: CodexRun, depth: number): Job => ({
       ...(run.title ? [run.title] : []),
       ...(run.model || run.effort ? [fact(words.model, tr().common.list([run.model, run.effort].filter(Boolean)))] : []),
       fact(words.started, hhmm(run.startedAt)),
+      ...tokenFacts(run),
       ...(run.cwd ? [fact(words.folder, run.cwd)] : []),
+      ...toolRows(run.tools),
       ...(run.answer ? [run.answer] : []),
     ]
   },
@@ -109,46 +151,93 @@ export const withLastChildren = (jobs: Job[]): Job[] =>
     return { ...job, isLastChild: next === undefined || next.depth < job.depth }
   })
 
-export const jobsOfCodex = (runs: CodexRun[]): Job[] => {
-  const isTop = (run: CodexRun) => run.parent === null || !runs.some(other => other.id === run.parent)
-  const jobsOf = (list: CodexRun[], depth: number): Job[] =>
+/** Another tool is on the pane while it works, and as long after as its work is still on the lanes: time to read what came of it. */
+const IN_USE_MS = 10 * 60_000
+export const runsInUse = (runs: OutsideRun[], now: number) =>
+  runs.filter(run => run.status === 'running' || (run.endedAt !== null && now - run.endedAt < IN_USE_MS))
+
+/** The runs of all tools in one list: what runs first, then what is over; a run's own runs stay under it. */
+export const workOf = (jobs: Job[]): Job[] => {
+  const families: Job[][] = []
+  for (const job of jobs) {
+    if (job.depth > 0 && families.length > 0) families[families.length - 1]!.push(job)
+    else families.push([job])
+  }
+  const runs = (family: Job[]) => family.some(job => job.state === 'running')
+  return [...families.filter(runs), ...families.filter(family => !runs(family))].flat()
+}
+
+export const jobsOfRuns = (runs: OutsideRun[], tool: Tool = 'Codex'): Job[] => {
+  const isTop = (run: OutsideRun) => run.parent === null || !runs.some(other => other.id === run.parent)
+  const jobsOf = (list: OutsideRun[], depth: number): Job[] =>
     [...list]
       .sort((a, b) => Number(b.status === 'running') - Number(a.status === 'running') || b.startedAt - a.startedAt)
       .flatMap(run => [
-        jobOfRun(run, depth),
-        ...(depth < DEEPEST_CODEX_RUN
+        jobOfRun(run, depth, tool),
+        ...(depth < DEEPEST_OUTSIDE_RUN
           ? jobsOf(
               runs.filter(child => child.parent === run.id),
               depth + 1,
             )
           : []),
       ])
-  return withLastChildren(jobsOf(runs.filter(isTop), 0).slice(0, MOST_CODEX_JOBS))
+  return withLastChildren(jobsOf(runs.filter(isTop), 0).slice(0, MOST_OUTSIDE_JOBS))
 }
 
 const SIGN_WIDTH = 3
 const TIME_WIDTH = 7
 const TOKENS_WIDTH = 7
-const LEAST_LANE = 6
+/** Room for `50 min ago`, which stands there for what is over. */
+const LEAST_LANE = 10
+const AGO_LANE = 12
+const WIDTH_FOR_LANES = 70
+const KEPT_LANE = 14
 const LONGEST_LANE = 48
 const LONGEST_IDLE_NAME = 30
+const LONGEST_REQUEST = 30
 
-export type Table = { lane: number; hasTokens: boolean; name: number; from: number }
+const LEAST_AXIS_MS = 10 * 60_000
+const MOST_AXIS_MS = 60 * 60_000
 
-/** Widths and the time span shared by both tables, so that their columns and lanes line up. A running job's name is shown whole:
+/** The lanes reach back as far as what runs: work that was over before would squash them to dots, and says how long ago it was. */
+export const axisStart = (jobs: Job[], now: number): number => {
+  const begun = jobs.filter(job => job.state === 'running' && job.startedAt > 0).map(job => job.startedAt)
+  return begun.length === 0 ? now : Math.max(now - MOST_AXIS_MS, Math.min(now - LEAST_AXIS_MS, ...begun))
+}
+
+export const hasLane = (job: Job, from: number) => job.startedAt > 0 && (job.endedAt === null || job.endedAt > from)
+export const endedAgo = (job: Job, now: number) => {
+  if (!job.endedAt) return ''
+  const passed = now - job.endedAt
+  return tr().agents.ago(passed < MINUTE ? `<${agoWord(MINUTE)}` : agoWord(passed))
+}
+
+/** In less than this the table would lose when a limit resets or how long it lasts: there each tool keeps its own rows. */
+export const TABLE_FROM = 56
+
+/** The column that says whose a run is, where the runs of all tools share a table. */
+const TOOL_WIDTH = 8
+export const toolInk = (tool: Tool): Ink => ({ Claude: CLAUDE, Codex: CODEX, Gemini: GEMINI })[tool]
+
+export type Table = { tool: number; lane: number; hasTokens: boolean; name: number; from: number }
+
+/** Widths and the time span shared by both tables, so that their columns and lanes line up. A running agent's name is shown whole:
  * where it would be cut, the lane shrinks first and leaves, then the tokens do; the time stays. The lane takes what the name leaves. */
-export const tableOf = (jobs: Job[], now: number, width: number): Table => {
-  const nameLength = (job: Job) => widthOf(job.name) + job.depth * 2
+export const tableOf = (jobs: Job[], now: number, width: number, hasTools = width >= TABLE_FROM): Table => {
+  const nameLength = (job: Job) => Math.min(job.isRequest ? LONGEST_REQUEST : Infinity, widthOf(job.name)) + job.depth * 2
   const running = jobs.filter(job => job.state === 'running')
   const longestRunning = Math.max(...running.map(nameLength))
   const longestAny = Math.min(LONGEST_IDLE_NAME, Math.max(0, ...jobs.map(nameLength)))
   const wanted = Math.max(4, running.length > 0 ? longestRunning : longestAny)
-  const free = width - SIGN_WIDTH - TIME_WIDTH - TOKENS_WIDTH - wanted - 2
-  const lane = free < LEAST_LANE || jobs.length === 0 ? 0 : Math.min(LONGEST_LANE, free)
-  const hasTokens = lane > 0 || width - SIGN_WIDTH - TIME_WIDTH - TOKENS_WIDTH >= wanted
-  const from = Math.min(now, ...jobs.map(job => job.startedAt).filter(at => at > 0))
-  const name = Math.max(1, width - SIGN_WIDTH - TIME_WIDTH - (hasTokens ? TOKENS_WIDTH : 0) - (lane > 0 ? lane + 2 : 0))
-  return { lane, hasTokens, name, from }
+  const tool = hasTools && jobs.some(job => job.tool !== 'Claude') ? TOOL_WIDTH : 0
+  const left = width - tool - SIGN_WIDTH - TIME_WIDTH - TOKENS_WIDTH - wanted - 2
+  // In a wide pane the lanes keep their room, and the longest name is cut: its details have it whole.
+  const free = width >= WIDTH_FOR_LANES ? Math.max(KEPT_LANE, left) : left
+  const from = axisStart(jobs, now)
+  const lane = free < LEAST_LANE || jobs.length === 0 ? 0 : Math.min(from < now ? LONGEST_LANE : AGO_LANE, free)
+  const hasTokens = lane > 0 || width - tool - SIGN_WIDTH - TIME_WIDTH - TOKENS_WIDTH >= wanted
+  const name = Math.max(1, width - tool - SIGN_WIDTH - TIME_WIDTH - (hasTokens ? TOKENS_WIDTH : 0) - (lane > 0 ? lane + 2 : 0))
+  return { tool, lane, hasTokens, name, from }
 }
 
 const stateOf = (state: Job['state']): { sign: string; color: Ink; signInk: Ink } =>
@@ -161,6 +250,7 @@ const stateOf = (state: Job['state']): { sign: string; color: Ink; signInk: Ink 
 
 const laneOf = (job: Job, table: Table, now: number): Row => {
   if (table.lane === 0) return []
+  if (!hasLane(job, table.from)) return [seg(endedAgo(job, now).padStart(table.lane), QUIET), seg('  ')]
   const { color } = stateOf(job.state)
   const span = Math.max(1, now - table.from)
   const start = Math.min(table.lane - 1, Math.floor(((Math.max(job.startedAt, table.from) - table.from) / span) * table.lane))
@@ -179,6 +269,12 @@ const timeCell = (job: Job, now: number): Row[number] => {
   return seg(took((job.endedAt ?? now) - job.startedAt).padStart(TIME_WIDTH), QUIET)
 }
 
+/** The tokens, after the sign the session's own context has, where it is known how full this one is. */
+const contextCell = ({ contextTokens, contextPct }: Job) => {
+  const amount = contextTokens > 0 ? tokens(contextTokens) : ''
+  return contextPct === null ? amount.padStart(TOKENS_WIDTH) : ` ${moon(contextPct)}${amount.padStart(TOKENS_WIDTH - 2)}`
+}
+
 export const jobItem = (job: Job, table: Table, now: number): Item => {
   const { sign: glyph, color, signInk } = stateOf(job.state)
   const isRunning = job.state === 'running'
@@ -186,31 +282,41 @@ export const jobItem = (job: Job, table: Table, now: number): Item => {
   const indent = job.depth > 0 ? `${'  '.repeat(job.depth - 1)}${branch} ` : ''
   const stateSign = isRunning ? sign(job.id, glyph, signInk) : sign(`${job.id}-${job.state}`, glyph, signInk, 'flash')
   const name = padTo(`${indent}${cut(job.name, table.name - widthOf(indent))}`, table.name + 1)
+  // A run under another is of the same tool: its name there would only repeat.
+  const whose = table.tool > 0 ? padTo(job.depth > 0 ? '' : job.tool, table.tool) : ''
   const row: Row = [
     stateSign,
-    seg(` ${name}`, isRunning ? TEXT : color, isRunning),
+    ...(whose ? [seg(` ${whose}`, isRunning ? toolInk(job.tool) : QUIET)] : []),
+    seg(whose ? name : ` ${name}`, isRunning ? TEXT : color, isRunning),
     ...laneOf(job, table, now),
     timeCell(job, now),
-    ...(table.hasTokens ? [seg((job.contextTokens > 0 ? tokens(job.contextTokens) : '').padStart(TOKENS_WIDTH), QUIET)] : []),
+    ...(table.hasTokens ? [seg(contextCell(job), QUIET)] : []),
   ]
   // The title is no news where the row shows it whole.
   const more = job.more().filter(line => adds(row, lengthOf(row), [line]))
-  const { id, state, depth, startedAt, endedAt, contextTokens } = job
-  return { key: `job-${id}`, row, more: rowsOrNull(more), face: { kind: 'job', id, name: job.name, state, depth, startedAt, endedAt, contextTokens } }
+  const { id, name: whole, state, depth, startedAt, endedAt, contextTokens, contextPct } = job
+  const face: JobFace = { kind: 'job', id, name: whole, state, depth, startedAt, endedAt, contextTokens, contextPct }
+  return { key: `job-${id}`, row, more: rowsOrNull(more), face }
 }
 
-export const codexRows = (codex: Codex, now: number, grid: Grid): Columns => {
-  const [first, second] = codex.limits.map((limit): Item => {
+/** The limits of another tool, side by side. */
+const limitRows = (tool: 'codex' | 'gemini', { limits, plan }: Codex | Gemini, own: Ink, now: number, grid: Grid): Columns => {
+  const items = limits.map((limit): Item => {
     const reading = limitNow(limit, now)
     const words = tr().agents
     const lengthMs = limit.minutes * 60_000
-    const reported: Row[] = limit.at ? [fact(words.reported, words.ago(agoWord(now - limit.at)))] : []
-    const key = `codex-${limit.minutes}`
+    const reported: Row[] = [
+      ...(limit.at ? [fact(words.reported, words.ago(agoWord(now - limit.at)))] : []),
+      ...(plan ? [fact(words.plan, plan)] : []),
+    ]
+    const key = `${tool}-${limit.isOther ? 'other-' : ''}${limit.minutes}`
+    const mark = passed(reading.resetsAt, lengthMs, now)
     const isOld = limit.at !== undefined && now - limit.at > STALE_LIMIT_MS
-    const details = reading.isReset ? [seg(words.reset, QUIET)] : resets(reading.resetsAt, now)
+    const asOf = isOld && limit.at !== undefined ? [seg(tr().session.asOf(hhmm(limit.at)), QUIET)] : null
+    const details = reading.isReset ? [seg(words.reset, QUIET)] : (asOf ?? lastsFor(reading.pct, reading.resetsAt, lengthMs, now, limit.at) ?? resets(reading.resetsAt, now))
     const more = reading.isReset
       ? [fact(words.window, tr().limits.ended), ...reported]
-      : [...limitMore(reading.pct, reading.resetsAt, lengthMs, now), ...reported]
+      : [...limitMore(reading.pct, reading.resetsAt, lengthMs, now, limit.at), ...reported]
     return {
       key,
       ...budget(
@@ -221,26 +327,41 @@ export const codexRows = (codex: Codex, now: number, grid: Grid): Columns => {
           pct: reading.pct,
           details,
           isQuiet: reading.isReset || isOld,
-          own: CODEX,
-          mark: passed(reading.resetsAt, lengthMs, now),
+          isTooEarly: mark !== null && isTooEarlyForPace(mark),
+          ...(limit.isOther ? { owner: otherModels() } : {}),
+          own,
+          mark,
         },
         grid,
       ),
       more: rowsOrNull(more),
     }
   })
-  return { left: first ? [first] : [], right: second ? [second] : [] }
+  return { left: items.filter((_, index) => index % 2 === 0), right: items.filter((_, index) => index % 2 === 1) }
 }
 
-export const codexHead = (codex: Codex, running: number, now: number): HeadFace => {
-  const reportedAt = Math.max(0, ...codex.limits.map(limit => limit.at ?? 0))
-  const words = tr().agents
-  const old: Row[] = reportedAt > 0 && now - reportedAt > STALE_LIMIT_MS ? [[seg(words.limitsOld(agoWord(now - reportedAt)), QUIET)]] : []
-  const activity = running > 0 ? seg(tr().common.running(running), GOOD) : seg(words.idle, QUIET)
-  return { notes: [[activity], ...old, ...(codex.model ? [[seg(codex.model, QUIET)]] : []), ...(codex.effort ? [[seg(codex.effort, QUIET)]] : [])] }
+export const codexRows = (codex: Codex, now: number, grid: Grid) => limitRows('codex', codex, CODEX, now, grid)
+/** Gemini's own limits; agy has others for the models of other makers (`otherRows`). */
+export const geminiRows = (gemini: Gemini, now: number, grid: Grid) =>
+  limitRows('gemini', { ...gemini, limits: gemini.limits.filter(limit => !limit.isOther) }, GEMINI, now, grid)
+
+export const otherRows = (gemini: Gemini, now: number, grid: Grid) =>
+  limitRows('gemini', { ...gemini, limits: gemini.limits.filter(limit => limit.isOther) }, GEMINI, now, grid)
+
+const activityOf = (running: number): Row => [running > 0 ? seg(tr().common.running(running), GOOD) : seg(tr().agents.idle, QUIET)]
+
+export const codexHead = (codex: Codex, running: number): HeadFace => {
+  const said = [codex.model, codex.effort].filter(Boolean).map((word): Row => [seg(word, QUIET)])
+  return { notes: [activityOf(running), ...said] }
 }
 
-export const codexState = (codex: Codex, running: number, room: number, now: number): Row => dotted(codexHead(codex, running, now).notes, room)
+export const codexState = (codex: Codex, running: number, room: number): Row => dotted(codexHead(codex, running).notes, room)
+
+/** The model is that of the run started last. */
+export const geminiHead = (gemini: Gemini, running: number): HeadFace => {
+  const newest = [...gemini.runs].sort((a, b) => b.startedAt - a.startedAt).find(run => run.model)
+  return { notes: [activityOf(running), ...(newest ? [[seg(newest.model, QUIET)]] : [])] }
+}
 
 const WAITING_STATES = ['ready', 'dialog', 'not responding', 'paused']
 

@@ -1,7 +1,7 @@
-import type { Snap, TestRun, Unity } from '../types'
+import type { OutsideLimit, Snap, TestRun, Unity } from '../types'
 import type { Deck } from './deck'
 import { TEXT, ICON, COLORS } from './look'
-import { HOUR, limitLabel, limitMore, limitNow, limitName, spanOf, SPEND } from './limits'
+import { dayTime, HOUR, limitLabel, limitMore, limitNow, limitName, otherModels, spanOf, SPEND } from './limits'
 import { isTight, programs } from './machine'
 import { testMore } from './results'
 import { adds, flat, padTo, rowsOrNull, seg, size, widthOf } from './row'
@@ -105,7 +105,7 @@ const contextAlerts = (deck: Deck, snap: Snap | null): Alert[] => {
 }
 
 /** `id` names the limit the same in every language, so that its open details stay with it. */
-type LimitReading = { id: string; name: string; pct: number; resetsAt: number | null | undefined; lengthMs: number }
+type LimitReading = { id: string; name: string; pct: number; resetsAt: number | null | undefined; lengthMs: number; at?: number }
 
 const limitAlerts = (deck: Deck, snap: Snap | null, now: number): Alert[] => {
   const words = tr().alerts
@@ -117,20 +117,23 @@ const limitAlerts = (deck: Deck, snap: Snap | null, now: number): Alert[] => {
     const lengthMs = (name === '5 hours' ? 5 : 168) * HOUR
     return [{ id: `Claude ${name}`, name: words.claudeLimit(limitLabel(name)), pct: reading.pct, resetsAt: reading.resetsAt, lengthMs }]
   })
-  const codex = (snap?.codex?.limits ?? []).map((limit): LimitReading => {
-    const reading = limitNow(limit, now)
-    const span = spanOf(limit.minutes)
-    return { id: `Codex ${limit.minutes} min`, name: words.codexLimit(span), pct: reading.pct, resetsAt: reading.resetsAt, lengthMs: limit.minutes * 60_000 }
-  })
-  return [...claude, ...codex]
+  const limitsOf = (tool: string, limits: OutsideLimit[] = []) =>
+    limits.map((limit): LimitReading => {
+      const { pct, resetsAt } = limitNow(limit, now)
+      const whose = limit.isOther ? otherModels() : tool
+      const name = `${whose} ${spanOf(limit.minutes)}`
+      const at = limit.at ? { at: limit.at } : {}
+      return { id: `${limit.isOther ? `${tool} others` : tool} ${limit.minutes} min`, name, pct, resetsAt, lengthMs: limit.minutes * 60_000, ...at }
+    })
+  return [...claude, ...limitsOf('Codex', snap?.codex?.limits), ...limitsOf('Gemini', snap?.gemini?.limits)]
     .filter(limit => limit.pct >= LIMIT_ALERT_FROM)
     .map(limit =>
       alert(
         `limit-${limit.id}`,
         limit.name,
         limit.name,
-        words.used(Math.round(limit.pct)),
-        limitMore(limit.pct, limit.resetsAt, limit.lengthMs, now),
+        limit.resetsAt ? words.usedUntil(Math.round(limit.pct), dayTime(limit.resetsAt, now)) : words.used(Math.round(limit.pct)),
+        limitMore(limit.pct, limit.resetsAt, limit.lengthMs, now, limit.at),
       ),
     )
 }

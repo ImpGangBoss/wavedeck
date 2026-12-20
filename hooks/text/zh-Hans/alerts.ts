@@ -22,7 +22,7 @@ export const alerts: Catalogue['alerts'] = {
   runCompact: '运行 /compact 腾出空间',
   claudeSpend: 'Claude 支出上限',
   claudeLimit: (span: string) => `Claude ${span}`,
-  codexLimit: (span: string) => `Codex ${span}`,
+  usedUntil: (percent: number, when: string) => `已用 ${percent}%，${when} 重置`,
   used: (percent: number) => `已用 ${percent}%`,
   diskLeft: (letter: string, free: string) => `磁盘 ${letter} 仅剩 ${free} GB`,
   disk: (letter: string, free: string) => `磁盘 ${letter} ${free} GB`,

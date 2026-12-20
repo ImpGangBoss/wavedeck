@@ -10,6 +10,7 @@ const MONTHS = ['січ', 'лют', 'бер', 'квіт', 'трав', 'черв'
 export const limits: Catalogue['limits'] = {
   fiveHours: '5 годин',
   sevenDays: '7 днів',
+  otherModels: 'Claude/GPT в agy',
   spend: 'Витрати',
   ended: 'завершено, нових даних ще немає',
   dayTime: (day: number, time: string) => `${DAYS[day]} ${time}`,
@@ -21,6 +22,7 @@ export const limits: Catalogue['limits'] = {
   hoursMinutes: (hours: number, minutes: number) => `${hours} год ${minutes} хв`,
   spanDays: (amount: number) => `${amount} ${plural(amount, { one: 'день', few: 'дні', many: 'днів', other: 'дня' })}`,
   spanHours: (amount: number) => `${amount} ${plural(amount, { one: 'година', few: 'години', many: 'годин', other: 'години' })}`,
+  lastsFor: (span: string) => `ще ≈${span}`,
   resets: 'Скидання',
   resetsAt: (when: string, until: string) => `${when}, через ${until}`,
   atThisPace: 'За цим темпом',

@@ -36,7 +36,10 @@ export type Drawing = {
   elements: Elements
   env: Env
   deck: Deck
+  /** What is on the pane: another tool only while it is in use. */
   snap: Snap | null
+  /** All that was read: an alert speaks for a tool that is off the pane too. */
+  read: Snap | null
   unfolded: string | null
   now: number
   width: number
@@ -45,6 +48,9 @@ export type Drawing = {
   isWave: boolean
   jobs: Job[]
   codexJobs: Job[]
+  geminiJobs: Job[]
+  /** The agents and the runs of every other tool: they share one table and one span of time. */
+  allJobs: Job[]
   runs: TestRun[]
   /** The runs that may call for the person: a dotnet run kept from an earlier session is only a quiet row. */
   alertRuns: TestRun[]

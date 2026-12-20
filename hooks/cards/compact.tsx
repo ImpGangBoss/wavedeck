@@ -106,7 +106,7 @@ export const compactCard = (kit: Kit, alerts: AlertItem[], rows: number, isWidge
   const opened = [...gauges, ...urgent].map(item => ({ ...item, more: item.more && left > 0 ? () => item.more!().slice(0, left + 1) : null }))
   const unfolded = details(kit, opened)
   if (unfolded.length > 0) left = 0
-  const running = [...drawing.jobs, ...drawing.codexJobs].filter(isRunning)
+  const running = drawing.allJobs.filter(isRunning)
   const shown = running.length > left ? running.slice(0, Math.max(0, left - 1)) : running
   const hidden = running.length - shown.length
   return card(

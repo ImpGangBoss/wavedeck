@@ -1,15 +1,18 @@
 import type { EngineInterface } from 'claude-code'
 
-import type { Snap, TestRun } from '../types'
+import type { OutsideLimit, Snap, TestRun } from '../types'
 import type { Config } from './core'
+import { otherModels, spanOf } from './limits'
 import { openPane } from './pane'
-import { FRESH, mergeSnap, readOnce, shownOf } from './reader'
+import { FRESH, mergeSnap, readOnce, shownOf, wordOf } from './reader'
 import { EMPTY, getDotnet, getSnap, readDeck, restoreSwitches, updateDotnet, updateSnap } from './store'
 import { tr } from './text'
 import { parseSnap, trendOf } from './view'
 
 const PERIOD_MS = 3000
 const READ_TIMEOUT_MS = 8000
+/** Longer than ask_limits.py waits for the tools. */
+const ASK_TIMEOUT_MS = 40_000
 /** A pane nobody draws needs no readings: they stop this long after its last drawing. */
 const IDLE_MS = 15_000
 
@@ -48,6 +51,32 @@ async function restoreDotnet($: EngineInterface) {
   if (kept && !(await getDotnet($))) await updateDotnet($, () => kept)
 }
 
+/** Asks agy for its limits, or no longer; the reply to the person. */
+export async function switchGemini($: EngineInterface, isOn: boolean) {
+  const root = (await $.process.hookEnv()).CLAUDE_PLUGIN_ROOT ?? ''
+  const word = await wordOf(command => $.process.run(command, { timeoutMs: READ_TIMEOUT_MS }), root, 'agy_limits.py', isOn ? 'on' : 'off')
+  const replies: Record<string, string> = tr().commands.gemini
+  return word === null ? tr().reader.noPython : (replies[word] ?? tr().commands.gemini.failed)
+}
+
+/** Asks Codex and agy for their limits now; the reply to the person. The pane has them with its next reading. */
+export async function askLimits($: EngineInterface) {
+  const root = (await $.process.hookEnv()).CLAUDE_PLUGIN_ROOT ?? ''
+  const text = await wordOf(command => $.process.run(command, { timeoutMs: ASK_TIMEOUT_MS }), root, 'ask_limits.py')
+  if (text === null) return tr().reader.noPython
+  const told = JSON.parse(text) as Record<string, OutsideLimit[] | null>
+  const words = tr().commands
+  const replies = [['codex', 'Codex'], ['gemini', 'Gemini']].flatMap(([key = '', tool = '']) => {
+    const limits = told[key]
+    if (limits === undefined) return []
+    if (limits === null) return [words.noLimits(tool)]
+    const said = (whose: string, some: OutsideLimit[]) =>
+      some.length > 0 ? [words.limitsNow(whose, some.map(limit => `${spanOf(limit.minutes)} ${Math.round(limit.pct)}%`))] : []
+    return [...said(tool, limits.filter(limit => !limit.isOther)), ...said(otherModels(), limits.filter(limit => limit.isOther))]
+  })
+  return replies.join(' ') || words.noTools
+}
+
 async function tick($: EngineInterface, root: string, cfg: Config) {
   if (running.isBusy || (await $.clock.now()) - running.drawnAt > IDLE_MS) return
   running.isBusy = true
@@ -67,7 +96,7 @@ export async function afterStart($: EngineInterface, cfg: Config) {
   await $.command.register({
     name: 'wavedeck',
     description: tr().reader.commandDescription,
-    argumentHint: '[open|close|reset|font]',
+    argumentHint: '[open|close|reset|font|limits|gemini]',
   })
   await restoreSwitches($).catch(() => undefined)
   if (cfg.openOnStart) void openPane($, cfg.paneColumns).catch(() => undefined)

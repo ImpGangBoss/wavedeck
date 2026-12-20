@@ -9,6 +9,7 @@ from types import SimpleNamespace
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import codex  # noqa: E402
 import computer as pc  # noqa: E402
+import gemini  # noqa: E402
 
 TOP_PROGRAMS = 6
 # NVML loads the driver on every reading (~22 MB and ~30 ms on Windows), so the card is read once in this many seconds
@@ -101,8 +102,12 @@ def collect(options):
         import unity  # only when asked for: its imports cost a few ms of every reading
         editor = pc.attempt(unity.reading, where["root"], state)
     programs = pc.attempt(pc.programs) or []
-    is_codex_running = any(program[0].lower().startswith("codex") for program in programs)
-    helper = where and pc.attempt(codex.reading, where["root"], state, is_codex_running, options.codex_logs)
+
+    def runs(name):
+        return any(program[0].lower().startswith(name) for program in programs)
+
+    of_codex = where and pc.attempt(codex.reading, where["root"], state, runs("codex"), options.codex_logs)
+    of_gemini = where and pc.attempt(gemini.reading, where["root"], runs("agy"))
     pc.save_state(state)
     ram, commit = memory.get("ram"), memory.get("commit")
     tight = bool(commit) and commit[0] / commit[1] >= 0.85
@@ -117,7 +122,8 @@ def collect(options):
         "top": [{"name": pc.friendly(name), "count": count, "bytes": size} for name, count, size in top[:TOP_PROGRAMS]],
         "place": where,
         "unity": editor,
-        "codex": helper,
+        "codex": of_codex,
+        "gemini": of_gemini,
         "error": None,
     }
 
@@ -142,7 +148,7 @@ def main():
         out = collect(options)
     except Exception as error:
         out = {"ram": None, "commit": None, "cpu": None, "threads": os.cpu_count() or 0, "gpu": None, "disks": [], "top": [],
-               "place": None, "unity": None, "codex": None, "error": f"{type(error).__name__}: {error}"}
+               "place": None, "unity": None, "codex": None, "gemini": None, "error": f"{type(error).__name__}: {error}"}
     print(json.dumps(out))
 
 

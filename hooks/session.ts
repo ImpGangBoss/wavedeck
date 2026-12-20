@@ -5,7 +5,7 @@ import { TEXT, QUIET, CLAUDE, GOOD, ICON, COLORS } from './look'
 import { budget, pairOf } from './bars'
 import type { Grid } from './grid'
 import { cacheShare, contextFill, waitWords } from './core'
-import { agoWord, HOUR, limitLabel, limitMore, limitName, limitNow, passed, recentFact, resets, SPEND } from './limits'
+import { agoWord, HOUR, isTooEarlyForPace, lastsFor, limitLabel, limitMore, limitName, limitNow, passed, recentFact, resets, SPEND } from './limits'
 import { clock, sign } from './live'
 import {
   cut,
@@ -241,9 +241,10 @@ const limitItem = (deck: Deck, grid: Grid, now: number, name: string, lengthMs: 
   const pace = lengthMs > 0 ? recentFact(trail, reading.pct, reading.resetsAt, now) : []
   const note = name === SPEND ? [words.spendNote] : []
   const lines = reading.isReset ? [fact(words.window, tr().limits.ended)] : [...limitMore(reading.pct, reading.resetsAt, lengthMs, now), ...pace]
+  const mark = lengthMs > 0 ? passed(reading.resetsAt, lengthMs, now) : null
   const details = (() => {
     if (reading.isReset) return [seg(words.reset, QUIET)]
-    return isStale ? [seg(words.asOf(hhmm(limitsAt)), QUIET)] : resets(reading.resetsAt, now)
+    return isStale ? [seg(words.asOf(hhmm(limitsAt)), QUIET)] : ((lengthMs > 0 ? lastsFor(reading.pct, reading.resetsAt, lengthMs, now) : null) ?? resets(reading.resetsAt, now))
   })()
   return {
     key,
@@ -257,7 +258,8 @@ const limitItem = (deck: Deck, grid: Grid, now: number, name: string, lengthMs: 
         details,
         isQuiet: reading.isReset || isStale,
         own: CLAUDE,
-        mark: lengthMs > 0 ? passed(reading.resetsAt, lengthMs, now) : null,
+        mark,
+        isTooEarly: mark !== null && isTooEarlyForPace(mark),
       },
       grid,
     ),

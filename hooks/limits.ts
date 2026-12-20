@@ -1,6 +1,6 @@
 import type { LimitPoint } from '../types'
 import { TEXT, QUIET, COLORS, ICON } from './look'
-import { fact, hhmm, isSameDay, seg, shade } from './row'
+import { fact, hhmm, isSameDay, RED_FROM, seg, shade } from './row'
 import type { Row } from './row'
 import { tr } from './text'
 import { en } from './text/en'
@@ -25,19 +25,41 @@ const untilWord = (minutes: number) =>
     ? tr().limits.daysHours(Math.floor(minutes / MINUTES_PER_DAY), Math.floor((minutes % MINUTES_PER_DAY) / 60))
     : tr().limits.hoursMinutes(Math.floor(minutes / 60), minutes % 60)
 
-export const limitMore = (percent: number, resetsAt: number | null | undefined, lengthMs: number, now: number): Row[] => {
+/** A reading older than this says nothing of the pace now. */
+const OLDEST_FOR_PACE_MS = HOUR
+/** Nor does the first part of a window, in percent of it: one request after its start is already far ahead of the time. */
+const LEAST_PASSED_FOR_PACE = 2
+
+/** A step past the time too small to see says nothing but noise. */
+export const LEAST_AHEAD = 2
+
+export const isTooEarlyForPace = (passedPercent: number) => passedPercent < LEAST_PASSED_FOR_PACE
+
+export const limitMore = (percent: number, resetsAt: number | null | undefined, lengthMs: number, now: number, readAt = now): Row[] => {
   if (!resetsAt || resetsAt <= now) return []
   const start = resetsAt - lengthMs
   const spent = now - start
   const usedAtReset = spent > 0 ? (percent / spent) * lengthMs : 0
   const minutesLeft = Math.ceil((resetsAt - now) / MINUTE)
-  const hasPace = spent >= lengthMs * 0.02 && percent > 0
+  const hasPace = !isTooEarlyForPace((spent / lengthMs) * 100) && percent > 0 && now - readAt <= OLDEST_FOR_PACE_MS
   const words = tr().limits
   const paceFact = () =>
     usedAtReset > 100
       ? fact(words.atThisPace, words.runsOutAt(dayTime(start + (spent * 100) / percent, now)), COLORS.bad)
       : fact(words.atThisPace, words.usedByThen(Math.round(usedAtReset)), shade(usedAtReset, TEXT))
   return [fact(words.resets, words.resetsAt(dayTime(resetsAt, now), untilWord(minutesLeft))), ...(hasPace ? [paceFact()] : [])]
+}
+
+/** Earlier the pace says little. */
+const FORECAST_FROM = 50
+
+/** How long a limit still lasts at the pace of its window, where that is not till its reset: it says more than the reset does. */
+export const lastsFor = (percent: number, resetsAt: number | null | undefined, lengthMs: number, now: number, readAt = now): Row | null => {
+  if (!resetsAt || resetsAt <= now || percent < FORECAST_FROM || percent >= 100 || now - readAt > OLDEST_FOR_PACE_MS) return null
+  const spent = now - (resetsAt - lengthMs)
+  const passedPercent = (spent / lengthMs) * 100
+  if (isTooEarlyForPace(passedPercent) || percent - passedPercent < LEAST_AHEAD) return null
+  return [seg(tr().limits.lastsFor(agoWord((spent * (100 - percent)) / percent)), percent >= RED_FROM ? COLORS.bad : COLORS.warn)]
 }
 
 const PACE_SPAN_MS = 30 * MINUTE
@@ -98,6 +120,9 @@ export const limitLabel = (name: string) => {
   return name === SPEND ? words.spend : name
 }
 
+/** agy's limits for the models that are not Gemini. It names agy, as Claude and Codex have limits of their own. */
+export const otherModels = () => tr().limits.otherModels
+
 export const spanOf = (minutes: number) =>
   minutes > MINUTES_PER_DAY ? tr().limits.spanDays(Math.round(minutes / MINUTES_PER_DAY)) : tr().limits.spanHours(Math.round(minutes / 60))
 
@@ -105,7 +130,8 @@ export const agoWord = (ms: number) => {
   const minutes = Math.max(0, Math.floor(ms / MINUTE))
   const words = tr().limits
   if (minutes < 60) return words.minutes(minutes)
-  if (minutes < MINUTES_PER_DAY) return words.hours(Math.floor(minutes / 60))
+  // One day would say the same of 25 hours and of 47.
+  if (minutes < 2 * MINUTES_PER_DAY) return words.hours(Math.floor(minutes / 60))
   return words.days(Math.floor(minutes / MINUTES_PER_DAY))
 }
 

@@ -18,9 +18,10 @@ const PX_PER_COLUMN = 7.6
 /** How wide characters of a sans face are, in shares of its size, a little more than they take: what is said to fit does. The app
  * tells no widths, so this only chooses between a longer and a shorter form; the place itself is the app's to lay out. */
 const EM: [RegExp, number][] = [
-  [/[\s.,:;·'’|!il]/u, 0.29],
+  [/[\s.,:;·'’|!ilіїІЇ]/u, 0.29],
   [/[/()\-…r-t]/u, 0.42],
-  [/[\u2e80-\u9fff\uac00-\ud7a3\uff00-\uff60→×%MW]/u, 1],
+  [/[\u2e80-\u9fff\uac00-\ud7a3\uff00-\uff60→×%MWЖМШЩЮ]/u, 1],
+  [/[mwжмфшщю]/u, 0.89],
   [/\p{Lu}/u, 0.69],
 ]
 const REST_EM = 0.57

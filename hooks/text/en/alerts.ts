@@ -22,7 +22,7 @@ export const alerts = {
   runCompact: 'run /compact to make room',
   claudeSpend: 'Claude spend limit',
   claudeLimit: (span: string) => `Claude ${span}`,
-  codexLimit: (span: string) => `Codex ${span}`,
+  usedUntil: (percent: number, when: string) => `${percent}% used, resets ${when}`,
   used: (percent: number) => `${percent}% used`,
   diskLeft: (letter: string, free: string) => `Disk ${letter} has ${free} GB left`,
   disk: (letter: string, free: string) => `Disk ${letter} ${free} GB`,

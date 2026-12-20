@@ -155,28 +155,50 @@ export type Unity = {
   test: TestRun | null
 }
 
-export type CodexRun = {
+/** A run of another coding agent, Codex or Gemini. */
+export type OutsideRun = {
   id: string
-  /** The run whose agent this is; null for a run started from outside Codex. */
+  /** The run whose agent this is; null for a run started by hand or by a program. */
   parent: string | null
+  /** What it was asked; empty until the tool has written that down. */
   title: string
-  status: 'running' | 'done' | 'stopped'
+  status: 'running' | 'done' | 'failed' | 'stopped'
   startedAt: number
   endedAt: number | null
   ctx: number
+  /** The model's context window; 0 where the tool does not say it. */
+  window: number
+  /** The tokens of the whole run: all its input, the part of it the cache served, and what it wrote; 0 where not known. */
+  sent: number
+  cached: number
+  out: number
   model: string
   effort: string
   cwd: string
-  /** The start of its last message; empty while it has none. */
+  /** The last things it did. */
+  tools: ToolNote[]
+  /** The start of its last message, or why it failed; empty while it has neither. */
   answer: string
+}
+/** A window of another tool's limits. `at` is when the tool reported it; it does so only while it works. */
+export type OutsideLimit = {
+  pct: number
+  resetsAt: number | null
+  minutes: number
+  at?: number
+  /** Of the models agy offers beside Gemini, Claude and GPT, which have limits of their own. */
+  isOther?: true
 }
 export type Codex = {
   model: string
   effort: string
-  /** `at` is when Codex reported the limits; it reports them only while it works. */
-  limits: { pct: number; resetsAt: number | null; minutes: number; at?: number }[]
-  runs: CodexRun[]
+  /** The person's plan, as the tool names it; empty where it has not said. */
+  plan: string
+  limits: OutsideLimit[]
+  runs: OutsideRun[]
 }
+/** `limits` is empty until `/wavedeck gemini` or `/wavedeck limits` has asked Antigravity CLI for them. */
+export type Gemini = { plan: string; limits: OutsideLimit[]; runs: OutsideRun[] }
 
 /** The last readings, the newest last; `n` counts all of them, so that the cells of a chart keep their bounds. */
 export type Trend = { n: number; cpu: number[]; gpu: number[]; context: { at: number; tokens: number }[]; log?: LogTrend }
@@ -211,6 +233,8 @@ export type Snap = {
   unity: Unity | null
   /** Null where Codex has no sessions of the last days. */
   codex: Codex | null
+  /** Null where Antigravity CLI has not run in this project in the last hour and its limits are not known. */
+  gemini: Gemini | null
   error: string | null
 }
 

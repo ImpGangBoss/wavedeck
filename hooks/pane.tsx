@@ -1,7 +1,9 @@
 import type { EngineInterface } from 'claude-code'
 
+import type { OutsideRun } from '../types'
+
 import { cardsPane } from './cards/pane'
-import { agentsShown, jobOfCard, jobsOfCodex, tableOf } from './agents'
+import { agentsShown, jobOfCard, jobsOfRuns, runsInUse, tableOf, workOf } from './agents'
 import { alertItems } from './alerts'
 import { chartRows } from './charts'
 import { inputTotal } from './core'
@@ -14,7 +16,7 @@ import { lastLogRows } from './log'
 import { CLAUDE, ICON, iconsFor, QUIET, setLook } from './look'
 import { machineRows } from './machine'
 import { isLoose, pieces } from './pieces'
-import { columns, isRunningJob, jobRows, rowOf, sectionsOf } from './sections'
+import { columns, hasTable, isRunningJob, jobRows, rowOf, sectionsOf } from './sections'
 import type { Name, Section } from './sections'
 import { contextItem, gitItem, limitItems, working } from './session'
 import { LEAD_WIDTH, present, seg } from './row'
@@ -30,12 +32,11 @@ export const PANE = 'wavedeck'
 /** From this width two panels stand side by side: a wider one would only stretch its gaps. */
 const WIDE = 125
 
-const ALL_SECTIONS: Name[] = ['deck', 'agents', 'codex', 'unity', 'computer', 'log']
+const ALL_SECTIONS: Name[] = ['deck', 'agents', 'codex', 'gemini', 'unity', 'computer', 'log']
 
 const MOST_INLINE_ROWS = 7
 const MOST_LOG_LINES = 9
-const TALL_CHART_HEIGHT = 6
-const SHORT_CHART_HEIGHT = 4
+const CHART_HEIGHT = 6
 const LEAST_CHART_HEIGHT = 3
 
 /** Columns apply when docked beside the transcript, rows when seated inline above the prompt. */
@@ -49,8 +50,8 @@ const panelOf = (drawing: Drawing, width: number, padding: number, innerWidth: n
   padding,
   innerWidth,
   grid: gridOf(innerWidth),
-  table: tableOf([...drawing.jobs, ...drawing.codexJobs], drawing.now, innerWidth),
-  alerts: alertItems(drawing.deck, drawing.snap, drawing.alertRuns, drawing.now, innerWidth),
+  table: tableOf(drawing.allJobs, drawing.now, innerWidth, hasTable({ innerWidth, drawing })),
+  alerts: alertItems(drawing.deck, drawing.read, drawing.alertRuns, drawing.now, innerWidth),
   hasSwitches,
   isBare,
   headings: new Map(),
@@ -92,7 +93,7 @@ const inlinePanel = (panel: Panel): Built => {
     : present([context, limits.fiveHours, week, git]).flatMap(item => rowOf(panel, item))
   const alerts = panel.alerts.slice(0, 2).flatMap(item => rowOf(panel, item))
   const room = Math.max(0, MOST_INLINE_ROWS - alerts.length - gauges.length)
-  const jobs = [...drawing.jobs, ...drawing.codexJobs].filter(isRunningJob)
+  const jobs = drawing.allJobs.filter(isRunningJob)
   const shownJobs = jobs.length > room ? jobs.slice(0, Math.max(0, room - 1)) : jobs
   const hidden = jobs.length - shownJobs.length
   const more = hidden > 0 && room > 0 ? [inside(panel, pieces(drawing, [seg(tr().commands.moreRunning(hidden), QUIET)]))] : []
@@ -105,9 +106,9 @@ const chartsOf = (panel: Panel, sections: Section[], plan: ReturnType<typeof pla
   const { drawing } = panel
   const stack = panel.grid.isTwo ? 1 : 2
   const isRoomy = sections.some((section, index) => section.name === 'computer' && !plan.isLean[index])
-  const tallest = drawing.width >= WIDE ? TALL_CHART_HEIGHT : SHORT_CHART_HEIGHT
-  const height = isRoomy ? Math.min(tallest, Math.floor(plan.spare / stack)) : 0
-  if (!drawing.snap || height < LEAST_CHART_HEIGHT) return []
+  const height = isRoomy ? Math.min(CHART_HEIGHT, Math.floor(plan.spare / stack)) : 0
+  // Beside another panel the charts fill the shorter one; in one panel they are the loudest thing there, and the calmest news.
+  if (drawing.width < WIDE || !drawing.snap || height < LEAST_CHART_HEIGHT) return []
   return columns(panel, chartRows(drawing.snap, panel.grid, height, isLabelOnly(drawing)))
 }
 
@@ -164,11 +165,18 @@ const fullPanel = (panel: Panel, names: Name[], matchHeight: number): Built => {
 
 async function drawingOf($: EngineInterface, render: Render, surfaceElements: Elements, env: Env): Promise<Drawing> {
   const elements = drawnElements(render.surface, surfaceElements)
-  const [deck, snap, open, dotnet, now, switches] = await Promise.all([
+  const [deck, read, open, dotnet, now, switches] = await Promise.all([
     readDeck($), getSnap($), getOpen($), getDotnet($), $.clock.now(), getSwitches($),
   ])
-  const codex = snap?.codex ?? null
   const { shown, hidden } = agentsShown(deck.agents)
+  const jobs = shown.map(card => jobOfCard(card, inputTotal(deck.main.input)))
+  const inUse = <T extends { runs: OutsideRun[] }>(tool: T | null | undefined): T | null => {
+    const runs = runsInUse(tool?.runs ?? [], now)
+    return tool && runs.length > 0 ? { ...tool, runs } : null
+  }
+  const snap = read && { ...read, codex: inUse(read.codex), gemini: inUse(read.gemini) }
+  const codexJobs = jobsOfRuns(snap?.codex?.runs ?? [], 'Codex')
+  const geminiJobs = jobsOfRuns(snap?.gemini?.runs ?? [], 'Gemini')
   const unityRun = snap?.unity?.test ?? null
   const keptDotnet = dotnet && dotnet.at >= sessionStart(deck) ? dotnet : null
   return {
@@ -177,6 +185,7 @@ async function drawingOf($: EngineInterface, render: Render, surfaceElements: El
     env,
     deck,
     snap,
+    read,
     now,
     hidden,
     unfolded: open.row,
@@ -185,8 +194,10 @@ async function drawingOf($: EngineInterface, render: Render, surfaceElements: El
     // While Claude waits on the person the turn runs on, but the light rests: the yellow heading speaks. The cards draw it as
     // a picture, which needs no moving part.
     isWave: deck.main.isRunning && !deck.main.waiting && !env.isStill && (render.surface === 'desktop' || !isLoose({ render, elements, env }, 'wave.tsx')),
-    jobs: shown.map(card => jobOfCard(card, inputTotal(deck.main.input))),
-    codexJobs: codex ? jobsOfCodex(codex.runs) : [],
+    jobs,
+    codexJobs,
+    geminiJobs,
+    allJobs: workOf([...jobs, ...codexJobs, ...geminiJobs]),
     runs: [unityRun, dotnet].filter(run => run !== null),
     alertRuns: [unityRun, keptDotnet].filter(run => run !== null),
     keys: new Map(),
@@ -205,7 +216,7 @@ export async function paint($: EngineInterface, render: Render, elements: Elemen
   if (width < WIDE) return drawn(drawing, fullPanel(framedPanel(drawing, width, true), ALL_SECTIONS, 0))
   const side = Math.floor((width - 1) / 2)
   const left = fullPanel(framedPanel(drawing, side, false), ['deck', 'unity', 'computer'], 0)
-  const right = fullPanel(framedPanel(drawing, width - 1 - side, true), ['agents', 'codex', 'log'], left.body.length + 1)
+  const right = fullPanel(framedPanel(drawing, width - 1 - side, true), ['agents', 'codex', 'gemini', 'log'], left.body.length + 1)
   const height = Math.max(left.body.length, right.body.length)
   return (
     <Box width={width} mono>

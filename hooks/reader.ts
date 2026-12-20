@@ -67,6 +67,15 @@ export async function readOnce(run: Run, root: string, state: Reader, now: numbe
   return { reader: { name: null, fails: 0, retryAt: now + AGAIN_MS }, outcome: { kind: 'absent' } }
 }
 
+/** What one of the scripts says, by the first Python that runs it; null where none does. The script is told which one that is. */
+export async function wordOf(run: Run, root: string, script: string, word = ''): Promise<string | null> {
+  for (const name of namesFor(root)) {
+    const ran = await run([...name, ...PYTHON_FLAGS, `${root}/hooks/${script}`, ...(word ? [word, name.join(' ')] : [])]).catch(() => null)
+    if (ran?.exitCode === 0) return ran.stdout.trim()
+  }
+  return null
+}
+
 export type Shown = { kind: 'snap'; snap: Snap } | { kind: 'error'; message: string } | { kind: 'keep' }
 
 /** A failure waits for MAX_FAILS in a row before the pane says so. */

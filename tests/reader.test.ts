@@ -2,12 +2,12 @@ import { expect, test } from 'claude-code/testing'
 
 import type { Snap } from '../types'
 import {
-  AGAIN_MS, FRESH, LATE, MAX_FAILS, NO_PYTHON, PYTHON_FLAGS, SILENT, isWindowsRoot, mergeSnap, namesFor, outcomeOf, readOnce, shownOf,
+  AGAIN_MS, FRESH, LATE, MAX_FAILS, NO_PYTHON, PYTHON_FLAGS, SILENT, isWindowsRoot, mergeSnap, namesFor, outcomeOf, readOnce, shownOf, wordOf
 } from '../hooks/reader'
 import type { Ran, Run } from '../hooks/reader'
 
 const EMPTY: Snap = {
-  ram: null, commit: null, cpu: null, threads: 0, gpu: null, disks: [], top: [], place: null, unity: null, codex: null, error: null,
+  ram: null, commit: null, cpu: null, threads: 0, gpu: null, disks: [], top: [], place: null, unity: null, codex: null, gemini: null, error: null,
 }
 const GOOD: Snap = { ...EMPTY, cpu: 5 }
 const parse = (out: string): Snap | null => (out === 'snap' ? GOOD : null)
@@ -29,6 +29,19 @@ const runs = (answers: Record<string, Ran | null>) => {
   }
   return { run, asked, flags }
 }
+
+test('a script that switches something is run by the first Python there is, which it is told', async () => {
+  const ran: string[][] = []
+  const only = (name: string) => async (command: string[]) => {
+    ran.push(command)
+    if (command[0] !== name) throw new Error('not found')
+    return { exitCode: 0, stdout: 'on\r\n', stderr: '' }
+  }
+  expect(await wordOf(only('py'), 'C:\\plugin', 'agy_limits.py', 'on')).toBe('on')
+  expect(ran.map(command => command[0])).toEqual(['python', 'py'])
+  expect(ran[1]).toEqual(['py', '-3', '-S', 'C:\\plugin/hooks/agy_limits.py', 'on', 'py -3'])
+  expect(await wordOf(only('none'), NIX, 'agy_limits.py', 'on')).toBe(null)
+})
 
 test('the platform is read from the plugin root, because hookEnv holds only CLAUDE_ names', () => {
   const roots = [ROOT, 'D:/mods/x', '\\\\server\\share\\x', NIX]

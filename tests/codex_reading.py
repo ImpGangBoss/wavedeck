@@ -19,7 +19,9 @@ with tempfile.TemporaryDirectory() as tmp:
     os.mkdir(root)
     os.environ["CODEX_HOME"] = home
     sys.path.insert(0, HOOKS)
+    import asked
     import codex
+    asked.KEPT = os.path.join(tmp, "asked.json")  # the person's own stays out of this
 
     def file(day, name, at, window):
         folder = os.path.join(home, "sessions", "2026", "12", day)

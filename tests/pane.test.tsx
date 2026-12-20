@@ -62,6 +62,8 @@ const needs = (n: unknown, out: string[], path: string): number => {
   const p = n.props ?? {}
   const here = `${path}/${String(p.key ?? n.type)}`
   if (n.type === 'Text') return p.wrap === undefined ? longestLine(textOf(n)) : p.wrap === 'wrap' ? longestWord(textOf(n)) : 1
+  // Cells of space have no words for a label: the key stands there, and the spaces are what is drawn.
+  if (n.type === 'Button' && p.plain && textOf(n) !== '' && textOf(n).trim() === '') return cellsOf(textOf(n))
   if (n.type === 'Button') return cellsOf(String(p.label ?? '')) + (p.plain ? (p.hotkey ? 3 : 0) : 4)
   if (n.type === 'Client') return typeof p.width === 'number' ? p.width : 5
   if (n.type !== 'Box') return 0
@@ -392,6 +394,36 @@ test('/wavedeck opens, closes and resets, and says honestly when the pane has no
   const ui = await mountAt($, 64, 'terminal')
   expect(await ui.find({ text: /look around/ })).toBeUndefined()
   await ui.unmount()
+})
+
+test('/wavedeck gemini asks agy for its limits, off undoes it, and what was left alone is said', async ($, on) => {
+  engine(on)
+  let word = 'on'
+  const asked: string[] = []
+  on('process.hookEnv', () => ({ value: { CLAUDE_PLUGIN_ROOT: '/plugin' } }) as never)
+  on('process.run', (_$, e) => (asked.push(JSON.stringify(e).match(/agy_limits.py","(\w+)/)?.[1] ?? '?'), { value: { exitCode: 0, stdout: word, stderr: '' } }) as never)
+  const run = async (args: string) => ((await $.command.run({ command: 'wavedeck', args } as never)) as { text: string }).text
+  expect(await run('gemini')).toMatch(/^Wavedeck asked agy/)
+  word = 'taken'
+  expect(await run('gemini')).toMatch(/^Nothing was changed/)
+  word = 'off'
+  expect(await run('gemini off')).toMatch(/^Wavedeck no longer/)
+  expect(asked).toEqual(['on', 'on', 'off'])
+  expect(await run('gemini of')).toMatch(/^Usage/)
+})
+
+test('/wavedeck limits says what each tool answered, also that one gave nothing or that none is here', async ($, on) => {
+  engine(on)
+  let answer: object = { codex: [{ pct: 0, minutes: 300 }, { pct: 54.6, minutes: 10_080 }], gemini: null }
+  on('process.hookEnv', () => ({ value: { CLAUDE_PLUGIN_ROOT: '/plugin' } }) as never)
+  on('process.run', (_$, e) => ({ value: { exitCode: JSON.stringify(e).includes('ask_limits.py') ? 0 : 1, stdout: JSON.stringify(answer), stderr: '' } }) as never)
+  const ask = async () => ((await $.command.run({ command: 'wavedeck', args: 'limits' } as never)) as { text: string }).text
+  expect(await ask()).toBe('Codex: 5 hours 0%, 7 days 55%. Gemini gave no limits.')
+  const four = [{ pct: 20, minutes: 300 }, { pct: 98, minutes: 10_080 }, { pct: 3, minutes: 300, isOther: true }, { pct: 4, minutes: 10_080, isOther: true }]
+  answer = { gemini: four }
+  expect(await ask()).toBe('Gemini: 5 hours 20%, 7 days 98%. Claude/GPT in agy: 5 hours 3%, 7 days 4%.')
+  answer = {}
+  expect(await ask()).toMatch(/^No limits to ask for/)
 })
 
 test('a draw that fails says why instead of leaving the pane empty', async ($, on) => {

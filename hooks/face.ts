@@ -5,7 +5,7 @@ import type { Ink, Row } from './row'
  * desktop app draw the `face` beside it. Both come from one builder, so a number, a colour or a word is decided once.
  * Nothing in a face is cut or padded: the surface that draws it knows the room it has.
  */
-export type Face = GaugeFace | FactFace | JobFace | LogFace | AlertFace | ChecksFace | TestFace | DisksFace
+export type Face = GaugeFace | FactFace | JobFace | LogFace | AlertFace | ChecksFace | TestFace | DisksFace | IdleFace
 
 /** The pictures the cards know by name (`iconPicture`). */
 export type IconName =
@@ -17,6 +17,8 @@ export type GaugeFace = {
   kind: 'gauge'
   icon: IconName
   name: string
+  /** Whose it is, where it is not the one's the section is named after. */
+  owner?: string
   /** 0 to 100, whole. */
   pct: number
   own: Ink
@@ -24,6 +26,8 @@ export type GaugeFace = {
   ink: Ink
   /** How much of the window's time has passed, 0 to 100; null where there is no pace. */
   mark: number | null
+  /** The window has just begun: what is used ahead of the time is no sign of anything yet. */
+  isTooEarly?: boolean
   /** What stands under the number, whole: `298k / 400k`, `→ 19:10`, `as of 12:10`. */
   detail: Row
   /** An old reading, or a window that has ended. */
@@ -43,6 +47,8 @@ export type JobFace = {
   endedAt: number | null
   /** 0 where unknown. */
   contextTokens: number
+  /** How full its context is, 0 to 100; null where the tool does not say how much it holds. */
+  contextPct: number | null
 }
 
 export type LogFace = {
@@ -73,6 +79,9 @@ export type ChecksFace = {
 export type TestFace = { kind: 'test'; name: string; passed: number; failed: number; skipped: number; seconds: number; at: number; counts: Row[] }
 
 export type DisksFace = { kind: 'disks'; name: string; disks: { letter: string; free: string; ink: Ink }[] }
+
+/** The other tools that do nothing now, each with how much of its fullest limit is used. */
+export type IdleFace = { kind: 'idle'; name: string; tools: Row }
 
 /** What the main thread does, for the pill and the words beside it. */
 export type StatusFace = {

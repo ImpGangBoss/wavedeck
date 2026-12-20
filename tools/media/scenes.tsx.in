@@ -175,7 +175,7 @@ const DEMO_SNAP = reading(52, {
   codex: { ...CODEX, runs: [run('c2', 'Euler: totals by hand', { parent: 'c1', startedAt: NOW - 6 * MIN }), run('c1', 'review-checkout-2', { startedAt: NOW - 8 * MIN })] },
   trend: { n: 200, cpu: wave(45, 18, 200), gpu: GPU_LOAD, context: [], log: undefined },
 })
-/** The cover has room for the context, the agents and the charts: a session that goes well, without Codex and tests. */
+/** The cover has room for the context, the limits, the work and the charts: a session that goes well, without tests. */
 const COVER: Record<string, unknown> = {
   ...DEMO,
   gate: {
@@ -185,10 +185,15 @@ const COVER: Record<string, unknown> = {
   agents: (DEMO.agents as { id: string }[]).filter(({ id }) => id !== 'c'),
   turn: { startedAt: NOW - 4 * MIN - 9_000, edits: 6, errors: 0 },
 }
-const COVER_SNAP = { ...(DEMO_SNAP as object), codex: null }
+/** Codex works beside Claude, and Gemini rests in the row of what is idle. */
+const COVER_SNAP = {
+  ...(DEMO_SNAP as object),
+  codex: { ...CODEX, runs: [run('c1', 'Review the checkout totals', { startedAt: NOW - 8 * MIN })] },
+  gemini: { limits: [{ pct: 12, resetsAt: NOW + 90 * 60 * MIN, minutes: 10_080, at: NOW }], runs: [] },
+}
 const SCENES: Scene[] = [
-  { name: 'cover', cols: 58, options: { icons: 'nerd' }, deck: COVER, snap: COVER_SNAP },
-  { name: 'desktop-cover', cols: 58, surface: 'desktop', options: { motion: 'while-active' }, deck: COVER, snap: COVER_SNAP },
+  { name: 'cover', cols: 62, options: { icons: 'nerd' }, deck: COVER, snap: COVER_SNAP },
+  { name: 'desktop-cover', cols: 62, surface: 'desktop', options: { motion: 'while-active' }, deck: COVER, snap: COVER_SNAP },
   { name: 'docked', cols: 83, options: { icons: 'nerd' }, dotnet: DOTNET },
   { name: 'light', cols: 83, options: { icons: 'nerd', palette: 'light' }, dotnet: DOTNET },
   { name: 'narrow', cols: 47, options: { icons: 'nerd' }, dotnet: DOTNET },

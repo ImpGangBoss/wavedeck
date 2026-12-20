@@ -140,7 +140,7 @@ const live = (on: any, now: () => number) => {
   on('clock.now', () => ({ value: timeOf(now()) }))
   on('state.get', (_: any, e: any) => {
     const mine: Record<string, unknown> = {
-      snap: { shape: 'snap-3', value: snapAt(now()) },
+      snap: { shape: 'snap-5', value: snapAt(now()) },
       open: { shape: 'open-2', value: { row: null } },
       dotnet: { shape: 'dotnet-1', value: null },
     }

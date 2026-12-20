@@ -9,7 +9,7 @@ import Surge from '../hooks/surge'
 import Wave from '../hooks/wave'
 import type { Item, Row } from '../hooks/row'
 
-import { agentsShown, codexRows, codexState, jobItem, jobOfCard, jobsOfCodex, tableOf, unityState, withLastChildren } from '../hooks/agents'
+import { agentsShown, codexRows, jobItem, jobOfCard, jobsOfRuns, runsInUse, tableOf, unityState, withLastChildren, workOf } from '../hooks/agents'
 import { alertItems } from '../hooks/alerts'
 import { en } from '../hooks/text/en'
 import { uk } from '../hooks/text/uk'
@@ -17,11 +17,12 @@ import { zhHans } from '../hooks/text/zh-Hans'
 import { cellsOf } from '../hooks/bars'
 import { activity, chartRows, logTrend, tallChart, trendOf } from '../hooks/charts'
 import { gridOf, planOf } from '../hooks/grid'
+import { matrixOf } from '../hooks/ledger'
 import { lastLogRows, logItem, logItems } from '../hooks/log'
-import { agoWord, limitNow, recentFact, recentRate } from '../hooks/limits'
+import { agoWord, lastsFor, limitNow, recentFact, recentRate } from '../hooks/limits'
 import { lightAt, lineOf, placeOf, roundOf, waveOf } from '../hooks/live'
 import { COLORS, GLYPH, ICON, PALETTES, setLook, SIGN_SETS } from '../hooks/look'
-import { machineItem, machineRows } from '../hooks/machine'
+import { machineItem, machineRows, parseSnap } from '../hooks/machine'
 import { checkItem, dotnetRun, testItem } from '../hooks/results'
 import { cut, fitRow, hhmm, isLive, lengthOf, padLeft, padTo, RED_FROM, seg as piece, shortenRow, widthOf, wrap } from '../hooks/row'
 import { contextItem, contextOf, gitItem, minutesLeft, sessionRows, working } from '../hooks/session'
@@ -100,11 +101,26 @@ const run = (id: string, title: string, over = {}) => ({
   effort: 'high',
   cwd: 'C:\\code\\lighthouse',
   answer: 'The beam reads well',
+  window: 475_000,
+  sent: 400_000,
+  cached: 344_000,
+  out: 5_600,
+  tools: [{ tool: 'Shell', text: 'Shell → npm test', isError: true }],
   ...over,
 })
+const geminiRun = (id: string, title: string, over = {}) => run(id, title, { model: 'gemini-helium-high', effort: '', window: 0, ...over })
+const GEMINI = {
+  plan: '',
+  limits: [] as object[],
+  runs: [
+    geminiRun('g1', 'Check the lamp colours'),
+    geminiRun('g2', 'research: which lamps are red', { parent: 'g1', status: 'done', startedAt: NOW - 90_000, endedAt: NOW - MIN }),
+  ],
+}
 const CODEX = {
   model: 'gpt-6.1-sol',
   effort: 'high',
+  plan: 'plus',
   limits: [
     { pct: 22, resetsAt: NOW + 60 * MIN, minutes: 300 },
     { pct: 26, resetsAt: NOW + 4 * 1440 * MIN, minutes: 10_080 },
@@ -134,6 +150,7 @@ const reading = (commit: number, over = {}) => ({
   },
   unity: UNITY,
   codex: CODEX,
+  gemini: null,
   error: null,
   ...over,
 })
@@ -148,7 +165,7 @@ const pane = (bodyColumns = 62, placement: 'dock' | 'inline' = 'dock', requestId
 
 const seat = (on: any, deck: Record<string, unknown>, snap: unknown, dotnet: unknown = null) => {
   const mine: Record<string, unknown> = {
-    snap: { shape: 'snap-3', value: snap },
+    snap: { shape: 'snap-5', value: snap },
     open: { shape: 'open-2', value: { row: null } },
     dotnet: { shape: 'dotnet-1', value: dotnet },
   }
@@ -200,9 +217,8 @@ test('one look holds the session, the agents, Codex, Unity, the tests and the co
       /working/,
       /^feature\/harbour-lights$/,
       /Allowed/,
-      /^(Claude agents|Agents) $/,
-      /^Codex $/,
-      /gpt-6\.1-sol/,
+      /^(Claude agents|Agents|Work) $/,
+      /Codex/,
       /harbour-review/,
       /└ Euler/,
       /^Unity $/,
@@ -398,7 +414,7 @@ test('a wide pane draws two panels, each section once', async ($, on) => {
   ] as const) {
     const ui = await $.ui.mount(pane(columns))
     expect([columns, (await ui.findAll({ type: 'Text', text: /^╭/ })).length]).toEqual([columns, corners])
-    for (const title of [/^Wavedeck $/, /^(Claude agents|Agents) $/, /^Codex $/, /^Unity $/, /^Computer $/, /^Log $/]) {
+    for (const title of [/^Wavedeck $/, /^(Claude agents|Agents|Work) $/, /^Unity $/, /^Computer $/, /^Log $/]) {
       expect([columns, String(title), await times(ui, title)]).toEqual([columns, String(title), 1])
     }
     await ui.unmount()
@@ -451,11 +467,11 @@ test('a chart is pressed as one and unfolds under its last row', async ($, on) =
   const trend = { n: 60, cpu: Array.from({ length: 60 }, (_, i) => 10 + (i % 9)), gpu: Array.from({ length: 60 }, () => 5), context: [] }
   seat(on, DECK, reading(25, { trend }))
   for (const isThere of [true, false]) {
-    let ui = await $.ui.mount(pane(83))
+    let ui = await $.ui.mount(pane(130))
     await ui.press({ key: isThere ? 'chart-CPU-0' : 'chart-CPU-2' })
     await ui.unmount()
-    ui = await $.ui.mount(pane(83))
-    const found = await Promise.all([0, 1, 2, 3].map(i => unfolds(ui, `chart-CPU-${i}`, /On average/)))
+    ui = await $.ui.mount(pane(130))
+    const found = await Promise.all([0, 1, 2, 3, 4, 5].map(i => unfolds(ui, `chart-CPU-${i}`, /On average/)))
     expect([isThere, found.filter(Boolean).length]).toEqual([isThere, isThere ? 1 : 0])
     await ui.unmount()
   }
@@ -648,8 +664,8 @@ test('an ended limit window is 0 and not measured, and a number says how old it 
     ended.includes('reset'),
     ended.includes('95%'),
     text({ ...CODEX, limits: [limit] }, NOW).includes('no reading'),
-    JSON.stringify(codexState({ ...CODEX, limits: [limit] } as never, 0, 80, NOW)).includes('limits 30 min old'),
-    JSON.stringify(codexState({ ...CODEX, limits: [{ ...limit, at: NOW - MIN }] } as never, 0, 80, NOW)).includes('old'),
+    text({ ...CODEX, limits: [limit] }, NOW).includes('as of'),
+    text({ ...CODEX, limits: [{ ...limit, at: NOW - MIN } as typeof limit] }, NOW).includes('as of'),
   ]).toEqual([
     { pct: 95, resetsAt: limit.resetsAt, isReset: false },
     { pct: 0, resetsAt: null, isReset: true },
@@ -703,6 +719,7 @@ const POOR_SNAP = {
   place: null,
   unity: null,
   codex: null,
+  gemini: null,
   error: null,
 }
 const NO_REMOTE = {
@@ -726,6 +743,7 @@ const SCENARIOS: Scenario[] = [
     runs: [FAILED, { ...EDIT_MODE, name: 'dotnet', at: NOW - 60_000 }],
     snap: reading(74, {
       trend: TREND,
+      gemini: GEMINI,
       unity: {
         ...UNITY,
         state: 'dialog',
@@ -763,7 +781,7 @@ const itemsOf = (scenario: Scenario, width: number): [Item, number][] => {
   const { snap, runs } = scenario
   const both = (columns: { left: Item[]; right: Item[] }): [Item, number][] =>
     [...columns.left, ...columns.right].map(item => [item, grid.half])
-  const jobs = [...agentsShown(deck.agents).shown.map(jobOfCard), ...(snap.codex ? jobsOfCodex(snap.codex.runs) : [])]
+  const jobs = [...agentsShown(deck.agents).shown.map(jobOfCard), ...jobsOfRuns(snap.codex?.runs ?? []), ...jobsOfRuns(snap.gemini?.runs ?? [])]
   const table = tableOf(jobs, NOW, width)
   const alone = (item: Item | null | undefined): [Item, number][] => (item ? [[item, width]] : [])
   const git = snap.place ? gitItem(snap.place, grid.half - 11) : null
@@ -813,7 +831,7 @@ test('without Unity, Codex, tests, git, a graphics card or a commit charge nothi
     const text = itemsOf(SCENARIOS[2] as Scenario, width)
       .flatMap(([i]) => [plain(i.row), ...(i.more?.() ?? []).map(said)])
       .join('\n')
-    expect([width, /codex|unity|windows|test|commit|vram|gpu/i.test(text)]).toEqual([width, false])
+    expect([width, /codex|gemini|unity|windows|test|commit|vram|gpu/i.test(text)]).toEqual([width, false])
     expect([width, text.includes('RAM')]).toEqual([width, true])
   }
   const grid = gridOf(100)
@@ -975,7 +993,7 @@ const lum = (hex: string) => {
 const contrast = (first: string, second: string) => (Math.max(lum(first), lum(second)) + 0.05) / (Math.min(lum(first), lum(second)) + 0.05)
 
 test('the light palette reads on white and on paper: words 4.5:1, lines 3:1, and the light stands out from the calm frame', () => {
-  const words = ['text', 'label', 'quiet', 'claude', 'codex', 'computer', 'unity', 'good', 'warn', 'bad'] as const
+  const words = ['text', 'label', 'quiet', 'claude', 'codex', 'gemini', 'computer', 'unity', 'good', 'warn', 'bad'] as const
   for (const ground of ['#ffffff', '#f5f2ec']) {
     for (const role of words) expect([ground, role, contrast(PALETTES.light[role], ground) >= 4.5]).toEqual([ground, role, true])
     for (const role of ['edge', 'glint'] as const)
@@ -1056,7 +1074,7 @@ test('with Codex, Unity, tests and git missing nothing speaks of them, down to 2
         surface,
         columns,
         isHead,
-        await has(ui, /codex|unity|windows/i),
+        await has(ui, /codex|gemini|unity|windows/i),
         isHead ? [] : (await ui.findAll({ type: 'Text' })).map((t: any) => t.text).slice(0, 40),
       ]).toEqual([surface, columns, true, false, []])
       if (surface === 'vscode') expect([columns, (await ui.findAll({ type: 'Client' })).length]).toEqual([columns, 0])
@@ -1109,13 +1127,16 @@ test('stopped, paused and compiling are calm, a dialog and failed calls are red'
   const job = (state: 'running' | 'done' | 'failed' | 'stopped') => ({
     id: state,
     name: 'task',
+    isRequest: false,
     depth: 0,
     state,
     startedAt: NOW - MIN,
     endedAt: state === 'running' ? null : NOW,
     contextTokens: 0,
+    contextPct: null,
     isLastChild: false,
     more: () => [],
+    tool: 'Claude' as const,
   })
   const jobRow = (state: 'running' | 'done' | 'failed' | 'stopped') => jobItem(job(state), tableOf([job(state)], NOW, 80), NOW).row
   expect(inksOf(unityRow('paused')).filter(isTrouble)).toEqual([])
@@ -1158,7 +1179,7 @@ test('an alert keeps its key and its open details when other alerts come and go'
   let ui = await $.ui.mount(pane(110))
   await ui.press({ key: 'alert-unity-errors' })
   await ui.unmount()
-  mine.snap = { shape: 'snap-3', value: reading(25, { unity }) }
+  mine.snap = { shape: 'snap-5', value: reading(25, { unity }) }
   ui = await $.ui.mount(pane(110))
   expect(await unfolds(ui, 'alert-unity-errors', /keeps running the last scripts/)).toBe(true)
   await ui.unmount()
@@ -1196,6 +1217,9 @@ const sized = (request: ReturnType<typeof pane>, bodyRows: number) => ({
   props: { ...request.props, scroll: { offset: 0, bodyRows } },
 })
 
+/** The running work of Codex, whatever heading it stands under. */
+const CODEX_RUNS = /harbour-review/
+
 const OPEN_CASES = [
   ['a short pane keeps what runs and gives running agents their room', null],
   ['an unfolded row does not push running agents out, its details give way first', 'context'],
@@ -1213,7 +1237,7 @@ for (const [name, open] of OPEN_CASES) {
     for (let bodyRows = 9; bodyRows <= 45; bodyRows += 1) {
       const ui = await $.ui.mount(sized(pane(62), bodyRows))
       const agents = await has(ui, /Keeper A/)
-      const codex = await has(ui, /^Codex $/)
+      const codex = await has(ui, CODEX_RUNS)
       const less = (await has(ui, /EditMode/)) || (await has(ui, /^Computer $/)) || (await has(ui, /^Log $/))
       expect([bodyRows, agents || !less, codex || !less]).toEqual([bodyRows, true, true])
       await ui.unmount()
@@ -1236,20 +1260,147 @@ for (const [key, detail] of OPENED_IN_LOW_WINDOW) {
     for (let bodyRows = 17; bodyRows <= 40; bodyRows += 1) {
       const ui = await $.ui.mount(sized(pane(84), bodyRows))
       const opened = await unfolds(ui, key, detail)
-      expect([bodyRows, opened, await has(ui, /Claude agents|Agents/), await has(ui, /^Codex $/)]).toEqual([bodyRows, true, true, true])
+      expect([bodyRows, opened, await has(ui, /2 running/)]).toEqual([bodyRows, true, true])
       await ui.unmount()
     }
   })
 }
 
 test('a list of the running jobs alone ends its branch at the last one shown', () => {
-  const jobs = jobsOfCodex([
+  const jobs = jobsOfRuns([
     run('c1', 'parent'),
     run('c2', 'running child', { parent: 'c1' }),
     run('c3', 'finished child', { parent: 'c1', status: 'done', endedAt: NOW - MIN }),
   ] as never)
   expect(jobs.map(job => job.isLastChild)).toEqual([true, false, true])
   expect(withLastChildren(jobs.filter(job => job.state === 'running')).map(job => job.isLastChild)).toEqual([true, true])
+})
+
+test('the runs of all tools share one table that says whose each is, what runs first; in a narrow pane each tool has its section', async ($, on) => {
+  seat(on, DECK, reading(25, { gemini: GEMINI }))
+  for (const columns of [62, 83, 160]) {
+    const ui = await $.ui.mount(pane(columns))
+    await expectAll(ui, [/^Work $/, /^ Gemini +$/, /^ Codex +$/, /Check the lamp colours/, /└ research/])
+    await expectAll(ui, [/^Gemini $/, /^Codex $/], false)
+    await ui.unmount()
+  }
+  const ui = await $.ui.mount(pane(47))
+  await expectAll(ui, [/^Gemini $/, /gemini-helium-high/, /Check the lamp colours/, /└ research/, /^Codex $/])
+  await ui.unmount()
+  const parent = { ...run('c1', 'parent'), status: 'done', endedAt: NOW }
+  const jobs = [...jobsOfRuns([parent, run('c2', 'child', { parent: 'c1' })] as never, 'Codex'), ...jobsOfRuns([{ ...parent, id: 'g0' }, run('g1', 'alone')] as never, 'Gemini')]
+  // A run that is over keeps its place above a child that still works.
+  expect(workOf(jobs).map(job => job.id)).toEqual(['c1', 'c2', 'g1', 'g0'])
+})
+
+test('another tool is in use while it runs and for ten minutes after', () => {
+  const ended = (minutes: number) => run(`m${minutes}`, 'task', { status: 'done', startedAt: NOW - 60 * MIN, endedAt: NOW - minutes * MIN })
+  const runs = [run('now', 'task', { startedAt: NOW - 300 * MIN }), ended(9), ended(10)]
+  expect(runsInUse(runs as never, NOW).map(({ id }) => id)).toEqual(['now', 'm9'])
+})
+
+test('a long request is cut, so that the lanes and the tokens of every table stay', () => {
+  const request = 'You are a second model: review the checkout totals for rounding mistakes and say which rule breaks'
+  const agentJob = jobOfCard(agent('a', 'Price rounding') as never)
+  const [long] = jobsOfRuns([run('c1', request)] as never)
+  const table = tableOf([agentJob, long!], NOW, 77)
+  expect([table.lane >= 6, table.hasTokens]).toEqual([true, true])
+  expect(said(long!.more()[0]!)).toBe(request)
+})
+
+test('a run whose task is not written down yet is starting; one that never got that far has its folder for a name', () => {
+  const nameOf = (over: object) => jobsOfRuns([run('c1', '', over)] as never)[0]?.name
+  expect(nameOf({ ctx: 0 })).toBe('starting…')
+  expect(nameOf({ ctx: 0, status: 'stopped', endedAt: NOW })).toBe('lighthouse')
+  expect(nameOf({})).toBe('lighthouse')
+})
+
+test('an old limit of Codex steps back: no forecast, a quiet bar, its age in hours up to two days', () => {
+  const limitAt = (at: number) => {
+    const item = codexRows({ ...CODEX, limits: [{ pct: 55, resetsAt: NOW + 4 * 1440 * MIN, minutes: 10_080, at }] } as never, NOW, gridOf(83)).left[0]!
+    return { text: (item.more?.() ?? []).map(said).join('|'), colours: JSON.stringify(item.row) }
+  }
+  const [fresh, old] = [limitAt(NOW - MIN), limitAt(NOW - 43 * 60 * MIN)]
+  expect([/runs out|by then/.test(fresh.text), /runs out|by then/.test(old.text), /43 h/.test(old.text)]).toEqual([true, false, true])
+  expect([fresh.colours.includes(COLORS.codex), old.colours.includes(COLORS.codex)]).toEqual([true, false])
+})
+
+const weekOf = (pct: number) => ({ pct, resetsAt: NOW + 4 * 1440 * MIN, minutes: 10_080, at: NOW - 30 * MIN })
+
+test('a tool that has not run is one quiet row with its fullest limit, opens to all of them, and still warns from 90%', async ($, on) => {
+  const limits = [weekOf(91), { ...weekOf(40), minutes: 300, resetsAt: NOW + 60 * MIN }]
+  seat(on, { ...DECK, agents: [] }, reading(25, { codex: null, gemini: { limits, runs: [] } }))
+  for (const columns of [24, 47, 83, 160]) {
+    const ui = await $.ui.mount(pane(columns))
+    const row = await ui.find({ type: 'Button', key: 'idle-tools' })
+    expect([columns, row !== undefined, await has(ui, /^91%$/)]).toEqual([columns, true, true])
+    expect([columns, await ui.find({ type: 'Button', key: 'gemini-10080' })]).toEqual([columns, undefined])
+    await expectAll(ui, [/last \d+ min/], false)
+    await ui.unmount()
+  }
+  let ui = await $.ui.mount(pane(83))
+  await expectAll(ui, [/Gemini 7 days/, /Idle/])
+  await ui.press({ key: 'idle-tools' })
+  await ui.unmount()
+  ui = await $.ui.mount(pane(83))
+  expect(await unfolds(ui, 'idle-tools', /Gemini 5 hours/)).toBe(true)
+  await ui.unmount()
+})
+
+test('a limit of the other models in agy warns under their name, beside one of Gemini', async ($, on) => {
+  const limits = [weekOf(92), { ...weekOf(95), isOther: true }]
+  seat(on, { ...DECK, agents: [] }, reading(25, { codex: null, gemini: { ...GEMINI, limits } }))
+  const ui = await $.ui.mount(pane(83))
+  for (const text of [/Gemini 7 days/, /Claude\/GPT in agy 7 days/]) expect(await ui.find({ type: 'Text', text })).toBeDefined()
+  await ui.unmount()
+})
+
+test('what is used ahead of the time is yellow in the terminal from any level, and nothing else is', () => {
+  const drawn = (pct: number, passedPct: number, at = NOW) => {
+    const limits = [{ pct, resetsAt: NOW + (1 - passedPct / 100) * 300 * MIN, minutes: 300, at }]
+    const row = codexRows({ ...CODEX, limits } as never, NOW, gridOf(83)).left[0]!.row
+    const cells = row.flatMap(part => (isLive(part) ? part.still : []))
+    const number = row.flatMap(part => (isLive(part) ? [] : [part])).find(part => /^ +\d+%$/.test(part.text))
+    expect([cells.length > 0, number !== undefined]).toEqual([true, true])
+    return [cells.some(cell => cell.color === COLORS.warn), cells.some(cell => cell.color === COLORS.codex), number?.color === COLORS.warn]
+  }
+  expect(drawn(60, 20)).toEqual([true, true, true])
+  expect(drawn(60, 70)).toEqual([false, true, false])
+  expect(drawn(60, 59)).toEqual([false, true, false])
+  expect(drawn(60, 1)).toEqual([false, true, false])
+  expect(drawn(60, 20, NOW - 30 * MIN)).toEqual([false, false, false])
+})
+
+test('a low limit of Gemini has its bar and no warning', async ($, on) => {
+  seat(on, { ...DECK, agents: [] }, reading(25, { codex: null, gemini: { ...GEMINI, limits: [weekOf(11)] } }))
+  const ui = await $.ui.mount(pane(83))
+  expect(await ui.find({ type: 'Text', text: /Gemini 7 days/ })).toBeUndefined()
+  expect(await ui.find({ type: 'Text', text: /^ +11%$/ })).toBeDefined()
+  await ui.unmount()
+})
+
+test('the span of the lanes stands in the heading of a section that has lanes', async ($, on) => {
+  seat(on, { ...DECK, agents: [] }, reading(25, { codex: { ...CODEX, runs: [] }, gemini: GEMINI }))
+  const ui = await $.ui.mount(pane(83))
+  expect((await ui.findAll({ type: 'Text', text: /last \d+ min/ })).length).toBe(1)
+  await ui.unmount()
+})
+
+test('a run of another tool unfolds into its context, its tokens and the last things it did', () => {
+  const linesOf = (over: object) => (jobsOfRuns([run('c1', 'review', over)] as never)[0]?.more() ?? []).map(line => (typeof line === 'string' ? line : plain(line)))
+  const lines = linesOf({})
+  for (const line of [/^Context +74k of 475k, 16%$/, /^Tokens +400k in, 6k out$/, /^From cache +86%$/, /Shell → npm test$/])
+    expect([String(line), lines.filter(found => line.test(found)).length]).toEqual([String(line), 1])
+  const unknown = linesOf({ window: 0, sent: 0, tools: [] }).join('|')
+  expect([unknown.includes('review'), /Context|Tokens|→/.test(unknown)]).toEqual([true, false])
+})
+
+test('a credential in what another tool was asked, ran or answered is masked as the reading comes in', () => {
+  const key = 'sk-abcdefgh12345678'
+  const leaky = run('r', `use ${key}`, { answer: `used ${key}`, tools: [{ tool: 'Shell', text: `Shell → login ${key}`, isError: false }] })
+  const snap = parseSnap(JSON.stringify(reading(25, { codex: { ...CODEX, runs: [leaky] }, gemini: { runs: [leaky] } })))
+  const texts = [snap?.codex, snap?.gemini].map(tool => JSON.stringify(tool?.runs))
+  for (const text of texts) expect([text?.includes(key), text?.match(/•••/g)?.length]).toEqual([false, 3])
 })
 
 test('a section that must leave while something runs in it keeps its heading line', () => {
@@ -1266,7 +1417,7 @@ test('a section that must leave while something runs in it keeps its heading lin
 test('a pointer stands once at a chart, whatever its height', async ($, on) => {
   const trend = { n: 60, cpu: Array.from({ length: 60 }, () => 10), gpu: Array.from({ length: 60 }, () => 5), context: [] }
   seat(on, DECK, reading(25, { trend }))
-  const ui = await $.ui.mount(pane(83))
+  const ui = await $.ui.mount(pane(130))
   const chartRows = (await ui.findAll({ type: 'Button' })).filter((button: any) => /^chart-CPU-\d+$/.test(button.key))
   expect(chartRows.length).toBeGreaterThan(1)
   const pointers = await ui.findAll({ type: 'Text', text: new RegExp(`^${ICON.opens}$`) })
@@ -1339,13 +1490,77 @@ test('a new reading moves a tall chart and redraws none of its older cells', () 
   expect(bottomOf(226)).toEqual(bottomOf(227))
 })
 
+test('the two windows of a tool share a row under one heading, and one alone keeps its column', async ($, on) => {
+  const mine = seat(on, DECK, null)
+  const week = { pct: 12, resetsAt: NOW + 90 * 60 * MIN, minutes: 10_080, at: NOW }
+  for (const limits of [[{ ...week, minutes: 300, resetsAt: NOW + 60 * MIN }, week], [week]]) {
+    mine.snap = { shape: 'snap-5', value: reading(25, { codex: null, gemini: { limits, runs: GEMINI.runs } }) }
+    const ui = await $.ui.mount(pane(83))
+    expect([limits.length, await times(ui, /5 hours +7 days/), await times(ui, /^ +Gemini +$/)]).toEqual([limits.length, 1, 1 + 1])
+    const drawnKeys = (await ui.findAll({ type: 'Button' })).map((button: any) => button.key as string).filter(key => /^gemini-\d+$/.test(key))
+    expect(drawnKeys).toEqual(limits.map(({ minutes }) => `gemini-${minutes}`))
+    await ui.unmount()
+  }
+})
+
+test('the table of limits keeps every number and reset whole, in each language, or is not drawn', () => {
+  for (const { limits } of [en, uk, zhHans]) {
+    const gauge = (tool: string, icon: 'hours' | 'days', detail: string) => ({
+      key: `${tool}-${icon}`, row: [], more: null, tool, toolInk: COLORS.gemini, isFirst: icon === 'hours',
+      face: { kind: 'gauge' as const, icon, name: icon === 'hours' ? limits.fiveHours : limits.sevenDays, pct: 64, own: COLORS.gemini, ink: COLORS.gemini, mark: 40, detail: [piece(detail, COLORS.warn)] },
+    })
+    const items = [gauge('Claude', 'hours', '→ 15:42'), gauge('Claude', 'days', '→ 15:42'), gauge(limits.otherModels, 'hours', limits.lastsFor('46 h')), gauge(limits.otherModels, 'days', '→ 15:42')]
+    let drawnAt = 0
+    for (let width = 56; width <= 120; width += 1) {
+      const made = matrixOf(items, width)
+      if (!made) continue
+      drawnAt += 1
+      expect([width, made.widths[0] + 3 + made.widths[1] <= width]).toEqual([width, true])
+      for (const { left, right } of made.rows) expect([width, lengthOf(left!.row) <= made.widths[0], lengthOf(right!.row) <= made.widths[1]]).toEqual([width, true, true])
+    }
+    expect(drawnAt).toBeGreaterThan(30)
+  }
+})
+
+test('a limit used ahead of its time says how long it lasts, from half of it on and not from an old reading', () => {
+  const HOURS = 60 * MIN
+  const said = (pct: number, passed: number, age = 0) => {
+    const row = lastsFor(pct, NOW + 5 * HOURS * (1 - passed / 100), 5 * HOURS, NOW, NOW - age)
+    return row && plain(row)
+  }
+  // 80% in three hours: the rest lasts 45 minutes, and the reset is two hours away.
+  expect(said(80, 60)).toContain('45 min')
+  expect([said(49, 20), said(60, 60), said(100, 60), said(80, 60, 90 * MIN)]).toEqual([null, null, null, null])
+})
+
+test('a little used in a window that has just begun is a lit cell, not hidden by the mark of the time', () => {
+  const inks = (pct: number) => cellsOf('■', pct, 7, COLORS.gemini, 0, 1).map(cell => [cell.text[0], cell.color])
+  expect(inks(12)[0]).toEqual(['■', COLORS.gemini])
+  expect(inks(0)[0]![0]).not.toBe('■')
+})
+
+test("agy's limits for other makers' models stand under their name in the terminal too, and open on their own", async ($, on) => {
+  const limit = { pct: 12, resetsAt: NOW + 90 * 60 * MIN, minutes: 10_080, at: NOW }
+  const limits = [limit, { ...limit, pct: 80, resetsAt: NOW + 4 * 60 * MIN, minutes: 300, isOther: true }, { ...limit, pct: 95, isOther: true }]
+  const mine = seat(on, DECK, reading(25, { codex: null, gemini: { plan: '', limits, runs: GEMINI.runs } }))
+  for (const columns of [47, 83]) {
+    const ui = await $.ui.mount(pane(columns))
+    await expectAll(ui, [/^ *Claude\/GPT in agy *$/, /80%/, /95%/])
+    for (const key of ['gemini-10080', 'gemini-other-300', 'gemini-other-10080']) expect(await ui.find({ type: 'Button', key })).toBeDefined()
+    await ui.unmount()
+  }
+  mine.snap = { shape: 'snap-5', value: reading(25, { codex: null, gemini: { plan: '', limits: [limit], runs: GEMINI.runs } }) }
+  const ui = await $.ui.mount(pane(83))
+  await expectAll(ui, [/^ *Claude\/GPT in agy *$/], false)
+})
+
 test('the children of a Codex run branch with ├ and end with └', () => {
   const runs = [
     run('c1', 'parent'),
     run('c2', 'older child', { parent: 'c1', startedAt: NOW - 5 * MIN }),
     run('c3', 'newer child', { parent: 'c1', startedAt: NOW - MIN }),
   ]
-  const jobs = jobsOfCodex(runs as never)
+  const jobs = jobsOfRuns(runs as never)
   const table = tableOf(jobs, NOW, 100)
   const lines = jobs.map(job => plain(jobItem(job, table, NOW).row))
   expect(lines.map(text => /[├└]/.exec(text)?.[0] ?? '')).toEqual(['', '├', '└'])
@@ -1662,15 +1877,21 @@ test('a long text in Chinese wraps in one pass: fast, at most 8 lines, the last 
   expect(wrap('', 10)).toEqual([''])
 })
 
+const logLine = (seconds: number, text: string, over = {}) => ({ at: NOW - 120_000 + seconds * 1000, who: 'main', text, kind: 'info', agentId: null, ...over })
+
 test('a log row under one of the same minute and writer leaves both blank; a change brings them back', () => {
-  const at = NOW - 120_000
-  const lines = [
-    { at, who: 'main', text: 'Read a.ts', kind: 'info', agentId: null },
-    { at: at + 5_000, who: 'main', text: 'Edit a.ts', kind: 'info', agentId: null },
-    { at: at + 6_000, who: 'gate', text: 'denied by rule · Bash', kind: 'info', agentId: null },
-  ] as never[]
+  const long = 'and then every other folder of the project, one after the other'
+  const lines = [logLine(0, `Read a.ts ${long}`), logLine(5, `Edit a.ts ${long}`), logLine(6, 'denied by rule · Bash', { who: 'gate' })] as never[]
   const texts = logItems(lines, 80).map(item => plain(item.row))
   expect([/main/.test(texts[0]!), /main|\d\d:\d\d/.test(texts[1]!), /Edit a\.ts/.test(texts[1]!), /gate/.test(texts[2]!)]).toEqual([true, false, true, true])
+})
+
+test("one writer's small steps of one minute share a row while they fit it; what was said, failed or came later does not", () => {
+  const textsOf = (lines: object[], width = 90) => logItems(lines as never[], width).map(({ face }) => (face?.kind === 'log' ? face.text : ''))
+  const steps = [logLine(0, 'Read a.ts'), logLine(1, 'Read b.ts'), logLine(2, 'Bash npm test'), logLine(3, 'Bash npm test'), logLine(4, 'Bash npm run lint')]
+  expect(textsOf(steps)).toEqual(['Read a.ts, b.ts · Bash npm test ×2 · Bash npm run lint'])
+  expect(textsOf(steps, 50).length).toBeGreaterThan(1)
+  expect(textsOf([steps[0]!, logLine(1, 'Bash failed', { kind: 'error' }), logLine(2, 'Edit c.ts'), logLine(3, 'go on', { who: 'you' }), logLine(65, 'Edit d.ts')]).length).toBe(5)
 })
 
 test('the first log row in sight names its time and writer, though it repeats the row above, which is out of sight', () => {

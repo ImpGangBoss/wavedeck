@@ -6,11 +6,15 @@ import re
 import time
 from datetime import datetime
 
-KEEP_FINISHED = 3600
-STALE_OPEN_SECONDS = 1800
-TAIL_BYTES = 2 << 20
-ANSWER_CHARS = 600
-RECORD_MARKERS = ('"token_count"', '"task_started"', '"task_complete"', '"turn_aborted"', '"turn_context"')
+import asked
+from runs import ACTIONS_KEPT, TITLE_CHARS, action, answer_of, one_line, rows_of, short_path
+
+# A turn's record is often longer than 2 MB, as it holds the pictures and outputs of the turn: this much of one is read the
+# first time, then only what was added since.
+FIRST_BYTES = 16 << 20
+HEAD_CHARS = 400
+RECORD_MARKERS = (b'"token_count"', b'"task_started"', b'"task_complete"', b'"turn_aborted"', b'"turn_context"')
+ITEM_MARKERS = (b'"UserMessage"', b'"CommandExecution"', b'"FileChange"', b'"Extension"', b'"McpToolCall"', b'"ImageView"')
 LIMIT_KEYS = ("used_percent", "resets_at", "window_minutes")
 HOME = os.environ.get("CODEX_HOME") or os.path.join(os.path.expanduser("~"), ".codex")
 
@@ -25,56 +29,123 @@ def spawn_of(meta):
     return (subagent.get("thread_spawn") or {}) if isinstance(subagent, dict) else {}
 
 
+def action_of(item):
+    """One thing a run did, as the log names those of Claude: its tool, then what it was about."""
+    kind, has_failed = item["type"], item.get("status") == "failed"
+    if kind == "CommandExecution":
+        command = next((part.get("cmd") for part in item.get("parsed_cmd") or []), None) or (item.get("command") or [""])[-1]
+        return action("Shell", command, has_failed)
+    if kind == "FileChange":
+        return action("Edit", ", ".join(short_path(path) for path in item.get("changes") or {}), has_failed)
+    if kind == "McpToolCall":
+        return action(item.get("tool") or "MCP", "", has_failed)
+    if kind == "ImageView":
+        return action("View", short_path(item.get("path") or ""), has_failed)
+    return action(item.get("kind") or "Tool", item.get("query") or "", has_failed)
+
+
+def apply_item(out, item):
+    if item["type"] != "UserMessage":
+        out["tools"] = [*out["tools"], action_of(item)][-ACTIONS_KEPT:]
+    elif not out["asked"]:
+        out["asked"] = one_line(" ".join(part.get("text") or "" for part in item["content"]), TITLE_CHARS)
+
+
+def apply_count(out, body, at):
+    info = body.get("info") or {}
+    total = info.get("total_token_usage") or {}
+    out["ctx"] = (info.get("last_token_usage") or {}).get("total_tokens") or out["ctx"]
+    out["window"] = info.get("model_context_window") or out["window"]
+    if total:
+        out["sent"], out["cached"], out["out"] = (total.get(key) or 0 for key in ("input_tokens", "cached_input_tokens", "output_tokens"))
+    limits = body.get("rate_limits") or {}
+    # Codex may report a limit of another kind, under another name; a report without one is from before they had names.
+    if limits.get("primary") and limits.get("limit_id") in (None, "codex"):
+        out["limits"], out["seen"], out["plan"] = [limits.get("primary"), limits.get("secondary")], at, limits.get("plan_type") or ""
+
+
 def apply_record(out, row):
     body, kind = row["payload"], row["payload"].get("type")
     if row["type"] == "turn_context":
         out["model"], out["effort"] = body.get("model") or "", body.get("effort") or ""
+    elif kind == "item_completed":
+        apply_item(out, body["item"])
     elif kind == "task_started":
-        out["isOpen"], out["start"], out["end"] = True, body.get("started_at") or moment(row["timestamp"]), None
+        out["isOpen"], out["isCut"], out["hasFailed"] = True, False, False
+        out["start"], out["end"] = body.get("started_at") or moment(row["timestamp"]), None
     elif kind in ("task_complete", "turn_aborted"):
-        out["isOpen"], out["end"] = False, body.get("completed_at") or moment(row["timestamp"])
-        out["answer"] = " ".join((body.get("last_agent_message") or "").split())[:ANSWER_CHARS]
+        out["isOpen"], out["isCut"] = False, kind == "turn_aborted"
+        out["end"] = body.get("completed_at") or moment(row["timestamp"])
+        error = body.get("error") or {}
+        out["hasFailed"] = bool(error)
+        out["answer"] = answer_of(error.get("message") or body.get("last_agent_message") or "")
     elif kind == "token_count":
-        out["ctx"] = ((body.get("info") or {}).get("last_token_usage") or {}).get("total_tokens") or out["ctx"]
-        limits = body.get("rate_limits") or {}
-        if limits.get("primary"):
-            out["limits"], out["seen"] = [limits.get("primary"), limits.get("secondary")], moment(row["timestamp"])
+        # Counts come only within a turn: one whose start is further back than what was read is open all the same.
+        out["isOpen"], out["end"] = True, None
+        apply_count(out, body, moment(row["timestamp"]))
 
 
-def session(path):
-    """One record file: who it is, whether its last turn has ended, and its last token count."""
-    with open(path, "rb") as file:
-        meta = json.loads(file.readline())["payload"]
-        file.seek(0, os.SEEK_END)
-        size = file.tell()
-        file.seek(max(0, size - TAIL_BYTES))
-        lines = file.read().decode("utf-8", "replace").splitlines()
+def is_told(line):
+    head = line[:HEAD_CHARS]
+    return any(marker in head for marker in (ITEM_MARKERS if b'"item_completed"' in head else RECORD_MARKERS))
+
+
+def fresh_session(file):
+    meta = json.loads(file.readline())["payload"]
     spawn = spawn_of(meta)
-    out = {
+    return {
         "id": meta["id"],
         "parent": spawn.get("parent_thread_id"),
         "nick": spawn.get("agent_nickname") or "",
         "task": (spawn.get("agent_path") or "").rsplit("/", 1)[-1].replace("_", " "),
+        "asked": "",
         "cwd": meta.get("cwd", ""),
         "start": moment(meta["timestamp"]),
         "end": None,
         "isOpen": False,
+        "isCut": False,
+        "hasFailed": False,
         "ctx": 0,
+        "window": 0,
+        "sent": 0,
+        "cached": 0,
+        "out": 0,
         "model": "",
         "effort": "",
+        "tools": [],
         "answer": "",
         "limits": None,
+        "plan": "",
         "seen": 0,
     }
-    for line in lines:
-        if not any(marker in line[:260] for marker in RECORD_MARKERS):
-            continue
-        try:
-            row = json.loads(line)
-        except ValueError:
-            continue
-        apply_record(out, row)
-    return out
+
+
+def session(path, known=None):
+    """One record file: who it is, whether its last turn has ended, and its last token count. `known` is what an earlier reading
+    made of its first `offset` bytes; the rest is read on top of it."""
+    with open(path, "rb") as file:
+        size = file.seek(0, os.SEEK_END)
+        file.seek(0)
+        if known and known["offset"] <= size:
+            out = dict(known["value"])
+            file.seek(known["offset"])
+        else:
+            out = fresh_session(file)
+            if size - file.tell() > FIRST_BYTES:
+                file.seek(size - FIRST_BYTES)
+                file.readline()  # the end of a record cut in two
+        offset = file.tell()
+        for line in file:
+            if not line.endswith(b"\n"):  # still being written
+                break
+            offset += len(line)
+            if not is_told(line):
+                continue
+            try:
+                apply_record(out, json.loads(line))
+            except (ValueError, KeyError, TypeError):
+                continue
+    return {"offset": offset, "value": out}
 
 
 def names(logs):
@@ -92,7 +163,7 @@ def names(logs):
 
 
 def load_sessions(state):
-    """The recent record files, parsed again only where a file has changed."""
+    """The recent record files, read on only where a file has changed."""
     folders = sorted(glob.glob(os.path.join(HOME, "sessions", "*", "*", "*")))[-10:]
     files = [file for folder in folders for file in glob.glob(os.path.join(glob.escape(folder), "*.jsonl"))]
     known, fresh, sessions = state.get("codex") or {}, {}, []
@@ -100,9 +171,11 @@ def load_sessions(state):
         stat = os.stat(path)
         stamp = [stat.st_mtime, stat.st_size]
         entry = known.get(path)
-        if not entry or entry["stamp"] != stamp or "answer" not in entry["value"]:
+        if not entry or "plan" not in entry.get("value", {}):  # kept by an older version
+            entry = None
+        if not entry or entry["stamp"] != stamp:
             try:
-                entry = {"stamp": stamp, "value": session(path)}
+                entry = {"stamp": stamp, **session(path, entry)}
             except Exception:
                 continue
         fresh[path] = entry
@@ -124,38 +197,21 @@ def limits_of(sessions):
 
 
 def reading(root, state, is_running, logs="", now=None):
-    """`is_running`: whether any Codex process is alive; without one an open turn was cut short."""
-    if not os.path.isdir(os.path.join(HOME, "sessions")):
-        return None
     now = now or time.time()
-    sessions = load_sessions(state)
-    if not sessions:
+    sessions, answer = load_sessions(state), asked.kept("codex", now)
+    if not sessions and not answer:
         return None
 
-    labels, by_id = names(logs and os.path.join(root, logs)), {item["id"]: item for item in sessions}
-    here = os.path.normcase(os.path.normpath(root))
+    labels = names(logs and os.path.join(root, logs))
 
-    def top(item):
-        while item["parent"] in by_id:
-            item = by_id[item["parent"]]
-        return item
+    def title_of(item):
+        if item["parent"]:
+            return f"{item['nick']}: {item['task']}"
+        return labels.get(item["id"]) or item["asked"]
 
-    def is_ours(item):
-        cwd = os.path.normcase(os.path.normpath(item["cwd"]))
-        return item["id"] in labels or (cwd + os.sep).startswith(here + os.sep)
-
-    rows = []
-    for item in sessions:
-        live = item["isOpen"] and is_running and now - item["touched"] < STALE_OPEN_SECONDS
-        end = None if live else item["end"] or item["touched"]
-        if not is_ours(top(item)) or (end and now - end > KEEP_FINISHED):
-            continue
-        title = f"{item['nick']}: {item['task']}" if item["parent"] else labels.get(item["id"]) or os.path.basename(item["cwd"])
-        status = "running" if live else "stopped" if item["isOpen"] else "done"
-        rows.append({
-            "id": item["id"], "parent": item["parent"], "title": title, "status": status,
-            "startedAt": int(item["start"] * 1000), "endedAt": end and int(end * 1000), "ctx": item["ctx"],
-            "model": item["model"], "effort": item["effort"], "cwd": item["cwd"], "answer": item["answer"],
-        })
-    newest = max(sessions, key=lambda item: item["touched"])
-    return {"model": newest["model"], "effort": newest["effort"], "limits": limits_of(sessions), "runs": rows}
+    titled = [{**item, "title": title_of(item)} for item in sessions]
+    rows = rows_of(titled, root, is_running, now, lambda item: item["id"] in labels)
+    newest = max(sessions, key=lambda item: item["touched"], default={"model": "", "effort": ""})
+    plan = max(sessions, key=lambda item: item["seen"], default={"plan": ""})["plan"]
+    return {"model": newest["model"], "effort": newest["effort"], "plan": plan,
+            "limits": asked.newest(limits_of(sessions), answer), "runs": rows}
