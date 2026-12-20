@@ -164,7 +164,10 @@ const GPU_LOAD = Array.from({ length: 200 }, (_, i) => {
   const preview = i > 125 ? 16 * (1 - Math.cos((i - 125) / 8)) : 0
   return Math.round(Math.min(96, 9 + shaders + preview + 4 * Math.sin(i / 2.7) + 3 * Math.sin(i / 6.1)))
 })
+/** Gemini has not run for a while: the row of what is idle holds it. */
+const GEMINI_IDLE = { limits: [{ pct: 12, resetsAt: NOW + 90 * 60 * MIN, minutes: 10_080, at: NOW }], runs: [] }
 const DEMO_SNAP = reading(52, {
+  gemini: GEMINI_IDLE,
   ram: [19 * GB, 32 * GB],
   cpu: 55,
   gpu: { pct: GPU_LOAD.at(-1)!, temp: 58, watts: 64, vram: [2.1 * GB, 8 * GB] },
@@ -185,11 +188,9 @@ const COVER: Record<string, unknown> = {
   agents: (DEMO.agents as { id: string }[]).filter(({ id }) => id !== 'c'),
   turn: { startedAt: NOW - 4 * MIN - 9_000, edits: 6, errors: 0 },
 }
-/** Codex works beside Claude, and Gemini rests in the row of what is idle. */
 const COVER_SNAP = {
   ...(DEMO_SNAP as object),
   codex: { ...CODEX, runs: [run('c1', 'Review the checkout totals', { startedAt: NOW - 8 * MIN })] },
-  gemini: { limits: [{ pct: 12, resetsAt: NOW + 90 * 60 * MIN, minutes: 10_080, at: NOW }], runs: [] },
 }
 const SCENES: Scene[] = [
   { name: 'cover', cols: 62, options: { icons: 'nerd' }, deck: COVER, snap: COVER_SNAP },

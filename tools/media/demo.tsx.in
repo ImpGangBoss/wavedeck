@@ -25,9 +25,12 @@ const AGENTS: [id: string, name: string, to: number, tokens: number][] = [
   ['b', 'Checkout copy', 6.0, 84_000],
   ['c', 'Price rounding, every currency', 6.9, 121_000],
 ]
+/** Codex reviews beside the agents: until then it stands in the row of what is idle. */
+const REVIEW = { from: 2.7, to: 6.4, title: 'Review the rounding' }
 const DEMO_LOG: [number, string, string, string?][] = [
   ...['Payment docs', 'Checkout copy', 'Price rounding'].map((who): [number, string, string] => [AT.agents, who, 'spawned · general-purpose']),
   [2.5, 'main', 'Read src/cart/price.ts'],
+  [REVIEW.from, 'main', 'Bash codex exec'],
   ...EDITS.map(([at, file]): [number, string, string] => [at, 'main', `Edit ${file}`]),
   [4.9, 'Payment docs', 'done', 'done'],
   [5.8, 'main', 'Bash npm test'],
@@ -100,7 +103,23 @@ const snapAt = (t: number) => {
   const cpu = Array.from({ length: READINGS }, (_, i) => loadAt(at - (READINGS - 1 - i) * READING_S))
   return {
     ...(DEMO_SNAP as object),
-    codex: null,
+    codex: {
+      ...CODEX,
+      limits: [
+        { pct: Math.round(between(t, REVIEW.from, REVIEW.to, 14, 21)), resetsAt: NOW + 140 * MIN, minutes: 300, at: timeOf(t) },
+        { pct: 26, resetsAt: NOW + 4 * 1440 * MIN, minutes: 10_080, at: timeOf(t) },
+      ],
+      runs:
+        t < REVIEW.from
+          ? []
+          : [
+              run('r', REVIEW.title, {
+                startedAt: timeOf(REVIEW.from),
+                ctx: Math.round(between(t, REVIEW.from, REVIEW.to, 9_000, 96_000)),
+                ...(t >= REVIEW.to ? { status: 'done', endedAt: timeOf(REVIEW.to) } : {}),
+              }),
+            ],
+    },
     ram: [between(t, AT.agents, 6, 17, 20) * GB, 32 * GB],
     cpu: Math.round(cpu.at(-1)!),
     gpu: null,
@@ -121,8 +140,9 @@ const CHAT: ChatLine[] = [
   { kind: 'you', at: -1, text: EARLIER },
   { kind: 'claude', at: -1, text: 'In three files: price.ts, tax.ts and total.ts.' },
   { kind: 'you', at: AT.send, text: PROMPT },
-  { kind: 'claude', at: 2, text: 'Three agents can work on this at once.' },
+  { kind: 'claude', at: 2, text: 'Three agents work on it, and Codex reviews.' },
   ...AGENTS.map(([, name, to]): ChatLine => ({ kind: 'call', at: AT.agents, text: 'Agent', detail: name, until: to })),
+  { kind: 'call', at: REVIEW.from, text: 'Bash', detail: 'codex exec "Review the rounding"', until: REVIEW.to },
   ...EDITS.map(([at, file]): ChatLine => ({ kind: 'call', at, text: 'Edit', detail: file, until: at })),
   { kind: 'call', at: 5.8, text: 'Bash', detail: 'npm test', until: 6.4 },
   { kind: 'call', at: AT.commit, text: 'Bash', detail: 'git commit', until: AT.commit },
@@ -178,7 +198,7 @@ for (let first = 0; first < FRAMES; first += PER_TEST) {
 
 // ---------------------------------------------------------------- the terminal
 
-const TERMINAL = { pane: 58, chat: 50, rows: 27 }
+const TERMINAL = { pane: 62, chat: 50, rows: 31 }
 const INKS = { text: '#f7efe5', quiet: '#9a9088', edge: '#5a524b', good: '#85c88a', ask: '#b1b9f9' }
 const PLAIN: Style = { fg: '', bg: '', bold: false }
 type Words = [text: string, color: string, isBold?: boolean][]

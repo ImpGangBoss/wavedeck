@@ -8,7 +8,7 @@
 
 **Know whether your Claude limit lasts until its reset, and when Claude is waiting for you.** Wavedeck is a live pane beside your Claude Code chat, in the terminal and in the desktop app.
 
-![A demo session in the desktop app: three agents work, the 5-hour limit turns yellow as it runs ahead of an even pace, then Claude waits for a permission and the pane says so in yellow](docs/media/demo.gif)
+![A demo session in the desktop app: three agents work and Codex, idle until then, reviews beside them; the 5-hour limit turns yellow as it runs ahead of an even pace, then Claude waits for a permission and the pane says so in yellow](docs/media/demo.gif)
 
 <sub>A demo session, sped up. The cards are drawn by Wavedeck and laid out as the desktop app does it; the chat beside them is a sketch. The same session [in the terminal](#what-you-see).</sub>
 
@@ -60,7 +60,7 @@ Light glides along the frame while Claude works and rests when it does. Press a 
 
 ### Will it last?
 
-![Context at 75%; Claude's 5-hour limit at 31%, its 7-day limit in yellow at 88% with about 16 hours left; the limits of Codex below](docs/media/limits.png)
+![Context at 75%; Claude's 5-hour limit at 31%, its 7-day limit in yellow at 88% with about 16 hours left; the limits of Codex below, and Gemini idle in a quiet row](docs/media/limits.png)
 
 Context is measured up to the point where Claude Code compacts it. On the limits, the hollow square **□** is where an even pace would be by now. What is filled past it is yellow: at this speed the limit ends before its reset, and from 50% the row says how long it lasts, `≈16 h left`, in the place of the reset, which a press shows.
 
@@ -112,7 +112,7 @@ In Claude's desktop app the same pane is drawn as cards: rings for the context a
 
 | Dark | Light |
 | --- | --- |
-| ![The cards in the dark palette: rings for Claude's context and limits, smaller ones for Codex, one list of work, the computer and the log](docs/media/desktop.png) | ![The same cards in the light palette](docs/media/desktop-light.png) |
+| ![The cards in the dark palette: rings for Claude's context and limits, smaller ones for Codex, Gemini idle in a quiet row, one list of work, the computer and the log](docs/media/desktop.png) | ![The same cards in the light palette](docs/media/desktop-light.png) |
 
 - **A press on a ring, a chart or a row unfolds it**, as in the terminal. What opens lights up whole under the pointer and shows a `›`.
 - **On a ring or a bar the short line is where an even pace would be by now.** Only what is used past it is yellow.
