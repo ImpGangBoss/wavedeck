@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.17.1
+
+- **Codex and Gemini stay on the pane while they do nothing.** Their limits stand beside Claude's all the time, not only while one of them works and for 10 minutes after; only their runs leave the list then.
+- **A tool that is installed is shown before it has told its limits,** in the quiet row `Idle`; a press says that `/wavedeck limits` asks for them. Until now such a tool was nowhere on the pane.
+- **How many tokens each tool and each model spent in this session,** in the details of Cost: Claude with its agents, Codex and Gemini, and all of them together. The count begins with the session's first turn after Wavedeck is loaded.
+- **The cost says that it is an estimate and Claude's alone.** It stood beside the number of the main thread's requests only, though the sum has those of all agents too; that number is gone.
+- **Codex that was removed leaves the pane** once its last reading of the limits is a week old.
+
 ## 0.17.0
 
 Claude, Codex and Gemini share one pane: one table of limits, one list of work, and what does not work steps back.
