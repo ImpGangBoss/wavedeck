@@ -13,6 +13,8 @@ export const sections = {
   loops: (amount: number) => `${amount} ${plural(amount, { one: 'background loop', other: 'background loops' })}`,
   earlier: (amount: number) => `${amount} earlier`,
   idleTools: (_amount: number): string => 'Idle',
+  noLimitsYet: 'No limits known yet',
+  askForLimits: '/wavedeck limits asks for them',
   work: 'Work',
   claudeAgents: 'Claude agents',
   agents: 'Agents',

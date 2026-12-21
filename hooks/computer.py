@@ -16,6 +16,8 @@ import time
 WINDOWS = sys.platform == "win32"
 MAC = sys.platform == "darwin"
 NO_WINDOW = getattr(subprocess, "CREATE_NO_WINDOW", 0)
+PROGRAM_FOLDERS = ("~/.local/bin", "/opt/homebrew/bin", "/usr/local/bin")
+INSTALLED_KEEP = 60
 
 FRIENDLY = {"msedgewebview2": "WebView2", "code": "VS Code", "msmpeng": "Defender", "claude": "Claude"}
 SYSTEM = {"msmpeng", "system", "svchost", "dwm", "explorer", "registry", "memory compression",
@@ -69,6 +71,32 @@ def save_state(state):
         os.replace(temp, STATE_FILE)
     except OSError:
         pass
+
+
+def found(name):
+    """Where a program is, None where it is not. One installed while the editor was open is in the person's PATH, but not yet in the
+    editor's; an app that macOS or Linux started from its menu may have none of the person's folders in its own."""
+    path = os.environ.get("PATH", "")
+    if WINDOWS:
+        import winreg
+        try:
+            with winreg.OpenKey(winreg.HKEY_CURRENT_USER, "Environment") as key:
+                path += os.pathsep + os.path.expandvars(winreg.QueryValueEx(key, "Path")[0])
+        except OSError:
+            pass
+    else:
+        path = os.pathsep.join([path, *(os.path.expanduser(folder) for folder in PROGRAM_FOLDERS)])
+    return shutil.which(name, path=path)
+
+
+def is_installed(state, name, keep=INSTALLED_KEEP):
+    """Cached: a look through every folder of the PATH costs a few ms, and this runs every few seconds."""
+    known = (state.get("installed") or {}).get(name)
+    if known and 0 <= time.time() - known["at"] < keep:
+        return known["is"]
+    answer = found(name) is not None
+    state["installed"] = {**(state.get("installed") or {}), name: {"at": time.time(), "is": answer}}
+    return answer
 
 
 def _run(*cmd):

@@ -206,7 +206,7 @@ const deckSection = (panel: Panel): Section => {
     if (gauges.length === 0) return []
     return (panel.innerWidth >= MATRIX_FROM ? matrix(panel, gauges) : null) ?? ledgerRows(gauges, panel.innerWidth).flatMap(item => rowOf(panel, item))
   }
-  const idle = idleItem(drawing, grid, panel.innerWidth)
+  const idle = idleItem(drawing, panel.innerWidth)
   const idleRow = () => (idle ? rowOf(panel, idle) : [])
   const gap = gauges.length > 0 ? [line(panel, [seg(' ')])] : []
   // Where a column is the shorter, calm checks take its free cell; one that asked or was denied needs the whole row for its words.

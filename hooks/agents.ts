@@ -6,7 +6,7 @@ import { budget } from './bars'
 import type { Grid } from './grid'
 import { agoWord, isTooEarlyForPace, lastsFor, limitMore, limitNow, otherModels, passed, resets, spanOf } from './limits'
 import { clock, sign } from './live'
-import { adds, cut, dotted, fact, flat, hhmm, lead, lengthOf, padTo, rowsOrNull, seg, tokens, took, widthOf } from './row'
+import { adds, amountOf, cut, dotted, fact, flat, hhmm, lead, lengthOf, padTo, rowsOrNull, seg, tokens, took, widthOf } from './row'
 import type { Columns, Ink, Item, Row } from './row'
 import { modelName } from './session'
 import { tr } from './text'
@@ -94,8 +94,6 @@ export const jobOfCard = (card: Card, sessionInput = 0): Job => ({
     ]
   },
 })
-
-const amountOf = (count: number) => (count < 1000 ? String(count) : tokens(count))
 
 const percentOf = (part: number, whole: number) => Math.round((part * 100) / whole)
 

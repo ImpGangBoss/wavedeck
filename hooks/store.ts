@@ -16,7 +16,7 @@ export const ALL_ON: Switches = { notifications: true, sound: true }
 /** The key the switches are kept under in the plugin's store, for the next session. */
 const KEPT_SWITCHES = 'switches'
 export const EMPTY: Snap = {
-  ram: null, commit: null, cpu: null, threads: 0, gpu: null, disks: [], top: [], place: null, unity: null, codex: null, gemini: null, error: null,
+  ram: null, commit: null, cpu: null, threads: 0, gpu: null, disks: [], top: [], place: null, unity: null, codex: null, gemini: null, spent: null, error: null,
 }
 
 const snap = atom({ plugin: 'wavedeck', key: 'snap' } as const, null, { shape: 'snap-5' })

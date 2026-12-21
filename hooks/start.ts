@@ -5,7 +5,7 @@ import type { Config } from './core'
 import { otherModels, spanOf } from './limits'
 import { openPane } from './pane'
 import { FRESH, mergeSnap, readOnce, shownOf, wordOf } from './reader'
-import { EMPTY, getDotnet, getSnap, readDeck, restoreSwitches, updateDotnet, updateSnap } from './store'
+import { EMPTY, getDotnet, getMain, getSnap, readDeck, restoreSwitches, updateDotnet, updateSnap } from './store'
 import { tr } from './text'
 import { parseSnap, trendOf } from './view'
 
@@ -25,10 +25,15 @@ export const noteDrawn = (at: number) => {
 /** The Python the computer reader found, if it has found one. */
 export const knownPython = () => running.reader.name
 
-const readerOptions = (cfg: Config) => [...(cfg.unity ? ['--unity'] : []), ...(cfg.codexLogs ? ['--codex-logs', cfg.codexLogs] : [])]
+const readerOptions = (cfg: Config, since: number | null) => [
+  ...(cfg.unity ? ['--unity'] : []),
+  ...(cfg.codexLogs ? ['--codex-logs', cfg.codexLogs] : []),
+  ...(since !== null ? ['--since', String(since)] : []),
+]
 
 async function readComputer($: EngineInterface, root: string, cfg: Config, at: number) {
-  const run = (command: string[]) => $.process.run([...command, ...readerOptions(cfg)], { timeoutMs: READ_TIMEOUT_MS })
+  const { since } = await getMain($)
+  const run = (command: string[]) => $.process.run([...command, ...readerOptions(cfg, since)], { timeoutMs: READ_TIMEOUT_MS })
   const reading = await readOnce(run, root, running.reader, at, parseSnap)
   running.reader = reading.reader
   const shown = shownOf(reading.outcome, running.reader.fails)

@@ -7,7 +7,7 @@ from datetime import datetime, timezone
 
 import agy_limits
 import asked
-from runs import ACTIONS_KEPT, KEEP_FINISHED, TITLE_CHARS, action, answer_of, one_line, rows_of, short_path
+from runs import ACTIONS_KEPT, KEEP_FINISHED, TITLE_CHARS, action, answer_of, note_spent, of_project, one_line, rows_of, short_path, spent_since
 
 MOST_BYTES = 8 << 20
 IDLE = "CASCADE_RUN_STATUS_IDLE"
@@ -138,14 +138,14 @@ def conversation(row, touched):
     }
 
 
-def reading(root, is_running, now=None):
-    """None without limits and without a run of this project in the last hour. Nothing is kept between two readings: what was asked
-    stays out of the state file."""
+def reading(root, is_running, now=None, is_installed=False):
+    """None where agy is not installed, its limits are not known and it has not run in this project in the last hour. Nothing of it is
+    kept between two readings: what was asked stays out of the state file."""
     now = now or time.time()
     told = agy_limits.told()
     limits = asked.newest(asked.recent(told.get("limits") or [], now), asked.kept("gemini", now))
     rows = [{**row, "window": (told.get("windows") or {}).get(row["model"], 0)} for row in runs_of(root, is_running, now)]
-    return {"plan": told.get("plan") or "", "limits": limits, "runs": rows} if limits or rows else None
+    return {"plan": told.get("plan") or "", "limits": limits, "runs": rows} if is_installed or limits or rows else None
 
 
 def runs_of(root, is_running, now):
@@ -164,3 +164,43 @@ def runs_of(root, is_running, now):
         except Exception:  # one record that cannot be read does not hide the others
             continue
     return rows_of(runs, root, is_running, now)
+
+
+def turns_in(transcript, known):
+    """What each turn of a conversation spent. `known` is what an earlier reading made of its first `offset` bytes."""
+    offset, at, turns = known["offset"], known["at"], list(known["turns"])
+    with open(transcript, "rb") as file:
+        file.seek(offset)
+        for line in file:
+            if not line.endswith(b"\n"):  # still being written
+                break
+            offset += len(line)
+            try:
+                step = json.loads(line)
+                if step.get("type") == "USER_INPUT" or not at:
+                    at = moment(step["created_at"])
+                if step.get("type") == "PLANNER_RESPONSE":
+                    fresh, cached, out = (step.get(part) or 0 for part in ("input_tokens", "cache_read_tokens", "output_tokens"))
+                    note_spent(turns, at, step.get("model") or "", fresh + cached, cached, out)
+            except (ValueError, KeyError, TypeError):
+                continue
+    return {"offset": offset, "at": at, "turns": turns}
+
+
+def spent(root, state, since):
+    """The tokens of this project's turns since then, by model. Only the counts are kept, so that a long conversation is read once."""
+    summaries = os.path.join(HOME, "conversation_summaries.db")
+    if modified(summaries, summaries + "-wal") < since:
+        return []
+    rows = [{"id": row["conversation_id"], "parent": row["parent_conversation_id"], "cwd": folder_of(row["workspace_uris"])}
+            for row in conversations(summaries)]
+    known, fresh = state.get("agy") or {}, {}
+    for row in of_project(rows, root):
+        transcript = transcript_of(row["id"])
+        if modified(transcript) >= since:
+            entry = known.get(row["id"])
+            if not entry or entry["offset"] > os.path.getsize(transcript):
+                entry = {"offset": 0, "at": 0, "turns": []}
+            fresh[row["id"]] = turns_in(transcript, entry)
+    state["agy"] = fresh
+    return spent_since([turn for entry in fresh.values() for turn in entry["turns"]], since)

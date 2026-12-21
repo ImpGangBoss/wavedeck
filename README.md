@@ -60,7 +60,7 @@ Light glides along the frame while Claude works and rests when it does. Press a 
 
 ### Will it last?
 
-![Context at 75%; Claude's 5-hour limit at 31%, its 7-day limit in yellow at 88% with about 16 hours left; the limits of Codex below, and Gemini idle in a quiet row](docs/media/limits.png)
+![Context at 75%; Claude's 5-hour limit at 31%, its 7-day limit in yellow at 88% with about 16 hours left; the limits of Codex and Gemini below](docs/media/limits.png)
 
 Context is measured up to the point where Claude Code compacts it. On the limits, the hollow square **□** is where an even pace would be by now. What is filled past it is yellow: at this speed the limit ends before its reset, and from 50% the row says how long it lasts, `≈16 h left`, in the place of the reset, which a press shows.
 
@@ -68,7 +68,7 @@ Context is measured up to the point where Claude Code compacts it. On the limits
 
 ![Claude agents and Codex runs in one list, with their working time drawn on one shared axis](docs/media/agents.png)
 
-Every agent has its task, when it ran, how long and with how many tokens. The runs of Codex and of Gemini's command line (Antigravity CLI, `agy`) in the same project are in the same list, on the same time axis, with the runs they started. While one of them works, and for 10 minutes after, its limits stand in one table with Claude's; after that it is one quiet row, `Idle`, with the fullest limit of each, and a press shows them all. A narrow window keeps a section for each tool.
+Every agent has its task, when it ran, how long and with how many tokens. The runs of Codex and of Gemini's command line (Antigravity CLI, `agy`) in the same project are in the same list, on the same time axis, with the runs they started. Their limits stand in one table with Claude's, also while they do nothing; their runs leave the list 10 minutes after they end. A tool that is installed but has not told its limits yet is one quiet row, `Idle`, and a press says how to get them. A narrow window keeps a section for each tool.
 
 ### What did Claude ask for?
 
@@ -102,7 +102,7 @@ When Claude waits for your permission or an answer, the heading turns yellow and
 
 - **Context** unfolds into what fills it: messages, tools, MCP, memory files, as Claude Code estimates them.
 - **5 hours** and **7 days** also give the pace of the last half hour, which catches a burst that the average over the window hides. A limit read more than 10 minutes ago says `as of` and its time: other sessions may have used more since. A gateway's spend limit has a row of its own.
-- **Cost** unfolds into the last turns, each with its cost, length and edits, and how much of the input the prompt cache served, this session and last turn, until when the cache is warm and why it last missed.
+- **Cost** is Claude's alone, with all its models and agents: Claude Code's own estimate at list prices, no bill. It unfolds into the last turns, each with its cost, length and edits; the tokens of the session for Claude, Codex and Gemini, each model apart, with their sum (those of Codex and Gemini are of every turn begun in this project since the session's first, also from another window); and how much of the input the prompt cache served, this session and last turn, until when the cache is warm and why it last missed.
 - **An agent** unfolds into its share of the session's input tokens.
 - **A run of Codex or Gemini** unfolds into its whole task, its tokens with the part the cache served, and the last five things it did, a failed one in red, and how full its context is.
 
@@ -112,7 +112,7 @@ In Claude's desktop app the same pane is drawn as cards: rings for the context a
 
 | Dark | Light |
 | --- | --- |
-| ![The cards in the dark palette: rings for Claude's context and limits, smaller ones for Codex, Gemini idle in a quiet row, one list of work, the computer and the log](docs/media/desktop.png) | ![The same cards in the light palette](docs/media/desktop-light.png) |
+| ![The cards in the dark palette: rings for Claude's context and limits, smaller ones for Codex and Gemini, one list of work, the computer and the log](docs/media/desktop.png) | ![The same cards in the light palette](docs/media/desktop-light.png) |
 
 - **A press on a ring, a chart or a row unfolds it**, as in the terminal. What opens lights up whole under the pointer and shows a `›`.
 - **On a ring or a bar the short line is where an even pace would be by now.** Only what is used past it is yellow.
@@ -198,6 +198,7 @@ Where Claude Code offers an event that only reports, Wavedeck takes that one: th
 | `git` in the project, without taking its locks | branch, changes, commits to push |
 | memory, processor, disks, the names of running programs | Computer |
 | `~/.codex` session files, and the folder in `codexLogs` if you set it | Codex limits and runs |
+| whether `codex` and `agy` are in the folders of your programs (`PATH`), once a minute | which of them the pane shows |
 | the conversations of Antigravity CLI in `~/.gemini/antigravity-cli` | Gemini runs |
 | with `/wavedeck gemini`: what `agy` gives the command of its status line, of which only the limits, your plan and the size of the model's context are kept | Gemini limits, how full a run's context is |
 | with `unity` on: the project's test results and log (`Logs/Editor.log` in the project before the editor's own), and the [Unity MCP](https://github.com/CoplayDev/unity-mcp) bridge on this computer, if it runs | the Unity section |

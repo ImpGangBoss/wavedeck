@@ -5,7 +5,6 @@ const plural = pluralFor('uk')
 
 const edits = (amount: number) => `${amount} ${plural(amount, { one: 'правка', few: 'правки', many: 'правок', other: 'правки' })}`
 
-const requests = (amount: number) => `${amount} ${plural(amount, { one: 'запит', few: 'запити', many: 'запитів', other: 'запиту' })}`
 
 export const session: Catalogue['session'] = {
   waits: 'чекає',
@@ -64,7 +63,11 @@ export const session: Catalogue['session'] = {
   lastTurnWas: (cost: string | null, took: string, editCount: number, errors: number) =>
     `${cost ? `${cost}, ` : ''}${took}, ${edits(editCount)}, ${errors} ${plural(errors, { one: 'помилка', few: 'помилки', many: 'помилок', other: 'помилки' })}`,
   thisSession: 'Ця сесія',
-  sessionCost: (cost: string, requestCount: number) => `${cost} за ${requests(requestCount)}`,
+  sessionCost: (cost: string) => `≈${cost}, оцінка, Claude разом з агентами`,
+  tokensSince: (time: string) => `Токени з ${time}:`,
+  spentTokens: (sent: string, wrote: string, cached: string | null) =>
+    `${sent} вхід, ${wrote} вихід${cached ? `, ${cached} з кешу` : ''}`,
+  together: 'Разом',
   fromCache: 'З кешу',
   cacheShare: (session: string, lastTurn: string | null) =>
     `${session} вводу за сесію${lastTurn ? `, ${lastTurn} за останній хід` : ''}`,

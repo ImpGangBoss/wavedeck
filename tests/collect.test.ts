@@ -1109,6 +1109,25 @@ hook("each answered request adds its input to the session and the turn, and date
   ])
 })
 
+hook('the tokens of the session are counted by the model that answered, those of agents too', async ($, on) => {
+  const clock = engine(on)
+  on('turn.step', async function* (_$, e) {
+    return { turnId: 'T1', index: 0, answer: '', toolUses: [], stopReason: 'end_turn' as const, usage: stepUsage(e.model, 90) }
+  })
+  await clock.advance(42_000)
+  await $.turn.start({ text: 'go', turnId: 'T1' })
+  await clock.advance(5000)
+  await runStep($, 'T1', 'claude-opus-5-5')
+  await runStep($, 'T1', 'claude-haiku-5-5', 'wf1')
+  await runStep($, 'T1', 'claude-opus-5-5')
+  const { main } = await stored($)
+  expect(main.since).toBe(42_000)
+  expect([...main.spent].sort((a, b) => a.model.localeCompare(b.model))).toEqual([
+    { model: 'claude-haiku-5-5', sent: 100, cached: 90, out: 5 },
+    { model: 'claude-opus-5-5', sent: 200, cached: 180, out: 10 },
+  ])
+})
+
 hook('a wait that goes on is told once after a while; one answered before then is never told', { options: { notify: 'waiting' } }, async ($, on) => {
   const clock = engine(on)
   const told: string[] = []

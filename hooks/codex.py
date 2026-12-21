@@ -7,7 +7,7 @@ import time
 from datetime import datetime
 
 import asked
-from runs import ACTIONS_KEPT, TITLE_CHARS, action, answer_of, one_line, rows_of, short_path
+from runs import ACTIONS_KEPT, TITLE_CHARS, action, answer_of, note_spent, of_project, one_line, rows_of, short_path, spent_since
 
 # A turn's record is often longer than 2 MB, as it holds the pictures and outputs of the turn: this much of one is read the
 # first time, then only what was added since.
@@ -15,6 +15,7 @@ FIRST_BYTES = 16 << 20
 HEAD_CHARS = 400
 RECORD_MARKERS = (b'"token_count"', b'"task_started"', b'"task_complete"', b'"turn_aborted"', b'"turn_context"')
 ITEM_MARKERS = (b'"UserMessage"', b'"CommandExecution"', b'"FileChange"', b'"Extension"', b'"McpToolCall"', b'"ImageView"')
+TOKEN_KEYS = ("input_tokens", "cached_input_tokens", "output_tokens")
 LIMIT_KEYS = ("used_percent", "resets_at", "window_minutes")
 HOME = os.environ.get("CODEX_HOME") or os.path.join(os.path.expanduser("~"), ".codex")
 
@@ -57,7 +58,11 @@ def apply_count(out, body, at):
     out["ctx"] = (info.get("last_token_usage") or {}).get("total_tokens") or out["ctx"]
     out["window"] = info.get("model_context_window") or out["window"]
     if total:
-        out["sent"], out["cached"], out["out"] = (total.get(key) or 0 for key in ("input_tokens", "cached_input_tokens", "output_tokens"))
+        # The first count of a record may hold what was spent before it began: only its last request is of this one.
+        before = [out["sent"], out["cached"], out["out"]] if out["spent"] else [
+            (total.get(key) or 0) - ((info.get("last_token_usage") or {}).get(key) or 0) for key in TOKEN_KEYS]
+        out["sent"], out["cached"], out["out"] = after = [total.get(key) or 0 for key in TOKEN_KEYS]
+        note_spent(out["spent"], out["start"], out["model"], *(max(0, now - was) for now, was in zip(after, before)))
     limits = body.get("rate_limits") or {}
     # Codex may report a limit of another kind, under another name; a report without one is from before they had names.
     if limits.get("primary") and limits.get("limit_id") in (None, "codex"):
@@ -110,6 +115,7 @@ def fresh_session(file):
         "sent": 0,
         "cached": 0,
         "out": 0,
+        "spent": [],
         "model": "",
         "effort": "",
         "tools": [],
@@ -127,7 +133,7 @@ def session(path, known=None):
         size = file.seek(0, os.SEEK_END)
         file.seek(0)
         if known and known["offset"] <= size:
-            out = dict(known["value"])
+            out = {**known["value"], "spent": list(known["value"]["spent"])}
             file.seek(known["offset"])
         else:
             out = fresh_session(file)
@@ -171,7 +177,7 @@ def load_sessions(state):
         stat = os.stat(path)
         stamp = [stat.st_mtime, stat.st_size]
         entry = known.get(path)
-        if not entry or "plan" not in entry.get("value", {}):  # kept by an older version
+        if not entry or "spent" not in entry.get("value", {}):  # kept by an older version
             entry = None
         if not entry or entry["stamp"] != stamp:
             try:
@@ -196,12 +202,10 @@ def limits_of(sessions):
     ]
 
 
-def reading(root, state, is_running, logs="", now=None):
+def reading(root, state, is_running, logs="", now=None, is_installed=False):
+    """None where Codex is not installed and has left nothing that still says something."""
     now = now or time.time()
     sessions, answer = load_sessions(state), asked.kept("codex", now)
-    if not sessions and not answer:
-        return None
-
     labels = names(logs and os.path.join(root, logs))
 
     def title_of(item):
@@ -211,7 +215,17 @@ def reading(root, state, is_running, logs="", now=None):
 
     titled = [{**item, "title": title_of(item)} for item in sessions]
     rows = rows_of(titled, root, is_running, now, lambda item: item["id"] in labels)
+    limits = asked.newest(limits_of(sessions), answer)
+    if not is_installed and not rows and not asked.recent(limits, now):
+        return None
     newest = max(sessions, key=lambda item: item["touched"], default={"model": "", "effort": ""})
     plan = max(sessions, key=lambda item: item["seen"], default={"plan": ""})["plan"]
     return {"model": newest["model"], "effort": newest["effort"], "plan": plan,
-            "limits": asked.newest(limits_of(sessions), answer), "runs": rows}
+            "limits": limits, "runs": rows}
+
+
+def spent(root, state, logs, since):
+    """The tokens of this project's turns since then, by model, of the records the last reading found."""
+    labels = names(logs and os.path.join(root, logs))
+    sessions = [entry["value"] for entry in (state.get("codex") or {}).values()]
+    return spent_since([turn for item in of_project(sessions, root, lambda item: item["id"] in labels) for turn in item["spent"]], since)

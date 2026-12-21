@@ -13,6 +13,8 @@ export const sections: Catalogue['sections'] = {
     `${amount} ${plural(amount, { one: 'фоновий цикл', few: 'фонові цикли', many: 'фонових циклів', other: 'фонового циклу' })}`,
   earlier: (amount: number) => `${amount} раніше`,
   idleTools: (amount: number) => plural(amount, { one: 'Простоює', other: 'Простоюють' }),
+  noLimitsYet: 'Ліміти ще невідомі',
+  askForLimits: '/wavedeck limits запитає їх',
   work: 'Робота',
   claudeAgents: 'Агенти Claude',
   agents: 'Агенти',

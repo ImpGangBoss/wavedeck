@@ -230,7 +230,7 @@ const whose = (kit: Kit, said: string[]) => {
 
 const gaugesOf = ({ left, right }: Columns) => faced([...left, ...right], 'gauge')
 
-/** What the other tools in use have left, under the session's own. */
+/** What the other tools have left, under the session's own. */
 const toolGroups = (kit: Kit): Group[] => {
   const { snap, now } = kit.drawing
   const [codex, gemini] = [snap?.codex ?? null, snap?.gemini ?? null]
@@ -247,7 +247,7 @@ const toolGroups = (kit: Kit): Group[] => {
 }
 
 const idleTools = (kit: Kit) =>
-  faced([idleItem(kit.drawing, GRID)], 'idle').flatMap(item => [
+  faced([idleItem(kit.drawing)], 'idle').flatMap(item => [
     row(kit, item, { label: `${item.face.name}: ${rowText(item.face.tools)}`, air: 0.3 }, named => grow(kit, named(segs(kit, [seg(`${item.face.name}  `, QUIET), ...item.face.tools], { size: 'footnote' })))),
     ...details(kit, [item]),
   ])

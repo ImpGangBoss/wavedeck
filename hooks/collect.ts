@@ -1,4 +1,4 @@
-import type { EngineInterface, Hook, On, TurnStepServerToolUse } from 'claude-code'
+import type { EngineInterface, Hook, On, TurnStepServerToolUse, TurnUsage } from 'claude-code'
 
 import type { AgentCard, Check, LogLine, Loop, Main } from '../types'
 import {
@@ -9,6 +9,7 @@ import {
   EDIT_TOOLS,
   addCard,
   addInput,
+  addSpent,
   adviceLine,
   afterCall,
   afterCompactHooked,
@@ -294,12 +295,13 @@ async function followFill($: EngineInterface): Promise<boolean> {
 }
 
 /** One answered request's input, for the session and the turn; its response also carried the limits as of now. */
-async function noteInput($: EngineInterface, usage: Parameters<typeof inputOf>[0]) {
+async function noteInput($: EngineInterface, usage: TurnUsage) {
   const input = inputOf(usage)
-  const now = await $.clock.now()
+  const [now, { startedAt }] = await Promise.all([$.clock.now(), getTurn($)])
   await updateMain($, stored => {
     const main = normalizeMain(stored)
-    return { ...main, input: addInput(main.input, input) }
+    const since = main.since ?? (startedAt || now)
+    return { ...main, input: addInput(main.input, input), spent: addSpent(main.spent, usage.model, usage), since }
   })
   await updateTurn($, stored => {
     const turn = normalizeTurn(stored)

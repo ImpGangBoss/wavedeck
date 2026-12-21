@@ -55,7 +55,10 @@ export const session: Catalogue['session'] = {
   lastTurnWas: (cost: string | null, took: string, edits: number, errors: number) =>
     `${cost ? `${cost}，` : ''}${took}，${edits} 处编辑，${errors} 个错误`,
   thisSession: '本会话',
-  sessionCost: (cost: string, requests: number) => `${requests} 次请求共 ${cost}`,
+  sessionCost: (cost: string) => `≈${cost}，估算值，Claude 及其代理`,
+  tokensSince: (time: string) => `自 ${time} 起的 token：`,
+  spentTokens: (sent: string, wrote: string, cached: string | null) => `输入 ${sent}，输出 ${wrote}${cached ? `，缓存 ${cached}` : ''}`,
+  together: '合计',
   fromCache: '缓存命中',
   cacheShare: (session: string, lastTurn: string | null) =>
     `本会话输入的 ${session}${lastTurn ? `，上一轮 ${lastTurn}` : ''}`,

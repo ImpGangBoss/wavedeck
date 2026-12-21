@@ -106,8 +106,11 @@ def collect(options):
     def runs(name):
         return any(program[0].lower().startswith(name) for program in programs)
 
-    of_codex = where and pc.attempt(codex.reading, where["root"], state, runs("codex"), options.codex_logs)
-    of_gemini = where and pc.attempt(gemini.reading, where["root"], runs("agy"))
+    of_codex = where and pc.attempt(codex.reading, where["root"], state, runs("codex"), options.codex_logs, None,
+                                   pc.attempt(pc.is_installed, state, "codex"))
+    of_gemini = where and pc.attempt(gemini.reading, where["root"], runs("agy"), None, pc.attempt(pc.is_installed, state, "agy"))
+    spent = {"codex": pc.attempt(codex.spent, where["root"], state, options.codex_logs, options.since) or [],
+             "gemini": pc.attempt(gemini.spent, where["root"], state, options.since) or []} if where and options.since else None
     pc.save_state(state)
     ram, commit = memory.get("ram"), memory.get("commit")
     tight = bool(commit) and commit[0] / commit[1] >= 0.85
@@ -124,19 +127,23 @@ def collect(options):
         "unity": editor,
         "codex": of_codex,
         "gemini": of_gemini,
+        "spent": spent,
         "error": None,
     }
 
 
 def options_of(arguments):
-    """`--unity` and `--codex-logs DIR` (or `--codex-logs=DIR`). By hand, as argparse alone costs ~8 ms of a reading every 3 s."""
-    options = SimpleNamespace(unity=False, codex_logs="")
+    """`--unity`, `--codex-logs DIR` (or `--codex-logs=DIR`) and `--since MS`, from when on tokens are counted. By hand, as argparse
+    alone costs ~8 ms of a reading every 3 s."""
+    options = SimpleNamespace(unity=False, codex_logs="", since=0)
     items = iter(arguments)
     for item in items:
         if item == "--unity":
             options.unity = True
         elif item == "--codex-logs":
             options.codex_logs = next(items, "")
+        elif item == "--since":
+            options.since = int(next(items, "0")) // 1000
         elif item.startswith("--codex-logs="):
             options.codex_logs = item.split("=", 1)[1]
     return options
@@ -148,7 +155,7 @@ def main():
         out = collect(options)
     except Exception as error:
         out = {"ram": None, "commit": None, "cpu": None, "threads": os.cpu_count() or 0, "gpu": None, "disks": [], "top": [],
-               "place": None, "unity": None, "codex": None, "gemini": None, "error": f"{type(error).__name__}: {error}"}
+               "place": None, "unity": None, "codex": None, "gemini": None, "spent": None, "error": f"{type(error).__name__}: {error}"}
     print(json.dumps(out))
 
 

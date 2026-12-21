@@ -246,7 +246,7 @@ test('a press opens the details of its row alone, right under it, and a second p
   seat(on, DECK, SNAP)
   const at = pane(83)
   const rows: [key: string, card: string, words: string][] = [
-    ['context', 'session', '102k'], ['git', 'session', 'src/lamp.py'], ['cost', 'session', '214'], ['job-a', 'agents', 'general-purpose'], ['RAM', 'computer', 'Blender'],
+    ['context', 'session', '102k'], ['git', 'session', 'src/lamp.py'], ['cost', 'session', 'an estimate'], ['job-a', 'agents', 'general-purpose'], ['RAM', 'computer', 'Blender'],
   ]
   const before = await drawn($, at)
   expect(keyed(before, 'more-')).toEqual([])
@@ -554,18 +554,24 @@ test('the button of a row is its whole zone: as much room at both ends, inside t
   expect(checked).toBe(16)
 })
 
-test('a tool that does nothing leaves the cards but for its place in one quiet row, and its alert stays', async ($: any, on: any) => {
+test('a tool that does nothing keeps its limits on the cards, without its old runs, and its alert stays', async ($: any, on: any) => {
   const { mine } = seat(on, DECK, SNAP)
-  const at = pane(66)
   const idle = { ...SNAP.codex, limits: [{ ...SNAP.codex.limits[0], pct: 93 }, SNAP.codex.limits[1]], runs: [run('old', 'harbour-review-0', { status: 'done', endedAt: NOW - 11 * MIN })] }
   mine.snap = { shape: 'snap-5', value: { ...SNAP, codex: idle } }
-  const nodes = await drawn($, at)
-  expect(keyed(cardOf(nodes, 'session'), 'row-codex')).toEqual([])
+  const nodes = await drawn($, pane(66))
+  expect(keyed(cardOf(nodes, 'session'), 'row-codex').length).toBeGreaterThan(0)
   expect(saying(nodes)).not.toContain('harbour-review-0')
-  expect(wordsOf(nodes.find(node => node.props.key === 'row-idle-tools'))).toContain('Codex 93%')
+  expect(nodes.find(node => node.props.key === 'row-idle-tools')).toBeUndefined()
   expect(wordsOf(nodes.find(node => node.props.key === 'card-alerts'))).toContain('Codex 5 hours')
-  const details = wordsOf((await pressed($, at, 'idle-tools')).find(node => node.props.key === 'more-idle-tools'))
-  for (const said of ['Codex 5 hours', 'Codex 7 days', '26%']) expect(details).toContain(said)
+})
+
+test('a tool that is installed but has told no limits has its place in one quiet row', async ($: any, on: any) => {
+  const { mine } = seat(on, DECK, SNAP)
+  const at = pane(66)
+  mine.snap = { shape: 'snap-5', value: { ...SNAP, codex: { ...SNAP.codex, limits: [], runs: [] } } }
+  const nodes = await drawn($, at)
+  expect(wordsOf(nodes.find(node => node.props.key === 'row-idle-tools'))).toContain('Codex')
+  expect(wordsOf((await pressed($, at, 'idle-tools')).find(node => node.props.key === 'more-idle-tools'))).toContain('/wavedeck limits')
 })
 
 test("Claude's limits say whose they are only beside the limits of another tool", async ($: any, on: any) => {

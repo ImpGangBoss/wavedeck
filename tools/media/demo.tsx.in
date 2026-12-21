@@ -25,7 +25,7 @@ const AGENTS: [id: string, name: string, to: number, tokens: number][] = [
   ['b', 'Checkout copy', 6.0, 84_000],
   ['c', 'Price rounding, every currency', 6.9, 121_000],
 ]
-/** Codex reviews beside the agents: until then it stands in the row of what is idle. */
+/** Codex reviews beside the agents: until then only its limits are there. */
 const REVIEW = { from: 2.7, to: 6.4, title: 'Review the rounding' }
 const DEMO_LOG: [number, string, string, string?][] = [
   ...['Payment docs', 'Checkout copy', 'Price rounding'].map((who): [number, string, string] => [AT.agents, who, 'spawned · general-purpose']),

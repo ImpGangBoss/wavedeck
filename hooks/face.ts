@@ -80,7 +80,7 @@ export type TestFace = { kind: 'test'; name: string; passed: number; failed: num
 
 export type DisksFace = { kind: 'disks'; name: string; disks: { letter: string; free: string; ink: Ink }[] }
 
-/** The other tools that do nothing now, each with how much of its fullest limit is used. */
+/** The other tools that are here, but have neither a limit nor work to show. */
 export type IdleFace = { kind: 'idle'; name: string; tools: Row }
 
 /** What the main thread does, for the pill and the words beside it. */

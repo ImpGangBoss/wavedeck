@@ -14,6 +14,7 @@ import type {
   Moment,
   PastTurn,
   Receipt,
+  Spent,
   Tally,
   ToolNote,
   Turn,
@@ -30,6 +31,8 @@ export const DEFAULT_MAIN: Main = {
   speed: null,
   waiting: null,
   input: NO_INPUT,
+  spent: [],
+  since: null,
 }
 export const DEFAULT_USAGE: Usage = {
   pct: null,
@@ -111,7 +114,7 @@ export const normalizeUsage = (stored: unknown): Usage => {
 
 export const normalizeMain = (stored: unknown): Main => {
   const main = normalize(DEFAULT_MAIN, stored)
-  return { ...main, input: normalize(NO_INPUT, main.input), waiting: isObject(main.waiting) ? main.waiting : null }
+  return { ...main, input: normalize(NO_INPUT, main.input), spent: listOf(main.spent), waiting: isObject(main.waiting) ? main.waiting : null }
 }
 
 export const normalizeTurn = (stored: unknown): Turn => {
@@ -491,6 +494,14 @@ export const addInput = (total: Input, more: Input): Input => ({
 })
 
 export const inputTotal = (input: Input) => input.read + input.written + input.fresh
+
+/** The tokens by model with one more answered request. */
+export const addSpent = (spent: Spent[], model: string, usage: StepUsage): Spent[] => {
+  const input = inputOf(usage)
+  const known = spent.find(one => one.model === model) ?? { model, sent: 0, cached: 0, out: 0 }
+  const sum = { model, sent: known.sent + inputTotal(input), cached: known.cached + input.read, out: known.out + (usage?.output_tokens ?? 0) }
+  return [...spent.filter(one => one.model !== model), sum]
+}
 
 /** The percent of input read from the cache, the part a request is billed least for; null before any input. */
 export const cacheShare = (input: Input): number | null => {

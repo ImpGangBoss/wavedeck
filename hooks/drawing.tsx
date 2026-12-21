@@ -36,9 +36,9 @@ export type Drawing = {
   elements: Elements
   env: Env
   deck: Deck
-  /** What is on the pane: another tool only while it is in use. */
+  /** What is on the pane: another tool with its limits and the runs of the last minutes, null while it has neither. */
   snap: Snap | null
-  /** All that was read: an alert speaks for a tool that is off the pane too. */
+  /** All that was read, with a tool that is here but has nothing to show yet. */
   read: Snap | null
   unfolded: string | null
   now: number

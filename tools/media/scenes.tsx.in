@@ -164,7 +164,7 @@ const GPU_LOAD = Array.from({ length: 200 }, (_, i) => {
   const preview = i > 125 ? 16 * (1 - Math.cos((i - 125) / 8)) : 0
   return Math.round(Math.min(96, 9 + shaders + preview + 4 * Math.sin(i / 2.7) + 3 * Math.sin(i / 6.1)))
 })
-/** Gemini has not run for a while: the row of what is idle holds it. */
+/** Gemini has not run for a while: its limits stay. */
 const GEMINI_IDLE = { limits: [{ pct: 12, resetsAt: NOW + 90 * 60 * MIN, minutes: 10_080, at: NOW }], runs: [] }
 const DEMO_SNAP = reading(52, {
   gemini: GEMINI_IDLE,

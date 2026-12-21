@@ -16,7 +16,13 @@ export type Main = {
   waiting: { on: string; since: number } | null
   /** The input tokens of every request of this session, main loop and agents, by how the prompt cache served them. */
   input: Input
+  /** The tokens of the same requests by the model that answered, and when the first of them was asked; null before it. */
+  spent: Spent[]
+  since: number | null
 }
+
+/** Tokens of one model: all its input, the part of it the cache served, and what it wrote. */
+export type Spent = { model: string; sent: number; cached: number; out: number }
 
 /** The person's switches on the pane's frame: whether the waits are told by a notification and by a chime. Kept across sessions. */
 export type Switches = { notifications: boolean; sound: boolean }
@@ -231,10 +237,12 @@ export type Snap = {
   } | null
   /** Null where the folder is no Unity project. */
   unity: Unity | null
-  /** Null where Codex has no sessions of the last days. */
+  /** Null where Codex is not installed and has told nothing in the last days. */
   codex: Codex | null
-  /** Null where Antigravity CLI has not run in this project in the last hour and its limits are not known. */
+  /** Null where Antigravity CLI is not installed, has not run in this project in the last hour and its limits are not known. */
   gemini: Gemini | null
+  /** What the other tools spent in this project since `Main.since`, by model; null or absent before that. */
+  spent?: { codex: Spent[]; gemini: Spent[] } | null
   error: string | null
 }
 

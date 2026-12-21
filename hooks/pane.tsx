@@ -1,6 +1,6 @@
 import type { EngineInterface } from 'claude-code'
 
-import type { OutsideRun } from '../types'
+import type { Codex, Gemini } from '../types'
 
 import { cardsPane } from './cards/pane'
 import { agentsShown, jobOfCard, jobsOfRuns, runsInUse, tableOf, workOf } from './agents'
@@ -170,11 +170,12 @@ async function drawingOf($: EngineInterface, render: Render, surfaceElements: El
   ])
   const { shown, hidden } = agentsShown(deck.agents)
   const jobs = shown.map(card => jobOfCard(card, inputTotal(deck.main.input)))
-  const inUse = <T extends { runs: OutsideRun[] }>(tool: T | null | undefined): T | null => {
+  // A tool keeps its limits on the pane while it does nothing; only its old runs go.
+  const withRunsInUse = <T extends Codex | Gemini>(tool: T | null): T | null => {
     const runs = runsInUse(tool?.runs ?? [], now)
-    return tool && runs.length > 0 ? { ...tool, runs } : null
+    return tool && (runs.length > 0 || tool.limits.length > 0) ? { ...tool, runs } : null
   }
-  const snap = read && { ...read, codex: inUse(read.codex), gemini: inUse(read.gemini) }
+  const snap = read && { ...read, codex: withRunsInUse(read.codex), gemini: withRunsInUse(read.gemini) }
   const codexJobs = jobsOfRuns(snap?.codex?.runs ?? [], 'Codex')
   const geminiJobs = jobsOfRuns(snap?.gemini?.runs ?? [], 'Gemini')
   const unityRun = snap?.unity?.test ?? null

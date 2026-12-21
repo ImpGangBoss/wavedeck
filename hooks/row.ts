@@ -192,6 +192,9 @@ export const size = (bytes: number) => gigabytes(bytes / BYTES_PER_GB).replace(/
 export const tokens = (amount: number) =>
   amount >= 1e6 ? `${(amount / 1e6).toFixed(1).replace('.0', '')}M` : `${Math.round(amount / 1000)}k`
 
+/** Tokens to the last one where there are few. */
+export const amountOf = (count: number) => (count < 1000 ? String(count) : tokens(count))
+
 export const usd = (amount: number) => `$${amount.toFixed(2)}`
 
 const two = (value: number) => String(value).padStart(2, '0')

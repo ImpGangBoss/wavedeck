@@ -12,6 +12,8 @@ export const sections: Catalogue['sections'] = {
   loops: (amount: number) => `${amount} ${plural(amount, { other: '个后台循环' })}`,
   earlier: (amount: number) => `更早 ${amount} 个`,
   idleTools: (_amount: number): string => '空闲',
+  noLimitsYet: '限额未知',
+  askForLimits: '/wavedeck limits 可查询',
   work: '任务',
   claudeAgents: 'Claude 代理',
   agents: '代理',

@@ -1,13 +1,14 @@
-import type { Snap, Trend } from '../types'
+import type { Snap, Spent, Trend } from '../types'
 import type { Deck } from './deck'
 import type { StatusFace } from './face'
-import { TEXT, QUIET, CLAUDE, GOOD, ICON, COLORS } from './look'
+import { TEXT, LABEL, QUIET, CLAUDE, GOOD, ICON, COLORS } from './look'
 import { budget, pairOf } from './bars'
 import type { Grid } from './grid'
 import { cacheShare, contextFill, waitWords } from './core'
-import { agoWord, HOUR, isTooEarlyForPace, lastsFor, limitLabel, limitMore, limitName, limitNow, passed, recentFact, resets, SPEND } from './limits'
+import { agoWord, HOUR, isTooEarlyForPace, lastsFor, limitLabel, limitMore, limitName, limitNow, otherModels, passed, recentFact, resets, SPEND } from './limits'
 import { clock, sign } from './live'
 import {
+  amountOf,
   cut,
   dotted,
   fact,
@@ -17,6 +18,7 @@ import {
   LEAD_WIDTH,
   lengthOf,
   moreOf,
+  padTo,
   present,
   RED_FROM,
   rowsOrNull,
@@ -295,8 +297,41 @@ const modelFacts = (deck: Deck): Row[] => {
   return [fact(words.model, `${modelName(model)}${effort ? ` · ${effort}` : ''}`), ...firstToken]
 }
 
-/** What the session cost, in one figure: the requests, the last turn, the cache and the model are its details. */
-const costItem = (deck: Deck, room: number, now: number): Item | null => {
+const SPENT_NAME_WIDTH = 14
+
+const sumOf = (models: Spent[]): Omit<Spent, 'model'> =>
+  models.reduce((sum, { sent, cached, out }) => ({ sent: sum.sent + sent, cached: sum.cached + cached, out: sum.out + out }), { sent: 0, cached: 0, out: 0 })
+
+const spentWord = ({ sent, cached, out }: Omit<Spent, 'model'>) =>
+  tr().session.spentTokens(amountOf(sent), amountOf(out), sent > 0 ? `${Math.round((cached * 100) / sent)}%` : null)
+
+/** What each tool spent, and each of its models where it had several: Claude tells it by request, Codex and agy in their own records. */
+const spentFacts = (deck: Deck, snap: Snap | null): (Row | string)[] => {
+  const { spent, since } = deck.main
+  if (since === null) return []
+  const words = tr().session
+  const { codex = [], gemini = [] } = snap?.spent ?? {}
+  const isOwn = ({ model }: Spent) => /^gemini/i.test(model)
+  const tools = [
+    { tool: 'Claude', models: spent },
+    { tool: 'Codex', models: codex },
+    { tool: 'Gemini', models: gemini.filter(isOwn) },
+    { tool: otherModels(), models: gemini.filter(one => !isOwn(one)) },
+  ]
+    .map(({ tool, models }) => ({ tool, models: models.filter(({ sent, out }) => sent + out > 0).sort((a, b) => b.sent - a.sent) }))
+    .filter(({ models }) => models.length > 0)
+  const lines = tools.flatMap(({ tool, models }) => [
+    { name: tool, value: [spentWord(sumOf(models)), ...(models.length === 1 ? models.map(({ model }) => modelName(model)) : [])].join(' · '), ink: TEXT },
+    ...(models.length > 1 ? models.map(one => ({ name: `· ${modelName(one.model)}`, value: spentWord(one), ink: LABEL })) : []),
+  ])
+  if (lines.length === 0) return []
+  if (tools.length > 1) lines.push({ name: words.together, value: spentWord(sumOf(tools.flatMap(({ models }) => models))), ink: TEXT })
+  const width = Math.max(SPENT_NAME_WIDTH, ...lines.map(({ name }) => widthOf(name) + 1))
+  return [words.tokensSince(hhmm(since)), ...lines.map(({ name, value, ink }): Row => [seg(padTo(name, width), QUIET), seg(value, ink)])]
+}
+
+/** What Claude cost in this session, in one figure: the last turn, the tokens of every tool, the cache and the model are its details. */
+const costItem = (deck: Deck, snap: Snap | null, room: number, now: number): Item | null => {
   const { costUsd } = deck.usage
   const words = tr().session
   if (costUsd === null && deck.main.steps === 0) return null
@@ -309,11 +344,11 @@ const costItem = (deck: Deck, room: number, now: number): Item | null => {
     .slice(last ? -EARLIER_TURNS - 1 : -EARLIER_TURNS, last ? -1 : undefined)
     .reverse()
     .map(turn => fact(hhmm(turn.endedAt), lastTurnWord(turn)))
-  const session = deck.main.steps > 0 ? [fact(words.thisSession, words.sessionCost(usd(costUsd ?? 0), deck.main.steps))] : []
+  const session = costUsd !== null ? [fact(words.thisSession, words.sessionCost(usd(costUsd)))] : []
   return {
     key: 'cost',
     row,
-    more: moreOf(row, room + LEAD_WIDTH, [...session, ...lastTurn, ...earlier, ...cacheFacts(deck, now), ...modelFacts(deck)]),
+    more: moreOf(row, room + LEAD_WIDTH, [...session, ...lastTurn, ...earlier, ...spentFacts(deck, snap), ...cacheFacts(deck, now), ...modelFacts(deck)]),
     face: { kind: 'fact', icon: 'cost', name: words.cost, value },
   }
 }
@@ -368,7 +403,7 @@ export const sessionRows = (deck: Deck, snap: Snap | null, now: number, grid: Gr
     limitItem(deck, grid, now, '5 hours', 5 * HOUR),
     limitItem(deck, grid, now, '7 days', 168 * HOUR),
     limitItem(deck, grid, now, SPEND, 0),
-    costItem(deck, grid.half - LEAD_WIDTH, now),
+    costItem(deck, snap, grid.half - LEAD_WIDTH, now),
   ]),
   right: present(placeItems(snap, grid, isShort)),
 })

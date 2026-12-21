@@ -1327,23 +1327,38 @@ test('an old limit of Codex steps back: no forecast, a quiet bar, its age in hou
 
 const weekOf = (pct: number) => ({ pct, resetsAt: NOW + 4 * 1440 * MIN, minutes: 10_080, at: NOW - 30 * MIN })
 
-test('a tool that has not run is one quiet row with its fullest limit, opens to all of them, and still warns from 90%', async ($, on) => {
+test('a tool that has not run keeps its limits on the pane, without its old runs, and still warns from 90%', async ($, on) => {
   const limits = [weekOf(91), { ...weekOf(40), minutes: 300, resetsAt: NOW + 60 * MIN }]
-  seat(on, { ...DECK, agents: [] }, reading(25, { codex: null, gemini: { limits, runs: [] } }))
+  const old = run('old', 'harbour-review-0', { status: 'done', startedAt: NOW - 30 * MIN, endedAt: NOW - 11 * MIN })
+  seat(on, { ...DECK, agents: [] }, reading(25, { codex: { ...CODEX, runs: [old] }, gemini: { limits, runs: [] } }))
   for (const columns of [24, 47, 83, 160]) {
     const ui = await $.ui.mount(pane(columns))
-    const row = await ui.find({ type: 'Button', key: 'idle-tools' })
-    expect([columns, row !== undefined, await has(ui, /^91%$/)]).toEqual([columns, true, true])
-    expect([columns, await ui.find({ type: 'Button', key: 'gemini-10080' })]).toEqual([columns, undefined])
-    await expectAll(ui, [/last \d+ min/], false)
+    for (const key of ['codex-300', 'codex-10080', 'gemini-300', 'gemini-10080']) {
+      expect([columns, key, (await ui.find({ type: 'Button', key })) !== undefined]).toEqual([columns, key, true])
+    }
+    expect([columns, await ui.find({ type: 'Button', key: 'idle-tools' })]).toEqual([columns, undefined])
+    await expectAll(ui, [/last \d+ min/, /harbour-review-0/], false)
+    await ui.unmount()
+  }
+  const ui = await $.ui.mount(pane(83))
+  await expectAll(ui, [/Gemini 7 days/])
+  await ui.unmount()
+})
+
+test('a tool that is installed but has told no limits is one quiet row, which says how to get them', async ($, on) => {
+  const nothing = { limits: [], runs: [] }
+  seat(on, { ...DECK, agents: [] }, reading(25, { codex: { ...CODEX, ...nothing }, gemini: { ...GEMINI, ...nothing } }))
+  for (const columns of [24, 47, 83, 160]) {
+    const ui = await $.ui.mount(pane(columns))
+    expect([columns, (await ui.find({ type: 'Button', key: 'idle-tools' })) !== undefined, await has(ui, /Codex · Gemini/)]).toEqual([columns, true, true])
     await ui.unmount()
   }
   let ui = await $.ui.mount(pane(83))
-  await expectAll(ui, [/Gemini 7 days/, /Idle/])
+  await expectAll(ui, [/Idle/])
   await ui.press({ key: 'idle-tools' })
   await ui.unmount()
   ui = await $.ui.mount(pane(83))
-  expect(await unfolds(ui, 'idle-tools', /Gemini 5 hours/)).toBe(true)
+  expect(await unfolds(ui, 'idle-tools', /wavedeck limits/)).toBe(true)
   await ui.unmount()
 })
 
@@ -1786,6 +1801,32 @@ test("the cost's details say how much of the input the cache served and whether 
     saidAll(card.more()).includes("25% of the session's input tokens"),
     saidAll(jobOfCard(agent('a', 'Keeper A') as never, 0).more()).includes('Share'),
   ]).toEqual([true, true, true, true, false])
+})
+
+test("the cost says that it is Claude's and an estimate; the tokens stand by tool and by model, with their sum", () => {
+  const spent = [{ model: 'claude-haiku-5-5', sent: 1000, cached: 0, out: 500 }, { model: 'claude-opus-5-5', sent: 9000, cached: 9000, out: 1500 }]
+  const deck = deckOf({ ...DECK, main: { ...(DECK.main as object), spent, since: NOW } } as never)
+  const outside = {
+    codex: [{ model: 'gpt-6.1-sol', sent: 40_000, cached: 20_000, out: 2000 }],
+    gemini: [{ model: 'gemini-helium-high', sent: 50_000, cached: 0, out: 800 }, { model: 'claude-sonnet-5-5', sent: 0, cached: 0, out: 0 }],
+  }
+  const linesOf = (snap: unknown) => {
+    const cost = sessionRows(deck, snap as never, NOW, gridOf(120)).left.find(item => item.key === 'cost')
+    return (cost?.more?.() ?? []).map(line => saidAll([line]).replace(/\s+/g, ' ').trim())
+  }
+  const all = linesOf(reading(25, { spent: outside }))
+  const from = all.indexOf(`Tokens since ${hhmm(NOW)}:`)
+  expect(all[0]).toBe('This session ≈$12.30, an estimate, Claude with its agents')
+  expect(all.slice(from + 1, from + 7)).toEqual([
+    'Claude 10k in, 2k out, 90% cached',
+    '· Opus 5.5 9k in, 2k out, 100% cached',
+    '· Haiku 5.5 1k in, 500 out, 0% cached',
+    'Codex 40k in, 2k out, 50% cached · gpt-6.1-sol',
+    'Gemini 50k in, 800 out, 0% cached · gemini-helium-high',
+    'Together 100k in, 5k out, 29% cached',
+  ])
+  expect(linesOf(null).includes('Together')).toBe(false)
+  expect(linesOf(null).filter(line => /Codex|Gemini|Together/.test(line))).toEqual([])
 })
 
 test('the frame has a switch for notifications and one for sound; a press flips one and the frame says it is off', async ($, on) => {

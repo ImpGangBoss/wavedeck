@@ -3,7 +3,6 @@ so this runs only when the person says so. Prints {tool: its limits, null where 
 import json
 import os
 import queue
-import shutil
 import signal
 import subprocess
 import sys
@@ -15,21 +14,9 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import agy_limits  # noqa: E402
 import asked  # noqa: E402
 import computer as pc  # noqa: E402
+from computer import found  # noqa: E402
 
 WAIT_SECONDS = 25
-
-
-def found(name):
-    """A program installed while the editor was open is in the person's PATH, but not yet in the editor's."""
-    path = os.environ.get("PATH", "")
-    if pc.WINDOWS:
-        import winreg
-        try:
-            with winreg.OpenKey(winreg.HKEY_CURRENT_USER, "Environment") as key:
-                path += os.pathsep + os.path.expandvars(winreg.QueryValueEx(key, "Path")[0])
-        except OSError:
-            pass
-    return shutil.which(name, path=path)
 
 
 class Started:

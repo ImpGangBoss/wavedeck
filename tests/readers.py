@@ -22,7 +22,7 @@ import gemini  # noqa: E402
 import runs  # noqa: E402
 import unity  # noqa: E402
 
-KEYS = {"ram", "commit", "cpu", "threads", "gpu", "disks", "top", "place", "unity", "codex", "gemini", "error"}
+KEYS = {"ram", "commit", "cpu", "threads", "gpu", "disks", "top", "place", "unity", "codex", "gemini", "spent", "error"}
 PLACE_KEYS = {"root", "folder", "branch", "lastCommit", "changed", "new", "files", "ahead", "behind", "upstream", "toPush"}
 
 MEMINFO = """MemTotal:       16384000 kB
@@ -173,6 +173,22 @@ class UnityReading(unittest.TestCase):
         self.assertFalse(unity.is_unity(child.pid))
 
 
+class Installed(unittest.TestCase):
+    def test_a_program_is_found_in_the_path_and_looked_for_once_a_minute(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            was = os.environ["PATH"]
+            self.addCleanup(os.environ.__setitem__, "PATH", was)
+            os.environ["PATH"] = tmp + os.pathsep + was
+            path = os.path.join(tmp, "wavedeck-probe" + (".cmd" if os.name == "nt" else ""))
+            state = {}
+            self.assertFalse(computer.is_installed(state, "wavedeck-probe"))
+            open(path, "w").close()
+            os.chmod(path, 0o755)
+            self.assertFalse(computer.is_installed(state, "wavedeck-probe"))
+            self.assertTrue(computer.is_installed(state, "wavedeck-probe", keep=0))
+            self.assertTrue(computer.is_installed(state, "wavedeck-probe"))
+
+
 class CodexReading(unittest.TestCase):
     def test_no_codex_home_gives_none(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -182,6 +198,62 @@ class CodexReading(unittest.TestCase):
             done = run(["-c", code, HOOKS, tmp], env=env)
         self.assertEqual((done.returncode, done.stdout.strip()), (0, "None {}"), done.stderr)
 
+
+    def test_installed_codex_that_has_never_run_is_there_without_limits(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            for owner, name, value in ((codex, "HOME", os.path.join(tmp, "none")), (asked, "KEPT", os.path.join(tmp, "asked.json"))):
+                self.addCleanup(setattr, owner, name, getattr(owner, name))
+                setattr(owner, name, value)
+            got = codex.reading(tmp, {}, False, is_installed=True)
+            self.assertEqual((got["limits"], got["runs"]), ([], []))
+            self.assertIsNone(codex.reading(tmp, {}, False, is_installed=False))
+
+    def test_limits_of_a_codex_that_was_removed_stay_for_a_week(self):
+        now = 1_797_000_000
+        with tempfile.TemporaryDirectory() as tmp:
+            self.addCleanup(setattr, asked, "KEPT", asked.KEPT)
+            asked.KEPT = os.path.join(tmp, "asked.json")
+            self.addCleanup(setattr, codex, "HOME", codex.HOME)
+            codex.HOME = tmp
+            folder = os.path.join(tmp, "sessions", "2026", "12", "11")
+            os.makedirs(folder)
+            meta = {"type": "session_meta", "payload": {"id": "a", "timestamp": "2026-12-11T10:00:00Z", "cwd": tmp}}
+            record = os.path.join(folder, "a.jsonl")
+            with open(record, "w", encoding="utf-8") as file:
+                file.write(json.dumps(meta) + "\n" + codex_line("token_count", at=now, info={}, rate_limits={
+                    "primary": {"used_percent": 40, "resets_at": now + 60, "window_minutes": 300}}))
+            os.utime(record, (now, now))
+
+            def shown(later, is_installed):
+                got = codex.reading(tmp, {}, False, now=now + later, is_installed=is_installed)
+                return got and [limit["pct"] for limit in got["limits"]]
+            day = 86_400
+            self.assertEqual([shown(6 * day, False), shown(8 * day, False), shown(8 * day, True)], [[40], None, [40]])
+
+    def test_tokens_of_codex_are_those_of_the_turns_since_the_session_began_by_model(self):
+        def count(sent, cached, out, last):
+            return codex_line("token_count", info={"total_token_usage": {"input_tokens": sent, "cached_input_tokens": cached, "output_tokens": out},
+                                                   "last_token_usage": dict(zip(codex.TOKEN_KEYS, last))})
+
+        def turn(model):
+            return json.dumps({"type": "turn_context", "timestamp": "2026-12-11T10:00:00Z", "payload": {"model": model}}, separators=(",", ":")) + "\n"
+        with tempfile.TemporaryDirectory() as tmp:
+            path = os.path.join(tmp, "a.jsonl")
+            meta = {"type": "session_meta", "payload": {"id": "a", "timestamp": "2026-12-11T10:00:00Z", "cwd": tmp}}
+            with open(path, "w", encoding="utf-8") as file:
+                # 1000 tokens were spent before this record began; the same count told twice is spent once.
+                file.write(json.dumps(meta) + "\n" + codex_line("task_started", started_at=100) + turn("old")
+                           + count(1100, 1000, 10, (100, 0, 10)) * 2 + codex_line("task_started", started_at=200) + turn("new") + count(1400, 1200, 15, (300, 200, 5)))
+            first = codex.session(path)
+            with open(path, "a", encoding="utf-8") as file:
+                file.write(count(1900, 1600, 35, (500, 400, 20)))
+            both = codex.session(path, first)
+            self.assertEqual(first["value"]["spent"], [[100, "old", 100, 0, 10], [200, "new", 300, 200, 5]])
+            state = {"codex": {path: both}}
+            new = {"model": "new", "sent": 800, "cached": 600, "out": 25}
+            self.assertEqual(codex.spent(tmp, state, "", 150), [new])
+            self.assertEqual(codex.spent(tmp, state, "", 50), [{"model": "old", "sent": 100, "cached": 0, "out": 10}, new])
+            self.assertEqual(codex.spent(os.path.join(tmp, "other"), state, "", 50), [])
 
     def test_a_launchers_logs_give_runs_their_names(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -549,6 +621,24 @@ class GeminiReading(unittest.TestCase):
         self.assertEqual(([limit["pct"] for limit in got["limits"]], got["runs"]), ([50], []))
         self.assertIsNone(gemini.reading(self.root, False, now=self.NOW + 7 * 86_400))
 
+    def test_tokens_of_agy_are_those_of_the_turns_since_the_session_began_read_on_where_they_grow(self):
+        self.talk("a", [self.asked(self.NOW - 900, "Old"), self.reply(self.NOW - 890), self.asked(self.NOW - 60, "New"), self.reply(self.NOW - 50)])
+        self.talk("b", [self.asked(self.NOW - 60, "Elsewhere"), self.reply(self.NOW - 50)], folder=self.root + "-2")
+        state = {}
+        one = {"model": "gemini-helium-high", "sent": 150, "cached": 50, "out": 5}
+        self.assertEqual(gemini.spent(self.root, state, self.NOW - 100), [one])
+        self.assertEqual(gemini.spent(self.root, state, self.NOW - 1000), [{**one, "sent": 300, "cached": 100, "out": 10}])
+        self.assertNotIn("New", json.dumps(state))
+        with open(gemini.transcript_of("a"), "a", encoding="utf-8") as file:
+            file.write(json.dumps(self.reply(self.NOW - 40)) + "\n" + json.dumps(self.reply(self.NOW - 30)))  # the last is still being written
+        os.utime(gemini.transcript_of("a"), (self.NOW, self.NOW))
+        self.assertEqual(gemini.spent(self.root, state, self.NOW - 100), [{**one, "sent": 300, "cached": 100, "out": 10}])
+        self.assertEqual(gemini.spent(self.root, state, self.NOW + 1), [])
+
+    def test_installed_agy_is_there_without_limits_and_runs(self):
+        self.assertIsNone(gemini.reading(self.root, False, now=self.NOW))
+        self.assertEqual(gemini.reading(self.root, False, now=self.NOW, is_installed=True), {"plan": "", "limits": [], "runs": []})
+
     def test_the_limits_reported_last_are_shown_asked_for_or_not(self):
         def shown():
             return gemini.reading(self.root, False, now=self.NOW)["limits"][0]["pct"]
@@ -623,8 +713,10 @@ class WholeScript(unittest.TestCase):
         self.assertEqual((got.unity, got.codex_logs), (True, "Logs/Codex"))
         got = machine.options_of(["--codex-logs=a b"])
         self.assertEqual((got.unity, got.codex_logs), (False, "a b"))
+        got = machine.options_of(["--since", "1797000000999"])
+        self.assertEqual(got.since, 1_797_000_000)
         got = machine.options_of([])
-        self.assertEqual((got.unity, got.codex_logs), (False, ""))
+        self.assertEqual((got.unity, got.codex_logs, got.since), (False, "", 0))
 
     def test_the_card_is_read_once_while_its_reading_is_fresh(self):
         import machine
