@@ -1,5 +1,20 @@
 # Changelog
 
+## 0.18.0
+
+Limits are read at a glance in the terminal, and a narrow pane loses nothing that matters.
+
+- **Bars in place of squares.** What is used is a bar that brightens to its end; a white stroke marks where an even pace would be by now, and the tinted part before it is what you can still use without going faster. The rings and bars of the desktop app show the same.
+- **Yellow from 75%, red from 90%,** whatever the pace, in the terminal and on the cards. The warning sign is for a limit that will not last until its reset, or is red: yellow without it is high, but lasts.
+- **How long a limit lasts stands beside its reset,** `≈51 min left → 19:40`, and other limits say in how long they reset where there is room.
+- **What each agent does right now** stands after its name, for Claude, Codex and Gemini. A long path is cut from the left, so its file stays.
+- **What the running turn has cost so far,** beside the cost of the session.
+- **When the context will be compacted** at this pace, in its row, once less than 90 minutes are left.
+- **The font is checked in Windows Terminal.** With `icons` on `nerd` and a font that has no such icons every sign was the same box; Wavedeck now reads the font's name in the terminal's settings and shows plain signs instead.
+- **A narrow pane keeps what matters.** In the terminal the heading still says who waits for whom at 24 columns, and what asks you or was denied is never cut. In the desktop app a failed test comes before the passed ones, the gauges are bars as wide as the card, and the names of agents have more room.
+- **Calmer charts.** The tall charts of the processor and the graphics card brighten with their height instead of being solid blocks, and headings fade into the frame.
+- **A yellow limit of Codex or Gemini shows above the prompt too;** it did from 90% only.
+
 ## 0.17.1
 
 - **Codex and Gemini stay on the pane while they do nothing.** Their limits stand beside Claude's all the time, not only while one of them works and for 10 minutes after; only their runs leave the list then.
