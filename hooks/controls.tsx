@@ -15,7 +15,7 @@ const SWITCHES = (): Switch[] => [
 type Form = 'words' | 'signs' | 'named'
 type Fit = Form | 'none'
 
-/** A switch says what it is and, when off, that it is: `✉ notify`, `♪ sound off`. */
+/** A switch says what it is and, when off, that it is: `⊙ notify`, `♪ sound off`. */
 const switchText = (item: Switch, isOn: boolean, form: Form) => {
   const sign = isOn ? item.on : item.off
   const words = isOn ? item.word : tr().frame.off(item.word)

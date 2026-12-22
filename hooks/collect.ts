@@ -476,7 +476,7 @@ async function adoptHandback($: EngineInterface, cfg: Config, agentId: string | 
 /** The log keeps what is worth a glance: refusals, errors and edits; the rest is on the cards. */
 function callLine(text: string, outcome: { didRun: boolean; hasFailed: boolean; isEdit: boolean }) {
   if (!outcome.didRun) return { text: tr().log.callDenied(text), kind: 'error' as const }
-  if (outcome.hasFailed) return { text: `${text}  ✗`, kind: 'error' as const }
+  if (outcome.hasFailed) return { text, kind: 'error' as const }
   return outcome.isEdit ? { text, kind: 'info' as const } : null
 }
 

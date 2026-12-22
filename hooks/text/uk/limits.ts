@@ -23,6 +23,7 @@ export const limits: Catalogue['limits'] = {
   spanDays: (amount: number) => `${amount} ${plural(amount, { one: 'день', few: 'дні', many: 'днів', other: 'дня' })}`,
   spanHours: (amount: number) => `${amount} ${plural(amount, { one: 'година', few: 'години', many: 'годин', other: 'години' })}`,
   lastsFor: (span: string) => `ще ≈${span}`,
+  inTime: (span: string) => `, за ${span}`,
   resets: 'Скидання',
   resetsAt: (when: string, until: string) => `${when}, через ${until}`,
   atThisPace: 'За цим темпом',

@@ -30,6 +30,8 @@ export type GaugeFace = {
   isTooEarly?: boolean
   /** What stands under the number, whole: `298k / 400k`, `→ 19:10`, `as of 12:10`. */
   detail: Row
+  /** `detail` and what else is worth its room: `≈51 min left → 19:40`, `→ 19:10, in 3 h`, `298k / 400k ≈40 min`. */
+  whole?: Row
   /** An old reading, or a window that has ended. */
   isQuiet?: boolean
 }

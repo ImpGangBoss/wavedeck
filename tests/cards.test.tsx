@@ -398,6 +398,22 @@ test("the limits of Codex and Gemini stand with the session's as smaller rings, 
   expect(ofType(narrow, 'Text').map(wordsOf)).toContain('12%')
 })
 
+test('a narrow card keeps what matters most: every gauge as a bar of the whole width, and what failed before what passed', async ($: any, on: any) => {
+  seat(on, DECK, SNAP)
+  for (const width of [28, 34, 40]) {
+    const nodes = await drawn($, pane(width))
+    const session = cardOf(nodes, 'session')
+    expect([width, rings(session).length]).toEqual([width, 0])
+    // The bar of each gauge stands alone on its line.
+    const lines = session.filter(node => node.type === 'Box' && (node.children ?? []).length === 1 && under(node).filter(child => child.type === 'Svg' && child.props.width === 4096).length === 1)
+    expect([width, lines.length > 0]).toEqual([width, true])
+    // Where not even `1 failed` fits, its number stands alone in red.
+    const tests = cardOf(nodes, 'unity')
+    const isRed = tests.some(node => node.type === 'Text' && node.props.color === COLORS.bad && wordsOf(node) === '1')
+    expect([width, isRed, width === 28 || /1 failed/.test(saying(tests))]).toEqual([width, true, true])
+  }
+})
+
 test('one limit alone is as wide as each of two, and a tool without limits has only its runs', async ($: any, on: any) => {
   const { mine } = seat(on, DECK, SNAP)
   const partsOf = async (width: number, row: string) => {
@@ -426,7 +442,9 @@ test('the ring of another tool keeps the even pace, warns by it, and is grey onc
     return { inks: [gemini, warn, bad].filter(ink => source.includes(ink)), hasMark: source.includes('<line') }
   }
   expect(await week(40, 60)).toEqual({ inks: [COLORS.gemini], hasMark: true })
-  expect(await week(78, 43)).toEqual({ inks: [COLORS.gemini, COLORS.warn], hasMark: true })
+  expect(await week(60, 43)).toEqual({ inks: [COLORS.gemini, COLORS.warn], hasMark: true })
+  expect(await week(78, 43)).toEqual({ inks: [COLORS.warn], hasMark: true })
+  expect(await week(78, 90)).toEqual({ inks: [COLORS.warn], hasMark: true })
   expect(await week(93, 50)).toEqual({ inks: [COLORS.bad], hasMark: true })
   expect(await week(78, 43, 3 * HOUR)).toEqual({ inks: [], hasMark: true })
   expect(await week(78, 100)).toEqual({ inks: [], hasMark: false })
@@ -479,7 +497,7 @@ test("agy's four limits stand as two pairs, the second under the name of its mod
 
 // ---------------------------------------------------------------- pictures and words
 
-test('yellow is for the part used ahead of the time, and for nothing else', () => {
+test('over the own colour yellow is for the part used ahead of the time, and for nothing else', () => {
   const share = { ink: COLORS.claude, over: COLORS.warn }
   for (const picture of [ringPicture, barPicture]) {
     expect(picture({ ...share, pct: 88, mark: 71 })).toContain(COLORS.warn)

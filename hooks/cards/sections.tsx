@@ -1,5 +1,6 @@
 import { advisorItem, axisStart, codexHead, codexRows, endedAgo, geminiHead, geminiRows, hasLane, jobItem, otherRows, tableOf, toolInk, unityHead } from '../agents'
 import type { Job } from '../agents'
+import { gaugeInk, hasAlarm } from '../bars'
 import { activity, chartFaces, logTrend, spanWord } from '../charts'
 import type { ChartFace, ChecksFace, FactFace, GaugeFace, LogFace, TestFace } from '../face'
 import { gridOf } from '../grid'
@@ -19,6 +20,9 @@ import {
 } from './kit'
 import type { Kit } from './kit'
 import type { Share } from './pictures'
+
+const ROW_GAP_PX = 8
+const CELL_PX = 7.5
 
 /** The builders of the items ask for the terminal's grid. The cards read only what an item says, so one grid serves all widths. */
 const GRID = gridOf(83)
@@ -53,10 +57,9 @@ const inRows = <T,>(items: T[], perRow: number): T[][] =>
 
 export const shareOf = (face: GaugeFace): Share => {
   if (face.isQuiet) return { pct: face.pct, mark: face.mark, ink: inks().quiet }
-  // Where the window has a pace, yellow is for what is used ahead of it, not for a high number late in the window.
-  const hasPace = face.mark !== null && !face.isTooEarly
-  const ink = face.ink === COLORS.bad || !hasPace ? face.ink : face.own
-  return { pct: face.pct, mark: face.mark, ink, ...(face.ink === COLORS.bad || !hasPace ? {} : { over: COLORS.warn }) }
+  // While the number is not high only what is used ahead of the time is yellow.
+  const isOver = face.ink === face.own && gaugeInk(face) === COLORS.warn
+  return { pct: face.pct, mark: face.mark, ink: face.ink, ...(isOver ? { over: COLORS.warn } : {}) }
 }
 
 const altOf = (face: GaugeFace) => {
@@ -68,7 +71,7 @@ const altOf = (face: GaugeFace) => {
 /** The words under a number from the longest to the shortest: `until Sun 16:40`, `→ Sun 16:40`, `Sun 16:40`; `298k / 400k`, `298k`. */
 const formsOf = (face: GaugeFace): [string, string, string] => {
   const whole = rowText(face.detail).trim()
-  if (whole.includes('≈')) return [whole, whole, whole.slice(whole.indexOf('≈'))]
+  if (whole.includes('≈')) return [face.whole ? rowText(face.whole) : whole, whole, whole.slice(whole.indexOf('≈'))]
   if (!whole.startsWith(ICON.reset)) return [whole, whole, whole.split(' / ')[0] ?? whole]
   const time = whole.slice(ICON.reset.length).trim()
   return [tr().cards.until(time), whole, time]
@@ -97,7 +100,7 @@ const ringSize = (width: number) => (width >= 150 ? 48 : 38)
 const tileRoom = (width: number) => width - ringSize(width) - (width >= 150 ? 22 : 17)
 
 /** What runs out has a sign beside its name: not every eye tells its colour. */
-const alarm = (kit: Kit, share: Share) => (share.ink === COLORS.bad || share.ink === COLORS.warn ? icon(kit, 'alert', share.ink, 12) : null)
+const alarm = (kit: Kit, face: GaugeFace) => (hasAlarm(face) ? icon(kit, 'alert', gaugeInk(face), 12) : null)
 
 const tile = (kit: Kit, item: Faced<GaugeFace>, width: number, detail: string) => {
   const { Box, Text } = elementsOf(kit)
@@ -111,7 +114,7 @@ const tile = (kit: Kit, item: Faced<GaugeFace>, width: number, detail: string) =
       <Box flexDirection="column" flexGrow={1} flexShrink={1} width="0%" alignItems="flex-start">
         <Box gap="xs" alignItems="center" minWidth={0}>
           {named(text(kit, face.name, { color: colors.label, size: 'footnote' })) as never}
-          {alarm(kit, share) as never}
+          {alarm(kit, face) as never}
           {openMark(kit, item) as never}
         </Box>
         {text(
@@ -130,9 +133,12 @@ const tile = (kit: Kit, item: Faced<GaugeFace>, width: number, detail: string) =
 
 type BarColumns = { name: number; detail: number; words: string[] }
 
+/** Cells of the sign of a warning. They are kept free without one too, so that no bar moves when it comes. */
+const ALARM = 2
+
 /** The columns of gauges drawn as bars one under the other: each starts and ends where the others do. */
 const columnsOf = (faces: GaugeFace[], room: number): BarColumns => {
-  const name = cellsFor(faces.map(face => face.name), 'footnote') + (faces.some(face => [COLORS.bad, COLORS.warn].includes(shareOf(face).ink)) ? 2 : 0)
+  const name = cellsFor(faces.map(face => face.name), 'footnote') + ALARM
   const words = detailsOf(faces, room * 0.3)
   return { name, detail: room >= 190 ? cellsFor(words, 'caption') : 0, words }
 }
@@ -144,7 +150,7 @@ const bar = (kit: Kit, item: Faced<GaugeFace>, columns: BarColumns, detail: stri
   const colors = inks()
   return row(kit, item, { label: altOf(face), air: 0.35 }, named => (
     <Box gap="md" alignItems="center" flexGrow={1} minWidth={0}>
-      {cell(kit, columns.name, <Box gap="xs" alignItems="center">{named(text(kit, face.name, { color: colors.label, size: 'footnote' })) as never}{alarm(kit, share) as never}</Box>) as never}
+      {cell(kit, columns.name, <Box gap="xs" alignItems="center">{named(text(kit, face.name, { color: colors.label, size: 'footnote' })) as never}{alarm(kit, face) as never}</Box>) as never}
       {meter(kit, share, altOf(face)) as never}
       {cell(kit, 4, text(kit, `${Math.round(face.pct)}%`, { color: numberInk(share, face.isQuiet), size: 'footnote', weight: 'semibold', isWhole: true }), true) as never}
       {columns.detail > 0
@@ -154,19 +160,60 @@ const bar = (kit: Kit, item: Faced<GaugeFace>, columns: BarColumns, detail: stri
   ))
 }
 
-/** `all` are the gauges these share their columns and the form of their words with. */
-const bars = (kit: Kit, items: Faced<GaugeFace>[], all = items) => {
-  const columns = columnsOf(all.map(item => item.face), kit.px)
-  return items.flatMap(item => [bar(kit, item, columns, columns.words[all.indexOf(item)] ?? ''), ...details(kit, [item])])
+/** A gauge of a narrow card: its words on one line, and under them the bar as wide as the card. Beside its words it would be too
+ * short to show a level or the mark of the even pace. */
+const stacked = (kit: Kit, item: Faced<GaugeFace>, detail: string) => {
+  const { Box } = elementsOf(kit)
+  const { face } = item
+  const share = shareOf(face)
+  const colors = inks()
+  return row(kit, item, { label: altOf(face), air: 0.3 }, named => (
+    <Box flexDirection="column" flexGrow={1} minWidth={0} rowGap={0.15}>
+      <Box gap="sm" alignItems="center">
+        <Box gap="xs" alignItems="center" flexGrow={1}>
+          {named(text(kit, face.name, { color: colors.label, size: 'footnote', isWhole: true })) as never}
+          {alarm(kit, face) as never}
+        </Box>
+        {detail ? (text(kit, detail, { color: detailInk(face), size: 'caption', isWhole: true }) as never) : null}
+        {cell(kit, 4, text(kit, `${Math.round(face.pct)}%`, { color: numberInk(share, face.isQuiet), size: 'footnote', weight: 'semibold', isWhole: true }), true) as never}
+      </Box>
+      <Box>{meter(kit, share, altOf(face)) as never}</Box>
+    </Box>
+  ))
+}
+
+/** `all` are the gauges of the whole card: they say their times in one form. */
+const stack = (kit: Kit, items: Faced<GaugeFace>[], all: Faced<GaugeFace>[]) => {
+  const faces = all.map(item => item.face)
+  // Beside the name with its sign, the number, and the gaps between them.
+  const roomOf = (face: GaugeFace) => kit.px - pxOf(face.name, 'footnote') - (hasAlarm(face) ? ALARM * CELL_PX : 0) - 4 * CELL_PX - ROW_GAP_PX
+  const words = detailsOf(faces, Math.min(...faces.map(roomOf)))
+  return items.flatMap(item => {
+    const detail = words[all.indexOf(item)] ?? ''
+    return [stacked(kit, item, pxOf(detail, 'caption') <= roomOf(item.face) ? detail : ''), ...details(kit, [item])]
+  })
+}
+
+const bars = (kit: Kit, items: Faced<GaugeFace>[]) => {
+  const columns = columnsOf(items.map(item => item.face), kit.px)
+  return items.flatMap((item, index) => [bar(kit, item, columns, columns.words[index] ?? ''), ...details(kit, [item])])
 }
 
 const NARROW = 46
 const WIDE_CARD = 70
 
-const gauges = (kit: Kit, items: Faced<GaugeFace>[]) => {
+/** How many of the session's rings stand in a row: all, or two even rows. Null where they do not fit so: a ring alone under two others
+ * would stand under the wrong one, so then all gauges are bars. */
+const ringsPerRow = (kit: Kit, amount: number): number | null => {
+  if (kit.columns < NARROW) return null
+  const rows = amount % 2 === 0 ? [amount, amount / 2] : [amount]
+  return rows.find(count => (kit.px + ROW_PX) / Math.max(1, count) >= LEAST_TILE) ?? null
+}
+
+const gauges = (kit: Kit, items: Faced<GaugeFace>[], all: Faced<GaugeFace>[]) => {
   if (items.length === 0) return [quietLine(kit, tr().cards.noReading)]
-  const perRow = [items.length, Math.ceil(items.length / 2)].find(count => (kit.px + ROW_PX) / count >= LEAST_TILE)
-  if (kit.columns < NARROW || perRow === undefined) return bars(kit, items)
+  const perRow = ringsPerRow(kit, items.length)
+  if (perRow === null) return stack(kit, items, all)
   const width = (kit.px + ROW_PX) / perRow
   const words = detailsOf(items.map(item => item.face), tileRoom(width))
   return inRows(items, perRow).flatMap(line => [
@@ -191,7 +238,7 @@ const smallTile = (kit: Kit, item: Faced<GaugeFace>, detail: string) => {
       <Box flexDirection="column" flexGrow={1} flexShrink={1} width="0%" alignItems="flex-start">
         <Box gap="xs" alignItems="center" minWidth={0}>
           {named(text(kit, face.name, { color: colors.label, size: 'footnote' })) as never}
-          {alarm(kit, share) as never}
+          {alarm(kit, face) as never}
           {openMark(kit, item) as never}
         </Box>
         <Box gap="sm" alignItems="center" minWidth={0}>
@@ -254,15 +301,16 @@ const idleTools = (kit: Kit) =>
 
 const groupTitle = (kit: Kit, said: string[]) => inset(kit, text(kit, said.filter(Boolean).join(' · '), { color: inks().quiet, size: 'caption' }), { paddingTop: 0.4 })
 
-const toolLimits = (kit: Kit, shown: Group[]) => {
+const toolLimits = (kit: Kit, shown: Group[], own: Faced<GaugeFace>[]) => {
   const all = shown.flatMap(group => group.items)
+  const hasRings = ringsPerRow(kit, own.length) !== null
   const isInColumns = hasColumns(kit)
   const width = isInColumns ? columnWidth(kit) : (kit.px + ROW_PX) / LIMITS_PER_ROW
   const words = detailsOf(all.map(item => item.face), width - SMALL_TILE_ROOM)
   const tileOf = (item: Faced<GaugeFace> | undefined) => (item ? smallTile(kit, item, words[all.indexOf(item)] ?? '') : null)
   return shown.flatMap(({ said, items }) => {
     const title = isInColumns ? [] : [groupTitle(kit, said)]
-    if (kit.columns < NARROW) return [...title, ...bars(kit, items, all)]
+    if (!hasRings) return [...title, ...stack(kit, items, [...own, ...all])]
     return [
       ...title,
       ...linesOf(items).flatMap((line, index) => [
@@ -276,6 +324,7 @@ const toolLimits = (kit: Kit, shown: Group[]) => {
 // ---------------------------------------------------------------- the session
 
 const MOST_CHECKS = 14
+const CHECK_PX = 5
 const FACT_RANK: FactFace['icon'][] = ['project', 'branch', 'cost', 'git']
 
 const fact = (kit: Kit, item: Faced<FactFace>) => {
@@ -296,10 +345,13 @@ const checks = (kit: Kit, item: Faced<ChecksFace>) => {
   const colors = inks()
   const isCalm = face.totals.ask === 0 && face.totals.deny === 0
   const words = isCalm ? face.words.slice(0, 1) : face.words.slice(0, Number(face.totals.ask > 0) + Number(face.totals.deny > 0))
+  // The strip gives way to the words: they say what needs a look.
+  const room = kit.px - 14 - pxOf(words.map(rowText).join(''), 'footnote') - (words.length + 1) * ROW_GAP_PX
+  const shown = Math.max(0, Math.min(MOST_CHECKS, Math.floor(room / CHECK_PX)))
   return row(kit, item, { label: `${face.name}: ${face.words.map(rowText).join(', ')}`, isInLine: true, air: 0.2 }, named => (
     <Box gap="sm" alignItems="center" minWidth={0}>
       {icon(kit, 'checks', face.totals.ask > 0 ? COLORS.warn : colors.quiet) as never}
-      {strip(kit, face.recent.slice(-MOST_CHECKS)) as never}
+      {shown > 0 ? (strip(kit, face.recent.slice(-shown)) as never) : null}
       {words.map((word, index) => (index === 0 ? named(segs(kit, word, { size: 'footnote', isWhole: true })) : segs(kit, word, { size: 'footnote', isWhole: true }))) as never}
     </Box>
   ))
@@ -334,6 +386,7 @@ export const sessionCard = (kit: Kit) => {
   const inOrder = kit.columns < WIDE_CARD ? [...facts].sort((a, b) => FACT_RANK.indexOf(a.face.icon) - FACT_RANK.indexOf(b.face.icon)) : facts
   const line = [...inOrder.map(item => fact(kit, item)), ...checked.map(item => checks(kit, item))]
   const hasFacts = line.length + advised.length > 0
+  const own = gaugeItems(kit)
   const tools = toolGroups(kit).filter(group => group.items.length > 0)
   return card(
     kit,
@@ -341,8 +394,8 @@ export const sessionCard = (kit: Kit) => {
     [
       // Beside the limits of other tools the session's own say whose they are.
       ...(tools.length > 0 ? [groupTitle(kit, ['Claude'])] : []),
-      ...gauges(kit, gaugeItems(kit)),
-      ...toolLimits(kit, tools),
+      ...gauges(kit, own, [...own, ...tools.flatMap(group => group.items)]),
+      ...toolLimits(kit, tools, own),
       ...idleTools(kit),
       ...(hasFacts ? [hairline(kit)] : []),
       ...(line.length > 0
@@ -363,9 +416,12 @@ export const sessionCard = (kit: Kit) => {
 // ---------------------------------------------------------------- work
 
 /** `amount` is the part of `tokens` the number takes: the rings before it stand in a column too. */
-type Lanes = { tool: number; from: number; time: number; tokens: number; amount: number; lane: string | null }
+type Lanes = { hasTools: boolean; tool: number; from: number; time: number; tokens: number; amount: number; lane: string | null }
 
 const CONTEXT_RING = 14
+/** From these widths a table of jobs has lanes, and whose each job is in words: before that the names need the room more. */
+const LANES_FROM = 60
+const OWNERS_FROM = 32
 const CONTEXT_RING_CELLS = 2
 
 /** The columns both tables of jobs share, and the moment their lanes begin. A narrow card has none: the names need the room. */
@@ -374,14 +430,16 @@ const lanesOf = (kit: Kit): Lanes => {
   const timeOf = (job: Job) => (job.state === 'running' ? clockWidth(job.startedAt, now) : took((job.endedAt ?? now) - job.startedAt).length)
   const longest = Math.max(0, ...all.map(job => (job.contextTokens > 0 ? tokens(job.contextTokens).length : 0)))
   const hasTokens = kit.columns >= NARROW && longest > 0
+  const hasTools = all.some(job => job.tool !== 'Claude')
   const hasRings = all.some(job => job.contextPct !== null)
   return {
-    tool: all.some(job => job.tool !== 'Claude') ? cellsFor(all.map(job => job.tool), 'footnote') : 0,
+    hasTools,
+    tool: hasTools && kit.columns >= OWNERS_FROM ? cellsFor(all.map(job => job.tool), 'footnote') : 0,
     from: axisStart(all, now),
     time: Math.max(5, ...all.filter(job => job.startedAt > 0).map(timeOf)),
     tokens: hasTokens ? longest + 1.5 + (hasRings ? CONTEXT_RING_CELLS : 0) : 0,
     amount: longest + 0.5,
-    lane: kit.columns >= 72 ? '30%' : kit.columns >= NARROW ? '20%' : null,
+    lane: kit.columns >= 72 ? '30%' : kit.columns >= LANES_FROM ? '20%' : null,
   }
 }
 
@@ -405,6 +463,28 @@ const contextOf = (kit: Kit, { contextTokens, contextPct }: Job, lanes: Lanes) =
   )
 }
 
+/** What a running job does stands after its name, where the name leaves it this much. */
+const LEAST_DOING_PX = 70
+
+/** The room the name has in its row: what the columns beside it leave. */
+const nameRoom = (kit: Kit, job: Job, lanes: Lanes) => {
+  const indent = job.depth > 0 ? (lanes.tool > 0 ? lanes.tool + 1 : 0) + job.depth * 2 : lanes.tool
+  const lane = lanes.lane === null ? 0 : (kit.px * parseFloat(lanes.lane)) / 100
+  return kit.px - lane - (1.6 + indent + lanes.time + lanes.tokens) * CELL_PX - 4 * ROW_GAP_PX
+}
+
+const nameWithDoing = (kit: Kit, job: Job, room: number, name: unknown) => {
+  const left = room - pxOf(job.name) * 1.05 - ROW_GAP_PX
+  if (!job.doing || left < LEAST_DOING_PX) return name
+  const { Box } = elementsOf(kit)
+  return (
+    <Box gap="md" alignItems="center" flexGrow={1} minWidth={0}>
+      <Box flexShrink={0}>{name as never}</Box>
+      {grow(kit, text(kit, shortPaths(job.doing, left, 'footnote'), { color: inks().quiet, size: 'footnote' })) as never}
+    </Box>
+  )
+}
+
 const jobRow = (kit: Kit, job: Job, lanes: Lanes) => {
   const { Box } = elementsOf(kit)
   const { now } = kit.drawing
@@ -412,6 +492,8 @@ const jobRow = (kit: Kit, job: Job, lanes: Lanes) => {
   const item = jobItem(job, tableOf(kit.drawing.allJobs, now, kit.columns), now)
   const runs = isRunning(job)
   const ink = stateInk(job)
+  // Without the column of owners the name has its owner's colour.
+  const nameInk = lanes.hasTools && lanes.tool === 0 ? toolInk(job.tool) : colors.text
   const hasTime = job.startedAt > 0
   const share = (at: number) => ((at - lanes.from) / Math.max(1, now - lanes.from)) * 100
   const ticks = runs && hasTime ? clock(kit, job.id, job.startedAt, lanes.time, { color: colors.text, size: 'body', isRight: true, row: item.more ? item.key : '' }) : null
@@ -426,7 +508,7 @@ const jobRow = (kit: Kit, job: Job, lanes: Lanes) => {
       {job.depth > 0 ? <Box width={(lanes.tool > 0 ? lanes.tool + 1 : 0) + job.depth * 2 - 0.4} flexShrink={0} justifyContent="flex-end">{icon(kit, 'child', mix(COLORS.rail, colors.quiet, 0.5), 12) as never}</Box> : null}
       {(runs ? dot(kit, ink) : cell(kit, 1.6, icon(kit, job.state === 'running' ? 'done' : job.state, ink, 12))) as never}
       {lanes.tool > 0 && job.depth === 0 ? (cell(kit, lanes.tool, text(kit, job.tool, { color: runs ? toolInk(job.tool) : colors.quiet, size: 'footnote', weight: 'medium', isWhole: true })) as never) : null}
-      {grow(kit, named(text(kit, job.name, { color: runs ? colors.text : job.state === 'failed' ? COLORS.bad : colors.label, weight: runs ? 'medium' : 'regular' }))) as never}
+      {grow(kit, nameWithDoing(kit, job, nameRoom(kit, job, lanes), named(text(kit, job.name, { color: runs ? nameInk : job.state === 'failed' ? COLORS.bad : colors.label, weight: runs ? 'medium' : 'regular' })))) as never}
       {lanes.lane !== null && hasTime ? (cell(kit, lanes.lane, hasLane(job, lanes.from) ? lane(kit, share(job.startedAt), share(job.endedAt ?? now), laneInk(job)) : text(kit, endedAgo(job, now), { color: colors.quiet, size: 'caption' }), !hasLane(job, lanes.from)) as never) : null}
       <Box flexShrink={0} alignItems="center">
         {cell(kit, lanes.time, ticks ? null : text(kit, time, { color: runs ? colors.text : colors.label, isWhole: true }), true) as never}
@@ -462,7 +544,7 @@ export const agentsCard = (kit: Kit) => {
     ...(loops > 0 ? [[seg(words.loops(loops), QUIET)]] : []),
     ...(drawing.hidden > 0 ? [[seg(words.earlier(drawing.hidden), QUIET)]] : []),
   ]
-  const title = lanes.tool > 0 ? words.work : kit.columns < NARROW ? words.agents : words.claudeAgents
+  const title = lanes.hasTools ? words.work : kit.columns < NARROW ? words.agents : words.claudeAgents
   return card(kit, 'agents', [heading(kit, title, notes), ...jobRows(kit, work, lanes)])
 }
 
@@ -474,13 +556,16 @@ const testRow = (kit: Kit, item: Faced<TestFace>, columns: { name: number; at: n
   const colors = inks()
   const hasFailed = face.failed > 0
   const hasTime = kit.columns >= 60 && face.seconds > 0
-  // The counts that matter most come first: the last ones leave where there is no room.
   let room = kit.px - (columns.name + columns.at + 1.6) * 7.5 - 4 * 8 - (hasTime ? 40 : 0)
-  const isBare = pxOf(rowText(face.counts[0] ?? []), 'footnote') > room
-  const counts = face.counts.slice(0, isBare ? 1 : undefined).filter(count => {
+  const isFailure = (count: Row) => count.some(piece => !isLive(piece) && piece.color === COLORS.bad)
+  // What failed is asked for its room first; the counts stand in their usual order.
+  const byWeight = [...face.counts].sort((a, b) => Number(isFailure(b)) - Number(isFailure(a)))
+  const isBare = pxOf(rowText(byWeight[0] ?? []), 'footnote') > room
+  const fitting = byWeight.slice(0, isBare ? 1 : undefined).filter(count => {
     room -= pxOf(rowText(count), 'footnote') + 8
     return isBare || room >= -8
   })
+  const counts = face.counts.filter(count => fitting.includes(count))
   return row(kit, item, { label: `${face.name}: ${face.counts.map(rowText).join(', ')}` }, named => (
     <Box gap="md" alignItems="center" flexGrow={1} minWidth={0}>
       {cell(kit, 1.6, icon(kit, hasFailed ? 'failed' : 'done', hasFailed ? COLORS.bad : COLORS.good, 12)) as never}

@@ -55,18 +55,22 @@ const topOf = (values: (number | null)[]) =>
 const TALL_TOP = 100
 
 /** History is calm whatever it was: a peak that is over is no alarm, and the words say how high it got. */
-const historyInk = (strength = 0.7) => mix(TRACK, COMPUTER, strength)
+const historyInk = (strength = 0.7) => mix(COLORS.card, COMPUTER, strength)
 
 const isHot = (values: number[]) => nowOf(values) >= RED_FROM
 
 const nowOf = (values: number[]) => Math.round(values[values.length - 1] ?? 0)
 
+/** One row of history, the brighter the nearer to now. */
 export const chart = (values: number[], readingCount: number, width: number): Row => {
   const cells = cellsOver(values, readingCount, width, READINGS_PER_CELL)
   return skyline(
     cells.map(value => (value === null ? 0 : Math.max(value, 1))),
     topOf(cells),
-    (_, index) => (index === width - 1 && isHot(values) ? COLORS.bad : historyInk()),
+    (_, index) => {
+      const age = Math.ceil((index * 5) / Math.max(1, width - 1)) / 5
+      return index === width - 1 && isHot(values) ? COLORS.bad : historyInk(0.5 + 0.45 * age)
+    },
   )
 }
 
@@ -130,6 +134,9 @@ export const pictureChart = (icon: string, name: string, note: Row, values: numb
   return [words, [seg('  '), barsOf(`${name}-picture`, picture.map(([, cell]) => cell), picture.map(([still]) => still), height - 1)]]
 }
 
+/** A tall chart is the brighter the higher: a peak stands out, and the ground it stands on stays behind the limits. */
+const heightInk = (below: number, height: number) => historyInk(0.4 + 0.55 * (height > 1 ? below / (height - 1) : 1))
+
 export const tallChart = (icon: string, name: string, note: Row, values: number[], readingCount: number, width: number, height: number): Row[] => {
   const room = Math.max(1, width - LEAD_WIDTH)
   const cells = historyOver(values, readingCount, room)
@@ -142,8 +149,7 @@ export const tallChart = (icon: string, name: string, note: Row, values: number[
       if (value === null) return [seg(below === 0 ? '▁' : ' ', TRACK), { fill: below === 0 ? 1 / 8 : 0, color: TRACK }]
       const eighths = Math.round((value / TALL_TOP) * height * 8) - below * 8
       const least = below === 0 ? 1 : 0
-      // One colour, the crest a touch brighter: a stronger step between them read as two loads.
-      const color = column === room - 1 && isHot(values) ? COLORS.bad : historyInk(eighths > 8 ? 0.65 : 0.7)
+      const color = column === room - 1 && isHot(values) ? COLORS.bad : heightInk(below, height)
       const level = Math.max(least, Math.min(8, eighths))
       return [seg(EIGHTHS[level] ?? ' ', color), { fill: level / 8, color }]
     })

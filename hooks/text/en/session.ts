@@ -65,6 +65,10 @@ export const session = {
   lastTurnWas: (cost: string | null, took: string, edits: number, errors: number) =>
     `${cost ? `${cost}, ` : ''}${took}, ${edits} ${plural(edits, { one: 'edit', other: 'edits' })}, ${errors} ${plural(errors, { one: 'error', other: 'errors' })}`,
   thisSession: 'This session',
+  /** After what the running turn has cost so far: `+$0.85 this turn`. */
+  thisTurn: 'this turn',
+  /** After a share of the input: `86% from cache`. */
+  fromCacheShort: 'from cache',
   /** The sum has all of Claude's agents and models, and no other tool. */
   sessionCost: (cost: string) => `≈${cost}, an estimate, Claude with its agents`,
   tokensSince: (time: string) => `Tokens since ${time}:`,

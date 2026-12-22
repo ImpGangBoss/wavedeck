@@ -37,9 +37,10 @@ export const isTight = (snap: Snap) => snap.commit !== null && snap.commit[0] / 
 export const programs = (snap: Snap): Row[] => {
   const all = snap.commit?.[0] ?? 0
   const words = tr().machine
+  const barFor = (name: string, share: number) => barOf(`top-${name}`, share, 8, shade(share, COMPUTER))
   return snap.top.map(program => [
     seg(padTo(cut(program.name, 13), 14), LABEL),
-    ...(all > 0 ? [barOf(`top-${program.name}`, '━', (program.bytes / all) * 100, 8, COMPUTER), seg(' ')] : []),
+    ...(all > 0 ? [barFor(program.name, (program.bytes / all) * 100), seg(' ')] : []),
     seg(padLeft(words.gigabytes(size(program.bytes)), 7)),
     ...(program.count > 1 ? [seg(`  ${words.processes(program.count)}`, QUIET)] : []),
   ])
@@ -58,7 +59,7 @@ const diskRows = (disks: Disk[]): Row[] => {
   const words = tr().machine
   return disks.map((disk): Row => [
     seg(`${words.disk(disk.letter)}  `, LABEL),
-    barOf(`disk-${disk.letter}`, '━', usedPercent(disk), 8, COMPUTER),
+    barOf(`disk-${disk.letter}`, usedPercent(disk), 8, shade(usedPercent(disk), COMPUTER)),
     seg(`  ${words.diskFree(size(disk.free), size(disk.total))}`, shade(usedPercent(disk), TEXT, RED_FROM)),
   ])
 }
@@ -167,7 +168,7 @@ export const machineItem = (snap: Snap, room: number): Item => {
     readings.map(({ key, name, icon, pct }) => [
       seg(`${icon} `, shade(pct, COMPUTER)),
       ...(hasNames ? [seg(`${name} `, LABEL)] : []),
-      ...(barWidth > 0 ? [barOf(`lean-${key}`, '━', pct, barWidth, COMPUTER), seg(' ')] : []),
+      ...(barWidth > 0 ? [barOf(`lean-${key}`, pct, barWidth, shade(pct, COMPUTER)), seg(' ')] : []),
       seg(`${Math.round(pct)}%`, shade(pct, TEXT), true),
     ])
   const joined = (parts: Row[], gap: number): Row => parts.flatMap((part, index) => (index > 0 ? [seg(' '.repeat(gap)), ...part] : part))

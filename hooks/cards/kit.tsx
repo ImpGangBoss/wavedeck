@@ -1,7 +1,7 @@
 import type { Drawing } from '../frame'
 import { isLoose } from '../frame'
 import { COLORS, GLYPH, ICON, QUIET } from '../look'
-import { isLive, mix, took, widthOf } from '../row'
+import { fittingPaths, isLive, mix, took, widthOf } from '../row'
 import type { Ink, Item, Live, Row, Seg } from '../row'
 import { tr } from '../text'
 import { BOXED_BUTTONS } from './boxed'
@@ -482,19 +482,5 @@ export const hairline = (kit: Kit) => {
 /** A word that starts a line of its own. */
 export const capital = (word: string) => word.charAt(0).toUpperCase() + word.slice(1)
 
-/** The paths in `words` shortened from the left until all fits `room` pixels: the file at their end says the most. */
-export const shortPaths = (words: string, room: number, size: Size) => {
-  let out = words
-  for (const path of words.match(/\S*[\\/]\S*[\\/]\S+/g) ?? []) {
-    const parts = path.split(/[\\/]/)
-    const separator = path.includes('\\') ? '\\' : '/'
-    let short = path
-    while (pxOf(out, size) > room && parts.length > 1) {
-      parts.shift()
-      const next = `…${separator}${parts.join(separator)}`
-      out = out.replace(short, next)
-      short = next
-    }
-  }
-  return out
-}
+/** The paths in `words` shortened until all fits `room` pixels. */
+export const shortPaths = (words: string, room: number, size: Size) => fittingPaths(words, text => pxOf(text, size) <= room)

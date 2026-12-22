@@ -5,7 +5,7 @@ import { TEXT, LABEL, QUIET, CLAUDE, GOOD, ICON, COLORS } from './look'
 import { budget, pairOf } from './bars'
 import type { Grid } from './grid'
 import { cacheShare, contextFill, waitWords } from './core'
-import { agoWord, HOUR, isTooEarlyForPace, lastsFor, limitLabel, limitMore, limitName, limitNow, otherModels, passed, recentFact, resets, SPEND } from './limits'
+import { agoWord, HOUR, isTooEarlyForPace, limitLabel, limitMore, limitName, limitNow, limitWords, otherModels, passed, recentFact, SPEND } from './limits'
 import { clock, sign } from './live'
 import {
   amountOf,
@@ -73,15 +73,19 @@ export const statusOf = (deck: Deck, _now: number): StatusFace => {
   return { ...stateOf(deck, false), notes: waiting ? [waitNote(waiting)] : [...failed, ...background, ...edits, ...last, ...cost] }
 }
 
-const turnHeading = (deck: Deck, now: number, isShort: boolean): Row[] => {
+/** `isBare` leaves the sign and the time alone: the narrowest pane still says by them, and by their colour, who waits for whom. */
+const turnHeading = (deck: Deck, now: number, isShort: boolean, isBare = false): Row[] => {
   const { state, word, ink, since } = stateOf(deck, isShort)
   if (state === 'idle') {
+    if (isBare) return [[seg(ICON.idle, ink)]]
     const { background, last, failed, edits, cost } = notesOf(deck, isShort)
     return [[seg(`${ICON.idle} ${word}`, ink)], ...background, ...last, ...failed, ...edits, ...cost]
   }
   const key = state === 'waiting' ? 'wait' : 'turn'
   const time: Row = since !== null ? [seg(' '), clock(key, since, now, took(now - since + 60_000).length, ink)] : []
-  const head: Row = [sign(key, state === 'waiting' ? ICON.pending : ICON.running, ink), seg(' '), seg(word, ink, state === 'working'), ...time]
+  const mark = sign(key, state === 'waiting' ? ICON.pending : ICON.running, ink)
+  if (isBare) return [[mark, ...time]]
+  const head: Row = [mark, seg(' '), seg(word, ink, state === 'working'), ...time]
   if (deck.main.waiting) return [head, waitNote(deck.main.waiting)]
   const { failed, edits } = notesOf(deck, isShort)
   return [head, ...failed, ...edits]
@@ -89,7 +93,9 @@ const turnHeading = (deck: Deck, now: number, isShort: boolean): Row[] => {
 
 export const working = (deck: Deck, now: number, room: number): Row => {
   const full = dotted(turnHeading(deck, now, false), room)
-  return lengthOf(full) >= lengthOf(dotted(turnHeading(deck, now, false), 999)) ? full : dotted(turnHeading(deck, now, true), room)
+  if (lengthOf(full) >= lengthOf(dotted(turnHeading(deck, now, false), 999))) return full
+  const short = dotted(turnHeading(deck, now, true), room)
+  return short.length > 0 ? short : dotted(turnHeading(deck, now, true, true), room)
 }
 
 /** The gauge of the context: the percent is of the window, the colour follows the fill at which Claude Code compacts by itself. */
@@ -139,12 +145,17 @@ const compactedFact = (usage: Deck['usage']): Row[] => {
   return [fact(words.compacted, words.compactedTimes(usage.compactions, usage.isCompactEstimate, last))]
 }
 
+/** Later than this the forecast of the compaction says little. */
+const SOON_FULL_MINUTES = 90
+
 export const contextItem = (deck: Deck, grid: Grid, trend?: Trend): Item | null => {
   const context = contextOf(deck)
   if (!context) return null
   const { used, room, compactAt } = context
   const left = minutesLeft(trend, compactAt ?? room)
   const words = tr().session
+  const amounts = pairOf(tokens(used), tokens(room))
+  const isSoonFull = left !== null && left >= 1 && left <= SOON_FULL_MINUTES
   const spaceFacts = compactAt
     ? [fact(words.compactsAt, tokens(compactAt)), fact(words.toCompaction, tokens(Math.max(0, compactAt - used)))]
     : [fact(words.free, words.freeTokens(tokens(Math.max(0, room - used))))]
@@ -156,7 +167,8 @@ export const contextItem = (deck: Deck, grid: Grid, trend?: Trend): Item | null 
         icon: 'context',
         name: words.context,
         pct: context.pct,
-        details: pairOf(tokens(used), tokens(room)),
+        details: amounts,
+        ...(isSoonFull ? { whole: [...amounts, seg(` ≈${timeWord(left)}`, LABEL)] } : {}),
         own: CLAUDE,
         warn: context.warnFrom,
         bad: context.badFrom,
@@ -244,9 +256,9 @@ const limitItem = (deck: Deck, grid: Grid, now: number, name: string, lengthMs: 
   const note = name === SPEND ? [words.spendNote] : []
   const lines = reading.isReset ? [fact(words.window, tr().limits.ended)] : [...limitMore(reading.pct, reading.resetsAt, lengthMs, now), ...pace]
   const mark = lengthMs > 0 ? passed(reading.resetsAt, lengthMs, now) : null
-  const details = (() => {
-    if (reading.isReset) return [seg(words.reset, QUIET)]
-    return isStale ? [seg(words.asOf(hhmm(limitsAt)), QUIET)] : ((lengthMs > 0 ? lastsFor(reading.pct, reading.resetsAt, lengthMs, now) : null) ?? resets(reading.resetsAt, now))
+  const said = (() => {
+    if (reading.isReset) return { details: [seg(words.reset, QUIET)] }
+    return isStale ? { details: [seg(words.asOf(hhmm(limitsAt)), QUIET)] } : limitWords(reading.pct, reading.resetsAt, lengthMs, now)
   })()
   return {
     key,
@@ -257,7 +269,7 @@ const limitItem = (deck: Deck, grid: Grid, now: number, name: string, lengthMs: 
         icon: limitIcon(name, lengthMs),
         name: limitLabel(name),
         pct: reading.pct,
-        details,
+        ...said,
         isQuiet: reading.isReset || isStale,
         own: CLAUDE,
         mark,
@@ -330,13 +342,24 @@ const spentFacts = (deck: Deck, snap: Snap | null): (Row | string)[] => {
   return [words.tokensSince(hhmm(since)), ...lines.map(({ name, value, ink }): Row => [seg(padTo(name, width), QUIET), seg(value, ink)])]
 }
 
-/** What Claude cost in this session, in one figure: the last turn, the tokens of every tool, the cache and the model are its details. */
+/** Less than a cent is no news. */
+const LEAST_COST = 0.01
+
+/** What Claude cost in this session, and in the turn that runs: the last turn, the tokens of every tool, the cache and the model
+ * are its details. */
 const costItem = (deck: Deck, snap: Snap | null, room: number, now: number): Item | null => {
   const { costUsd } = deck.usage
   const words = tr().session
   if (costUsd === null && deck.main.steps === 0) return null
-  const value = [seg(costUsd !== null ? usd(costUsd) : '—', TEXT)]
-  const row: Row = [...lead(ICON.cost, words.cost), ...value]
+  const { costAtStart } = deck.turn
+  const ofTurn = deck.main.isRunning && costUsd !== null && costAtStart !== null ? costUsd - costAtStart : 0
+  // At rest the heading says what the last turn cost.
+  const thisTurn: Row = ofTurn >= LEAST_COST ? [seg(`  +${usd(ofTurn)}`, TEXT), seg(` ${words.thisTurn}`, QUIET)] : []
+  const value: Row = [seg(costUsd !== null ? usd(costUsd) : '—', TEXT), ...thisTurn]
+  const cached = percentWord(cacheShare(deck.main.input))
+  const fromCache: Row = cached ? [seg(`  ${cached}`, TEXT), seg(` ${words.fromCacheShort}`, QUIET)] : []
+  const fitting = [[...value, ...fromCache], value].find(one => lengthOf(one) <= room) ?? value.slice(0, 1)
+  const row: Row = [...lead(ICON.cost, words.cost), ...fitting]
   const last = deck.receipt
   const lastTurn = last ? [fact(words.lastTurn, lastTurnWord(last))] : []
   // The turns before the last, newest first, each by the time it ended: where the session's cost and time went.

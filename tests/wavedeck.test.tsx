@@ -21,10 +21,10 @@ import { matrixOf } from '../hooks/ledger'
 import { lastLogRows, logItem, logItems } from '../hooks/log'
 import { agoWord, lastsFor, limitNow, recentFact, recentRate } from '../hooks/limits'
 import { lightAt, lineOf, placeOf, roundOf, waveOf } from '../hooks/live'
-import { COLORS, GLYPH, ICON, PALETTES, setLook, SIGN_SETS } from '../hooks/look'
+import { COLORS, GLYPH, ICON, iconsFor, PALETTES, setLook, SIGN_SETS } from '../hooks/look'
 import { machineItem, machineRows, parseSnap } from '../hooks/machine'
 import { checkItem, dotnetRun, testItem } from '../hooks/results'
-import { cut, fitRow, hhmm, isLive, lengthOf, padLeft, padTo, RED_FROM, seg as piece, shortenRow, widthOf, wrap } from '../hooks/row'
+import { cut, fitRow, fittingPaths, hhmm, isLive, lengthOf, mix, padLeft, padTo, RED_FROM, seg as piece, shortenRow, widthOf, wrap } from '../hooks/row'
 import { contextItem, contextOf, gitItem, minutesLeft, sessionRows, working } from '../hooks/session'
 import { BOXED_BUTTONS } from '../hooks/cards/boxed'
 import { paint } from '../hooks/pane'
@@ -422,14 +422,36 @@ test('a wide pane draws two panels, each section once', async ($, on) => {
 })
 
 test('a bar fills its cells at every level and shows any level above zero', () => {
-  for (const glyph of ['━', '\u{F04D}']) {
-    for (const width of [0, 1, 4, 9, 24]) {
-      for (let pct = 0; pct <= 100; pct += 1)
-        expect([glyph, width, pct, lengthOf(cellsOf(glyph, pct, width, '#93add6'))]).toEqual([glyph, width, pct, width])
+  for (const width of [0, 1, 4, 9, 24]) {
+    for (let pct = 0; pct <= 100; pct += 1) expect([width, pct, lengthOf(cellsOf(pct, width, '#93add6'))]).toEqual([width, pct, width])
+  }
+  const ink = COLORS.warn
+  const names = new Map([[ink, '#'], [mix(COLORS.card, COLORS.track, 0.5), '.'], [mix(COLORS.card, ink, 0.4), '-'], [COLORS.text, '|']])
+  /** `#` used, `+` half a cell of it, `-` free up to the mark, `|` the mark, `.` free. */
+  const drawn = (pct: number, mark: number | null = null) =>
+    cellsOf(pct, 10, ink, 0, mark).map(cell => (names.get(cell.color) ?? '+').repeat(cell.text.length)).join('')
+  expect([drawn(0), drawn(1), drawn(40), drawn(45), drawn(100)]).toEqual(['..........', '#.........', '####......', '####+.....', '##########'])
+  expect([drawn(40, 70), drawn(80, 30), drawn(100, 100)]).toEqual(['####---|..', '###|####..', '#########|'])
+})
+
+test('the narrowest heading still says who waits for whom, by its sign, its colour and the time', () => {
+  const deck = (main: Record<string, unknown>) => deckOf({ ...DECK, main: { ...(DECK.main as object), ...main } } as never)
+  const waits = working(deck({ waiting: { on: 'permission prompt', since: NOW - 40_000 } }), NOW, 7)
+  const works = working(deck({ waiting: null }), NOW, 7)
+  expect([plain(waits), waits.every(piece => isLive(piece) || piece.text.trim() === '' || piece.color === COLORS.warn)]).toEqual([`${ICON.pending} 0:40`, true])
+  expect(plain(works).startsWith(`${ICON.running} `)).toBe(true)
+  expect([lengthOf(waits) <= 7, lengthOf(works) <= 7]).toEqual([true, true])
+})
+
+test('what waits for you and what was denied stand whole in the row of permissions at every width', () => {
+  for (const [ask, deny] of [[1, 1], [12, 3], [1, 0], [0, 25]] as const) {
+    const gate = { ...(DECK.gate as object), totals: { shell: { rule: 40, cleared: 2, ask, deny } } }
+    for (let width = 21; width <= 120; width += 1) {
+      const said = plain(checkItem(deckOf({ ...DECK, gate } as never), width, gridOf(width))?.row ?? [])
+      expect([width, ask, ask === 0 || new RegExp(`${ICON.pending} ${ask}(?!\\d)|(?<!\\d)${ask} asks you`).test(said)]).toEqual([width, ask, true])
+      expect([width, deny, deny === 0 || new RegExp(`${ICON.failed} ${deny}(?!\\d)|(?<!\\d)${deny} denied`).test(said)]).toEqual([width, deny, true])
+      expect([width, widthOf(said) <= width]).toEqual([width, true])
     }
-    expect(cellsOf(glyph, 0, 10, '#93add6').length).toBe(1)
-    expect(cellsOf(glyph, 1, 10, '#93add6').length).toBe(2)
-    expect(cellsOf(glyph, 40, 10, '#93add6', 0, 70).map(x => [...x.text].length)).toEqual([4, 3, 1, 2])
   }
 })
 
@@ -477,9 +499,17 @@ test('a chart is pressed as one and unfolds under its last row', async ($, on) =
   }
 })
 
-test('yellow means a limit is used faster than time goes', () => {
-  const ink = (pct: number, warn?: number) => cellsOf('━', pct, 10, '#93add6', 0, null, warn)[0]?.color
-  expect([ink(74), ink(80), ink(80, 90), ink(92, 90)]).toEqual(['#93add6', '#f0cc5c', '#93add6', '#ff7d74'])
+test('a limit is yellow from 75% whatever its pace, and has the sign only where it will not last until its reset', () => {
+  const { codex, warn, bad } = COLORS
+  const look = (pct: number, passedPct: number) => {
+    const limits = [{ pct, resetsAt: NOW + (1 - passedPct / 100) * 300 * MIN, minutes: 300, at: NOW }]
+    const { row } = codexRows({ ...CODEX, limits } as never, NOW, gridOf(83)).left[0]!
+    const bar = new Set(row.filter(isLive).flatMap(part => part.still).map(cell => cell.color))
+    // The own colour brightens to its end, so of its shades only the last is looked for.
+    return [[codex, warn, bad].filter(ink => bar.has(ink)), plain(row).startsWith(ICON.alert)]
+  }
+  expect([look(74, 95), look(75, 95), look(89, 95), look(90, 95)]).toEqual([[[codex], false], [[warn], false], [[warn], false], [[bad], true]])
+  expect([look(60, 20), look(80, 20)]).toEqual([[[codex, warn], true], [[warn], true]])
 })
 
 test('each load is shown once: as a chart where rows are free, else as a row', async ($, on) => {
@@ -908,7 +938,7 @@ test('a part that moves posts a press only where it has a row to unfold', async 
   }
   const parts: [string, any, Record<string, unknown>][] = [
     ['sign', Sign, { glyph: '●', color: '#8bc48c', motion: 'breathe' }],
-    ['gauge', Gauge, { glyph: '━', pct: 40, width: 6, own: '#93add6', mark: null, warn: 75 }],
+    ['gauge', Gauge, { pct: 40, width: 6, ink: '#93add6', mark: null }],
     ['lane', Lane, { from: 1, to: 3, width: 6, color: '#8bc48c', light: '#ffffff', glyph: '━' }],
     ['clock', Clock, { since: 0, now: 1000, width: 5, color: '#ffffff' }],
     ['surge', Surge, { lead: 'working', low: '#8bc48c', light: '#ffffff' }],
@@ -942,7 +972,7 @@ test('both sets of signs are one cell wide and give rows of the same width; plai
   }
   const widths = (icons: 'plain' | 'nerd') => {
     setLook({ icons })
-    return [...Object.values(ICON), GLYPH.mark, GLYPH.square, ...GLYPH.moon].map(x => [...x].length).join()
+    return [...Object.values(ICON), GLYPH.square, ...GLYPH.moon].map(x => [...x].length).join()
   }
   const [plainWidths, nerdWidths] = [widths('plain'), widths('nerd')]
   setLook({ icons: 'plain' })
@@ -1089,7 +1119,7 @@ test('no sign stands for two rows within a set, in both sets', () => {
     const doubles = signs.filter(([, sign], i) => signs.findIndex(([, other]) => other === sign) !== i).map(([key]) => key)
     expect([name, signs.length > 40, doubles]).toEqual([name, true, []])
   }
-  expect([...Object.values(SIGN_SETS.plain)].filter(x => [GLYPH.square, GLYPH.mark].includes(x))).toEqual([])
+  expect([...Object.values(SIGN_SETS.plain)].filter(x => x === GLYPH.square)).toEqual([])
 })
 
 test('the context colour follows where Claude Code compacts, and its details say so', () => {
@@ -1134,6 +1164,7 @@ test('stopped, paused and compiling are calm, a dialog and failed calls are red'
     endedAt: state === 'running' ? null : NOW,
     contextTokens: 0,
     contextPct: null,
+    doing: '',
     isLastChild: false,
     more: () => [],
     tool: 'Claude' as const,
@@ -1308,6 +1339,40 @@ test('a long request is cut, so that the lanes and the tokens of every table sta
   expect(said(long!.more()[0]!)).toBe(request)
 })
 
+test('a log row that is too narrow shortens the paths in it, never the file; its details have the whole', () => {
+  const line = { at: NOW, who: 'main', text: 'Edit src/cart/price.ts', agentId: null, kind: 'info' as const }
+  const textAt = (width: number) => logItem(line, width).row.map(p => (isLive(p) ? '' : p.text)).pop()
+  expect([60, 37, 30].map(textAt)).toEqual(['Edit src/cart/price.ts', 'Edit …/cart/price.ts', 'Edit price.ts'])
+  expect(logItem(line, 30).more?.()).toContain('Edit src/cart/price.ts')
+  expect(fittingPaths('one or two/three', () => false)).toBe('one or two/three')
+})
+
+test('a running agent says after its name what it does last, where the name leaves room; one that is over says nothing', () => {
+  const tools = [{ tool: 'Read', text: 'Read → src/a.ts', isError: false }, { tool: 'Edit', text: 'Edit → src/cart.ts', isError: false }]
+  const rowAt = (width: number, over: object) => {
+    const job = jobOfCard(agent('a', 'Price rounding', { tools, ...over }) as never)
+    return said(jobItem(job, tableOf([job], NOW, width), NOW).row)
+  }
+  expect(rowAt(80, {})).toMatch(/Price rounding  Edit src\/cart\.ts /)
+  expect(rowAt(45, {})).toMatch(/Price rounding  Edit cart\.ts /)
+  expect(rowAt(34, {})).toContain('Price rounding')
+  expect(rowAt(34, {})).not.toContain('Edit')
+  expect(rowAt(80, { endedAt: NOW, status: 'done' })).not.toContain('Edit')
+})
+
+test('the cost says what the running turn has cost so far and what the cache served, as far as there is room', () => {
+  const costAt = (width: number, isRunning: boolean, costAtStart: number | null) => {
+    const base = deckOf(DECK as never)
+    const deck = { ...base, main: { ...base.main, isRunning }, turn: { ...base.turn, costAtStart } }
+    return said(sessionRows(deck, null, NOW, gridOf(width)).left.find(item => item.key === 'cost')!.row).trim()
+  }
+  expect(costAt(120, true, 11.45)).toMatch(/\$12\.30  \+\$0\.85 this turn/)
+  expect(costAt(120, true, 12.295)).not.toContain('this turn')
+  expect(costAt(120, true, null)).not.toContain('this turn')
+  expect(costAt(120, false, 11.45)).not.toContain('this turn')
+  expect(costAt(24, true, 11.45)).toMatch(/\$12\.30$/)
+})
+
 test('a run whose task is not written down yet is starting; one that never got that far has its folder for a name', () => {
   const nameOf = (over: object) => jobsOfRuns([run('c1', '', over)] as never)[0]?.name
   expect(nameOf({ ctx: 0 })).toBe('starting…')
@@ -1370,7 +1435,7 @@ test('a limit of the other models in agy warns under their name, beside one of G
   await ui.unmount()
 })
 
-test('what is used ahead of the time is yellow in the terminal from any level, and nothing else is', () => {
+test('what is used ahead of the time is yellow in the terminal from any level, and under 75% nothing else is', () => {
   const drawn = (pct: number, passedPct: number, at = NOW) => {
     const limits = [{ pct, resetsAt: NOW + (1 - passedPct / 100) * 300 * MIN, minutes: 300, at }]
     const row = codexRows({ ...CODEX, limits } as never, NOW, gridOf(83)).left[0]!.row
@@ -1537,6 +1602,19 @@ test('the table of limits keeps every number and reset whole, in each language, 
   }
 })
 
+test('a forecast keeps the bars of the table as long as they were, and the reset stands beside it where they stay long', () => {
+  const tableAt = (width: number, pct: number) => {
+    const limits = [{ pct, resetsAt: NOW + 180 * MIN, minutes: 300, at: NOW }, { pct: 10, resetsAt: NOW + 4 * 1440 * MIN, minutes: 10_080, at: NOW }]
+    const { left, right } = codexRows({ ...CODEX, limits } as never, NOW, gridOf(width))
+    const items = [...left, ...right].map(item => ({ ...item, face: item.face as never, tool: 'Codex', toolInk: COLORS.codex, isFirst: true }))
+    const row = matrixOf(items, width)!.rows[0]!.left!.row
+    return { bar: row.find(isLive)!.width, text: plain(row) }
+  }
+  const [calm, ahead, wide] = [tableAt(77, 30), tableAt(77, 70), tableAt(120, 70)]
+  expect([ahead.bar, /≈51 min left *$/.test(ahead.text)]).toEqual([calm.bar, true])
+  expect([wide.bar >= 10, /≈51 min left → \d\d:\d\d *$/.test(wide.text)]).toEqual([true, true])
+})
+
 test('a limit used ahead of its time says how long it lasts, from half of it on and not from an old reading', () => {
   const HOURS = 60 * MIN
   const said = (pct: number, passed: number, age = 0) => {
@@ -1549,9 +1627,9 @@ test('a limit used ahead of its time says how long it lasts, from half of it on 
 })
 
 test('a little used in a window that has just begun is a lit cell, not hidden by the mark of the time', () => {
-  const inks = (pct: number) => cellsOf('■', pct, 7, COLORS.gemini, 0, 1).map(cell => [cell.text[0], cell.color])
-  expect(inks(12)[0]).toEqual(['■', COLORS.gemini])
-  expect(inks(0)[0]![0]).not.toBe('■')
+  const inks = (pct: number) => cellsOf(pct, 7, COLORS.gemini, 0, 1).map(cell => [cell.text[0], cell.color])
+  expect(inks(12)[0]).toEqual(['▃', COLORS.gemini])
+  expect(inks(0)[0]).toEqual(['|', COLORS.text])
 })
 
 test("agy's limits for other makers' models stand under their name in the terminal too, and open on their own", async ($, on) => {
@@ -1614,6 +1692,15 @@ test('Nerd Font icons are drawn on the terminal only: the editor draws in a face
   const vscode = await privateUse('vscode')
   const again = await privateUse('terminal')
   expect([terminal > 0, vscode, again]).toEqual([true, 0, terminal])
+})
+
+test('a terminal whose font is known to have no icons draws the plain signs, whatever the option says', { options: { icons: 'nerd' } }, async ($, on) => {
+  seat(on, DECK, reading(25, { hasIcons: false }))
+  const ui = await $.ui.mount({ ...pane(83), surface: 'terminal' })
+  expect((await ui.findAll({ type: 'Text', text: PRIVATE_USE })).length).toBe(0)
+  await expectAll(ui, [/^⊙ notify$/])
+  await ui.unmount()
+  expect([undefined, null, true, false].map(has => iconsFor('terminal', 'nerd', has))).toEqual(['nerd', 'nerd', 'nerd', 'plain'])
 })
 
 test('a row is cut where it passes its width, though the piece that passes it is not the last', () => {
@@ -1832,11 +1919,11 @@ test("the cost says that it is Claude's and an estimate; the tokens stand by too
 test('the frame has a switch for notifications and one for sound; a press flips one and the frame says it is off', async ($, on) => {
   const mine = seat(on, DECK, reading(25))
   let ui = await $.ui.mount(pane(83))
-  await expectAll(ui, [/^✉ notify$/, /^♪ sound$/])
+  await expectAll(ui, [/^⊙ notify$/, /^♪ sound$/])
   await ui.press({ key: 'switch-sound' })
   await ui.unmount()
   ui = await $.ui.mount(pane(83))
-  await expectAll(ui, [/^✉ notify$/, /^⊗ sound off$/])
+  await expectAll(ui, [/^⊙ notify$/, /^⊗ sound off$/])
   expect((mine.switches as { value: unknown }).value).toEqual({ notifications: true, sound: false })
   await ui.unmount()
 })
@@ -1857,6 +1944,19 @@ test('above the prompt the strip holds the context, both limits and git, and cou
   await expectAll(ui, [/Context/, /5 hours/, /7 days/, /Git/, /more running/])
   await expectAll(ui, [/Commit/, /RAM/], false)
   await ui.unmount()
+})
+
+test("above the prompt a high limit of another tool has a row too; one that is low has none, and a red one is an alert", async ($, on) => {
+  const mine = seat(on, DECK, null)
+  for (const [pct, isRow] of [[40, false], [80, true], [95, false]] as const) {
+    mine.snap = { shape: 'snap-5', value: reading(25, { codex: { ...CODEX, limits: [{ pct, resetsAt: NOW + 60 * MIN, minutes: 10_080, at: NOW }] } }) }
+    for (const columns of [40, 80]) {
+      const ui = await $.ui.mount(pane(columns, 'inline'))
+      const key = (await ui.findAll({ type: 'Button' })).map((button: any) => button.key as string).filter(name => /codex/i.test(name) && !/job/.test(name))
+      expect([columns, pct, key.includes('codex-10080'), key.some(name => name.startsWith('alert-'))]).toEqual([columns, pct, isRow, pct >= 90])
+      await ui.unmount()
+    }
+  }
 })
 
 test('above the prompt running work that fits is not counted as more', async ($, on) => {
@@ -1900,7 +2000,7 @@ test('an emoji is measured as a terminal draws it, as one picture of two cells, 
     widthOf('❤\ufe0f'),
     widthOf('🇺🇦'),
     widthOf('❤'),
-    widthOf('● ✓ ✗ ◆ ▪ ⚑ ⧖ ⊞ ◕ ↑ ✉'),
+    widthOf('● ✓ × ◆ ▪ ⚑ ⧖ ⊞ ◕ ↑ ⊙'),
     cut('a👩\u200d💻b', 3),
     cut('🇺🇦🇺🇦', 3),
     cut('abc', 0),
@@ -1954,11 +2054,20 @@ test('the first log row in sight names its time and writer, though it repeats th
   ])
 })
 
-test('a bar of squares lights each square whole or not at all; a bar of lines keeps its blend', () => {
-  const own = '#93add6'
-  const colorsOf = (glyph: string, percent: number) => [...new Set(cellsOf(glyph, percent, 5, own).map(cell => cell.color))]
-  const squares = [25, 31, 49, 51, 99].map(percent => colorsOf('■', percent).length)
-  expect([squares.every(count => count <= 2), colorsOf('━', 31).length]).toEqual([true, 3])
+test('the used part of a bar brightens to its own colour at its end; a warning is even; the free part has one colour', () => {
+  const linesOf = (percent: number, ink: string) => {
+    const cells = cellsOf(percent, 20, ink)
+    const free = mix(COLORS.card, COLORS.track, 0.5)
+    const isFree = (cell: { color: string }) => cell.color === free
+    return { used: cells.filter(cell => !isFree(cell)).map(cell => cell.color), free: cells.filter(isFree).map(cell => cell.color) }
+  }
+  for (const percent of [25, 31, 49, 51, 70]) {
+    const { used, free } = linesOf(percent, COLORS.computer)
+    expect([percent, used.length > 1, new Set(used).size === used.length, used[used.length - 1]]).toEqual([percent, true, true, COLORS.computer])
+    expect([percent, free.length]).toEqual([percent, 1])
+  }
+  expect([linesOf(80, COLORS.warn).used, linesOf(95, COLORS.bad).used]).toEqual([[COLORS.warn], [COLORS.bad]])
+  expect(linesOf(4, COLORS.computer).used).toEqual([COLORS.computer])
 })
 
 test('every area of the catalogue is translated: no language borrows a word of the English one', () => {

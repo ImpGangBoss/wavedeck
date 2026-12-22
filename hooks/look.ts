@@ -28,7 +28,7 @@ export const PALETTES: Record<Look['palette'], Palette> = {
     label: '#bcae9e',
     quiet: '#9a8d80',
     edge: '#6b5e53',
-    track: '#655950',
+    track: '#7a6d62',
     claude: '#b7a0e8',
     codex: '#63bcc4',
     gemini: '#e5a0c8',
@@ -47,7 +47,7 @@ export const PALETTES: Record<Look['palette'], Palette> = {
     label: '#4f4337',
     quiet: '#675a4f',
     edge: '#857569',
-    track: '#b5a89b',
+    track: '#958779',
     claude: '#6a45b0',
     codex: '#0b6f78',
     gemini: '#9c3a78',
@@ -163,7 +163,8 @@ const PLAIN: typeof NERD = {
   top: '▲',
   alert: '!',
   done: '✓',
-  failed: '✗',
+  // Not ✗, which the font of Windows Terminal draws slanted, over the cells beside it.
+  failed: '×',
   you: '›',
   step: '·',
   running: '●',
@@ -182,8 +183,8 @@ const PLAIN: typeof NERD = {
   dirty: '*',
   opens: '▸',
   opened: '▾',
-  approved: '▪',
-  notifyOn: '✉',
+  approved: '•',
+  notifyOn: '⊙',
   notifyOff: '⊘',
   soundOn: '♪',
   soundOff: '⊗',
@@ -196,10 +197,10 @@ const nerdSpinner = [1, 2, 3, 4, 5, 6, 7, 8].map(i => String.fromCodePoint(0xf0a
 const nerdMoon = Array.from({ length: 15 }, (_, i) => String.fromCodePoint(0xe38d + i))
 const plainMoon = Array.from({ length: 15 }, (_, i) => '○◔◑◕●'[Math.round((i / 14) * 4)] ?? '○')
 
-/** The nerd square (`fa-stop`) leaves a gap on both sides so that neighbours stay countable; the plain one fills its cell. */
+/** A square with a gap on both sides, so that neighbours stay countable: `fa-stop`, and a plain ▪, as ■ fills its cell in some fonts. */
 const GLYPHS = {
-  nerd: { spinner: nerdSpinner, moon: nerdMoon, mark: '\u{F096}', square: '\u{F04D}' },
-  plain: { spinner: '⠋⠙⠹⠸⠼⠴⠦⠧⠇⠏', moon: plainMoon, mark: '▫', square: '■' },
+  nerd: { spinner: nerdSpinner, moon: nerdMoon, square: '\u{F04D}' },
+  plain: { spinner: '⠋⠙⠹⠸⠼⠴⠦⠧⠇⠏', moon: plainMoon, square: '▪' },
 }
 export const GLYPH = { ...GLYPHS.plain }
 
@@ -230,6 +231,7 @@ export const lookOf = (): Look => ({ ...look })
 
 /** Nerd Font icons only on the terminal, whose font the person chooses: the editor, the desktop app and the phones draw in
  * their own face, which has none of them. */
-export const iconsFor = (surface: string, wanted: Look['icons']): Look['icons'] => (surface === 'terminal' ? wanted : 'plain')
+export const iconsFor = (surface: string, wanted: Look['icons'], hasIcons?: boolean | null): Look['icons'] =>
+  surface === 'terminal' && hasIcons !== false ? wanted : 'plain'
 
 export const moon = (percent: number) => GLYPH.moon[Math.round((Math.min(100, Math.max(0, percent)) / 100) * 14)] ?? ''

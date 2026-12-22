@@ -2,7 +2,7 @@ import type { Line } from './deck'
 import type { LogFace } from './face'
 import { TEXT, LABEL, QUIET, CLAUDE, GOOD, ICON, COLORS } from './look'
 import { sign } from './live'
-import { LEAD_WIDTH, adds, cut, fact, flat, hhmm, padTo, rowsOrNull, seg, widthOf } from './row'
+import { LEAD_WIDTH, adds, cut, fact, fittingPaths, flat, hhmm, padTo, rowsOrNull, seg, widthOf } from './row'
 import type { Ink, Item, Row } from './row'
 import { tr } from './text'
 
@@ -36,6 +36,7 @@ export const logItem = (line: Line, width: number, wanted = whoWidth([line.who],
   // In a narrow pane the name leaves, so that the text keeps room.
   const room = width - LEAD_WIDTH - 6
   const who = room < 5 ? 0 : Math.min(wanted, room)
+  const roomForText = width - LEAD_WIDTH - who - (times > 1 ? `×${times} `.length : 0)
   const key = `log-${line.at}-${line.who}-${line.text.length}`
   const [icon, color] = signOf(line)
   const row: Row = [
@@ -43,7 +44,7 @@ export const logItem = (line: Line, width: number, wanted = whoWidth([line.who],
     seg(isRepeat ? ' '.repeat(LEAD_WIDTH - 1) : ` ${hhmm(line.at)}`.padEnd(LEAD_WIDTH - 1), QUIET),
     ...(who > 0 ? [seg(isRepeat ? ' '.repeat(who) : padTo(cut(whoName(line.who), who - 2), who), whoColor(line.who))] : []),
     ...(times > 1 ? [seg(`×${times} `, QUIET)] : []),
-    seg(flat(line.text), line.kind === 'error' ? COLORS.bad : QUIET),
+    seg(fittingPaths(flat(line.text), text => widthOf(text) <= roomForText), line.kind === 'error' ? COLORS.bad : QUIET),
   ]
   // The name and the text are there where the row shows them whole.
   // A repeat names its writer in the row above: its details are only its text, where the row cuts it.

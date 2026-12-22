@@ -1,4 +1,4 @@
-// Appended after scenes.tsx.in: the frames of the README's demo.gif and demo-terminal.gif. The pane lives through a short session: each
+// Appended after scenes.tsx.in: the frames of the README's demo-desktop.gif and demo-terminal.gif. The pane lives through a short session: each
 // frame is drawn from the state the hooks would have stored by then, beside what a sketch of the chat holds at that moment. The cards of
 // the desktop app go to demo.py as trees, the terminal as cells. The session is a time-lapse: `t` is the time of the picture in
 // seconds, `timeOf(t)` the time of the session.
@@ -20,10 +20,10 @@ const PROMPT = 'Round prices once, at the end'
 const EDITS: [number, string][] = [[3.5, 'src/cart/price.ts'], [4.4, 'src/cart/tax.ts'], [5.2, 'src/cart/total.ts']]
 /** Moments at which a call passed its check. */
 const CHECKS = [2.5, 2.7, 2.9, 3.2, 3.5, 3.8, 4.1, 4.4, 4.7, 5.0, 5.2, 5.5, 5.8, 6.1, AT.commit]
-const AGENTS: [id: string, name: string, to: number, tokens: number][] = [
-  ['a', 'Read the payment docs', 4.9, 61_000],
-  ['b', 'Checkout copy', 6.0, 84_000],
-  ['c', 'Price rounding, every currency', 6.9, 121_000],
+const AGENTS: [id: string, name: string, to: number, tokens: number, doing: string][] = [
+  ['a', 'Read the payment docs', 4.9, 61_000, 'Read → docs/payments.md'],
+  ['b', 'Checkout copy', 6.0, 84_000, 'Edit → src/checkout/copy.ts'],
+  ['c', 'Price rounding, every currency', 6.9, 121_000, 'Edit → src/cart/currency.ts'],
 ]
 /** Codex reviews beside the agents: until then only its limits are there. */
 const REVIEW = { from: 2.7, to: 6.4, title: 'Review the rounding' }
@@ -73,14 +73,15 @@ const deckAt = (t: number): Record<string, unknown> => {
       ],
       totals: { file: { rule: checks, ask: 0, cleared: 0, deny: 0 }, shell: { rule: 0, ask: isWaiting ? 1 : 0, cleared: 0, deny: 0 } },
     },
-    agents: AGENTS.filter(() => t >= AT.agents).map(([id, name, to, tokens]) =>
+    agents: AGENTS.filter(() => t >= AT.agents).map(([id, name, to, tokens, doing]) =>
       agent(id, name, {
         spawnedAt: timeOf(AT.agents),
+        tools: [{ tool: '', text: doing, isError: false }],
         ctx: Math.round(between(t, AT.agents, to, 12_000, tokens)),
         ...(t >= to ? { status: 'done', endedAt: timeOf(to) } : {}),
       }),
     ),
-    turn: { startedAt: timeOf(AT.send), edits, errors: 0 },
+    turn: { startedAt: timeOf(AT.send), edits, errors: 0, costAtStart: 4.1 },
     receipt: t >= AT.done ? { durationMs: timeOf(AT.done) - timeOf(AT.send), edits, errors: 0, costDelta: 2.3, reason: 'answer' } : null,
     log: [
       ...EARLIER_LOG.map(([who, text]) => ({ at: NOW - 3 * MIN, who, text, agentId: null, kind: 'info' })),
@@ -103,6 +104,7 @@ const snapAt = (t: number) => {
   const cpu = Array.from({ length: READINGS }, (_, i) => loadAt(at - (READINGS - 1 - i) * READING_S))
   return {
     ...(DEMO_SNAP as object),
+    gemini: { ...GEMINI_IDLE, limits: GEMINI_IDLE.limits.map(limit => ({ ...limit, at: timeOf(t) })) },
     codex: {
       ...CODEX,
       limits: [
@@ -196,6 +198,31 @@ for (let first = 0; first < FRAMES; first += PER_TEST) {
   })
 }
 
+// ---------------------------------------------------------------- the preview
+
+/** The same session as the cards of a wide and of a narrow pane: preview.py shows a part of one or the other, close up. */
+const PREVIEW_COLS = [64, 40]
+const PREVIEW_FRAMES = framesOf('preview')
+for (const cols of PREVIEW_COLS) {
+  for (let first = 0; first < PREVIEW_FRAMES; first += PER_TEST) {
+    test(`media preview of ${cols} from ${first}`, { options: { motion: 'while-active' }, timeoutMs: 120_000 } as any, async ($: any, on: any) => {
+      let t = 0
+      live(on, () => t)
+      const at = { ...pane(cols), surface: 'desktop' }
+      at.props.scroll.bodyRows = DEMO_ROWS
+      const out: string[] = []
+      for (let frame = first; frame < Math.min(PREVIEW_FRAMES, first + PER_TEST); frame += 1) {
+        t = (frame * FRAME_MS) / 1000
+        const ui = await $.ui.mount(at)
+        const tree = await filled(ui, await ui.drawn())
+        await ui.unmount()
+        out.push(`MEDIA desktop-${cols}-${String(frame).padStart(4, '0')}`, ...encoded({ tree }))
+      }
+      expect(out).toEqual([])
+    })
+  }
+}
+
 // ---------------------------------------------------------------- the terminal
 
 const TERMINAL = { pane: 62, chat: 50, rows: 31 }
@@ -228,7 +255,10 @@ const terminalChat = (t: number): Block => {
   return fit([...tall(top.slice(-(room - 1)).map(cellsOfWords), room, TERMINAL.chat, PLAIN), ...bottom.map(cellsOfWords)], TERMINAL.chat, PLAIN)
 }
 
-const TERMINAL_FRAMES = framesOf('demo-terminal')
+/** preview.py shows the pane alone, narrow enough to be read beside a line of text. */
+const IS_ALONE = DRAWS === 'preview'
+const TERMINAL_PANE = IS_ALONE ? 58 : TERMINAL.pane
+const TERMINAL_FRAMES = framesOf('demo-terminal') + framesOf('preview')
 if (TERMINAL_FRAMES > 0)
   test('media demo in the terminal', { options: { icons: 'nerd', motion: 'while-active' }, timeoutMs: 240_000 } as any, async ($: any, on: any) => {
     let frame = 0
@@ -239,7 +269,7 @@ if (TERMINAL_FRAMES > 0)
     globalThis.Date = class extends RealDate {
       static now = () => NOW + frame * FRAME_MS
     } as DateConstructor
-    const at = pane(TERMINAL.pane)
+    const at = pane(TERMINAL_PANE)
     at.props.scroll.bodyRows = TERMINAL.rows
     const out: string[] = []
     try {
@@ -248,9 +278,10 @@ if (TERMINAL_FRAMES > 0)
       for (; frame < TERMINAL_FRAMES; frame += 1) {
         await ui.redraw(at.props)
         await ui.advance(FRAME_MS)
-        const drawnPane = layOut(await filled(ui, await ui.drawn()), PLAIN, TERMINAL.pane)
+        const drawnPane = layOut(await filled(ui, await ui.drawn()), PLAIN, TERMINAL_PANE)
         const gap: Block = Array.from({ length: TERMINAL.rows }, () => [BLANK(PLAIN), BLANK(PLAIN)])
-        out.push(`MEDIA ${frameName(frame)}`, ...beside([terminalChat(now()), gap, tall(drawnPane, TERMINAL.rows, TERMINAL.pane, PLAIN)], PLAIN).map(encodeLine))
+        const shown = tall(drawnPane, TERMINAL.rows, TERMINAL_PANE, PLAIN)
+        out.push(`MEDIA ${frameName(frame)}`, ...(IS_ALONE ? shown : beside([terminalChat(now()), gap, shown], PLAIN)).map(encodeLine))
       }
     } finally {
       globalThis.Date = RealDate

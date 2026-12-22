@@ -12,6 +12,7 @@ import { TITLE } from './drawing'
 import type { Built, Drawing, Elements, Env, Head, Panel, Render } from './drawing'
 import { bareHeading, bottomOf, crest, drawn, drawnBare, headRoom, heading, inside, line } from './frame'
 import { gridOf, planOf } from './grid'
+import { limitElsewhere } from './ledger'
 import { lastLogRows } from './log'
 import { CLAUDE, ICON, iconsFor, QUIET, setLook } from './look'
 import { machineRows } from './machine'
@@ -77,7 +78,7 @@ const built = (panel: Panel, body: unknown[], first: Head | null): Built => ({
 
 /**
  * Above the prompt every row is spent on what a glance needs, most urgent first: what needs the person,
- * the context and the 5-hour limit side by side, the week (or a gateway's spend) beside git, then the work
+ * the context and the 5-hour limit side by side, the week (or a gateway's spend) beside git, a high limit of another tool, then the work
  * that runs. The computer speaks here only through an alert. More running work than fits is counted, not cut.
  */
 const inlinePanel = (panel: Panel): Built => {
@@ -91,13 +92,14 @@ const inlinePanel = (panel: Panel): Built => {
   const gauges = panel.grid.isTwo
     ? columns(panel, { left: present([context, week]), right: present([limits.fiveHours, git]) })
     : present([context, limits.fiveHours, week, git]).flatMap(item => rowOf(panel, item))
+  const elsewhere = limitElsewhere(drawing, panel.grid, panel.innerWidth).flatMap(item => rowOf(panel, item))
   const alerts = panel.alerts.slice(0, 2).flatMap(item => rowOf(panel, item))
-  const room = Math.max(0, MOST_INLINE_ROWS - alerts.length - gauges.length)
+  const room = Math.max(0, MOST_INLINE_ROWS - alerts.length - gauges.length - elsewhere.length)
   const jobs = drawing.allJobs.filter(isRunningJob)
   const shownJobs = jobs.length > room ? jobs.slice(0, Math.max(0, room - 1)) : jobs
   const hidden = jobs.length - shownJobs.length
   const more = hidden > 0 && room > 0 ? [inside(panel, pieces(drawing, [seg(tr().commands.moreRunning(hidden), QUIET)]))] : []
-  const rows = [...alerts, ...gauges, ...shownJobs.flatMap(job => jobRows(panel, job)), ...more].slice(0, MOST_INLINE_ROWS)
+  const rows = [...alerts, ...gauges, ...elsewhere, ...shownJobs.flatMap(job => jobRows(panel, job)), ...more].slice(0, MOST_INLINE_ROWS)
   const top: Head = { title: TITLE, icon: ICON.wavedeck, color: CLAUDE, right: working(drawing.deck, drawing.now, headRoom(panel, TITLE)) }
   return { ...built(panel, [<Box width={panel.width}>{bareHeading(panel, top)}</Box>, ...rows], top), bottomOf: () => null }
 }
@@ -210,7 +212,7 @@ export async function paint($: EngineInterface, render: Render, elements: Elemen
   const { Box, Text } = elements
   const drawing = await drawingOf($, render, elements, env)
   // After the last await: from here the drawing is built at once, so another surface drawing meanwhile cannot change the set.
-  if (env.icons) setLook({ icons: iconsFor(render.surface, env.icons) })
+  if (env.icons) setLook({ icons: iconsFor(render.surface, env.icons, drawing.read?.hasIcons) })
   if (render.surface === 'desktop') return cardsPane(drawing)
   const { width } = drawing
   if (render.props.placement === 'inline') return drawnBare(drawing, inlinePanel(barePanel(drawing, width)))

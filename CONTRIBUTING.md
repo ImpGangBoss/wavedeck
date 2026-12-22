@@ -17,7 +17,7 @@ All must pass. The type check needs `.claude-plugin/types/`, which Claude Code w
 
 A change you can see redraws the README's pictures: `python tools/media/make.py` draws the scenes of `tools/media/scenes.tsx.in`
 through the test kit into `docs/media`. It needs Claude Code 2.1.352 or later, Chrome, Pillow, fontTools and JetBrains Mono Nerd Font.
-`python tools/media/demo.py` draws the README's `demo.gif` and `demo-terminal.gif` the same way, from the session in `tools/media/demo.tsx.in`.
+`python tools/media/demo.py` draws the README's `demo-desktop.gif` and `demo-terminal.gif` the same way, from the session in `tools/media/demo.tsx.in`. `python tools/media/preview.py` draws `demo.gif` from the same session: the first picture of the README, which the mod galleries show on their cards.
 The cards of the desktop app are laid out by rules written down in `tools/media/desktop.py`: check a change to them in the app too.
 
 ## Releasing

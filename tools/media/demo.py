@@ -1,4 +1,4 @@
-"""Draws the README's demo.gif and demo-terminal.gif: the frames of demo.tsx.in, the pane beside a sketch of a chat. The cards of the
+"""Draws the README's demo-desktop.gif and demo-terminal.gif: the frames of demo.tsx.in, the pane beside a sketch of a chat. The cards of the
 desktop app are laid out by desktop.py, the terminal's cells are painted as make.py paints its pictures.
 
     python tools/media/demo.py [out-folder] [desktop | terminal]
@@ -10,12 +10,13 @@ from __future__ import annotations
 
 import html
 import io
+import math
 import re
 import sys
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
-from PIL import Image, ImageChops
+from PIL import Image, ImageChops, ImageColor
 from PIL.GifImagePlugin import getdata
 
 from desktop import CSS, Page, shoot
@@ -33,9 +34,8 @@ MOST_BYTES = 5_000_000
 #: The colour of the palette that stands for a pixel left as it was.
 CLEAR = 255
 
+SHEET = "body{padding:0;width:auto}.frame{position:absolute;overflow:hidden;background:#191919}"
 STYLE = """
-body{padding:0;width:auto}
-.frame{position:absolute;overflow:hidden;background:#191919}
 .pane{position:absolute;right:0;top:0;padding:12px}
 .chat{position:absolute;left:0;top:0;bottom:0;display:flex;flex-direction:column;padding:20px 18px 18px 22px;border-right:1px solid #ffffff14}
 .lines{flex:1;display:flex;flex-direction:column;gap:9px;min-height:0}
@@ -124,20 +124,19 @@ def frames_html(scenes: dict[str, dict]) -> list[str]:
     return out
 
 
-def shots(frames: list[str]) -> list[Image.Image]:
+def shots(frames: list[str], width: int, height: int, scale: float, style: str) -> list[Image.Image]:
     """The frames as pictures, several to a shot."""
-    width = CHAT_WIDTH + PANE_WIDTH
     base = CSS % {"margin": 0, "width": width, "ground": "#191919", "ink": "#f5f5f5"}
-    size = round(width * SCALE), round(HEIGHT * SCALE)
-    if any(abs(css * SCALE - whole) > 1e-6 for css, whole in zip((width, HEIGHT), size)):
+    size = round(width * scale), round(height * scale)
+    if any(abs(css * scale - whole) > 1e-6 for css, whole in zip((width, height), size)):
         sys.exit("a frame must be a whole number of pixels")
 
     def sheet(first: int) -> list[Image.Image]:
         some = frames[first : first + ACROSS * DOWN]
-        places = [(index % ACROSS * width, index // ACROSS * HEIGHT) for index in range(len(some))]
-        body = "".join(f'<div class="frame" style="left:{x}px;top:{y}px;width:{width}px;height:{HEIGHT}px">{frame}</div>' for frame, (x, y) in zip(some, places))
-        image = shoot(f"<!doctype html><meta charset=utf-8><style>{base}{STYLE}</style>{body}", width * ACROSS, HEIGHT * DOWN, SCALE)
-        return [image.crop((left := round(x * SCALE), top := round(y * SCALE), left + size[0], top + size[1])) for x, y in places]
+        places = [(index % ACROSS * width, index // ACROSS * height) for index in range(len(some))]
+        body = "".join(f'<div class="frame" style="left:{x}px;top:{y}px;width:{width}px;height:{height}px">{frame}</div>' for frame, (x, y) in zip(some, places))
+        image = shoot(f"<!doctype html><meta charset=utf-8><style>{base}{SHEET}{style}</style>{body}", width * ACROSS, height * DOWN, scale)
+        return [image.crop((left := round(x * scale), top := round(y * scale), left + size[0], top + size[1])) for x, y in places]
 
     with ThreadPoolExecutor(6) as pool:
         return [picture for some in pool.map(sheet, range(0, len(frames), ACROSS * DOWN)) for picture in some]
@@ -166,17 +165,43 @@ def write_gif(target: Path, frames: list[Image.Image], frame_ms: int) -> None:
                 sys.exit(f"frame {index} of {target.name} is not what was drawn")
 
 
-def save(target: Path, pictures: list[Image.Image], frame_ms: int) -> None:
+def palette_of(pictures: list[Image.Image], pane: tuple[int, int, int, int] | None = None, around: int = 0, kept: tuple[str, ...] = ()) -> Image.Image:
+    """One palette for all frames, from a sheet of some of them, so that no colour flickers. With a `pane` (its box), `around` colours
+    are for what is around it and the rest for the pane alone: a large bright ground would else take the shades of the pane's signs. `kept` are
+    colours it has in any case."""
+    some = pictures[:: max(1, len(pictures) // 12)]
+
+    def colours(parts: list[Image.Image], count: int, is_even: bool = False) -> list[int]:
+        sheet = Image.new("RGB", (parts[0].width, parts[0].height * len(parts)))
+        for index, part in enumerate(parts):
+            sheet.paste(part, (0, index * part.height))
+        if is_even:
+            # The root of how often a colour stands there: a small sign's own colour counts beside the wide dark ground.
+            drawn = [colour for often, colour in sheet.getcolors(1 << 24) for _ in range(math.isqrt(often))]
+            sheet = Image.new("RGB", (len(drawn), 1))
+            sheet.putdata(drawn)
+        return sheet.quantize(count, method=Image.Quantize.MEDIANCUT, dither=Image.Dither.NONE).getpalette()[: count * 3]
+
+    if pane is None:
+        found = colours(some, CLEAR)
+    else:
+        grounds = [picture.copy() for picture in some]
+        for ground in grounds:
+            ground.paste(ground.getpixel((0, 0)), pane)
+        found = [part for colour in kept for part in ImageColor.getrgb(colour)]
+        found += colours([picture.crop(pane) for picture in some], CLEAR - around - len(kept), is_even=True) + colours(grounds, around)
+    palette = Image.new("P", (1, 1))
+    # What is left of the 256 repeats the first colour, or the clear one could be taken for black.
+    palette.putpalette(found + found[:3] * (256 - len(found) // 3))
+    return palette
+
+
+def save(target: Path, pictures: list[Image.Image], frame_ms: int, palette: Image.Image | None = None) -> None:
     if len({picture.size for picture in pictures}) != 1:
         sys.exit("the frames differ in size")
     if any(len(picture.getcolors(1 << 24) or []) < 50 for picture in pictures):
         sys.exit("a frame came out empty")
-    # One palette for all frames, from a sheet of some of them, so that no colour flickers.
-    some = pictures[:: max(1, len(pictures) // 12)]
-    sheet = Image.new("RGB", (some[0].width, some[0].height * len(some)))
-    for index, picture in enumerate(some):
-        sheet.paste(picture, (0, index * picture.height))
-    palette = sheet.quantize(CLEAR, method=Image.Quantize.MEDIANCUT, dither=Image.Dither.NONE)
+    palette = palette or palette_of(pictures)
     write_gif(target, [picture.quantize(palette=palette, dither=Image.Dither.NONE) for picture in pictures], frame_ms)
     size = target.stat().st_size
     print(f"drew {len(pictures)} frames, {pictures[0].width} x {pictures[0].height}, {size:,} bytes -> {target}")
@@ -192,7 +217,7 @@ def main() -> None:
     out.mkdir(parents=True, exist_ok=True)
     if "desktop" in looks:
         _, trees = run_scenes("demo", FRAME_MS)
-        save(out / "demo.gif", shots(frames_html(trees)), FRAME_MS)
+        save(out / "demo-desktop.gif", shots(frames_html(trees), CHAT_WIDTH + PANE_WIDTH, HEIGHT, SCALE, STYLE), FRAME_MS)
     if "terminal" in looks:
         scenes, _ = run_scenes("demo-terminal", TERMINAL_FRAME_MS)
         painter = Painter("dark")

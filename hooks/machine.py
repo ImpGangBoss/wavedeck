@@ -10,6 +10,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import codex  # noqa: E402
 import computer as pc  # noqa: E402
 import gemini  # noqa: E402
+import terminal  # noqa: E402
 
 TOP_PROGRAMS = 6
 # NVML loads the driver on every reading (~22 MB and ~30 ms on Windows), so the card is read once in this many seconds
@@ -128,6 +129,7 @@ def collect(options):
         "codex": of_codex,
         "gemini": of_gemini,
         "spent": spent,
+        "hasIcons": pc.attempt(terminal.has_icons),
         "error": None,
     }
 
@@ -155,7 +157,7 @@ def main():
         out = collect(options)
     except Exception as error:
         out = {"ram": None, "commit": None, "cpu": None, "threads": os.cpu_count() or 0, "gpu": None, "disks": [], "top": [],
-               "place": None, "unity": None, "codex": None, "gemini": None, "spent": None, "error": f"{type(error).__name__}: {error}"}
+               "place": None, "unity": None, "codex": None, "gemini": None, "spent": None, "hasIcons": None, "error": f"{type(error).__name__}: {error}"}
     print(json.dumps(out))
 
 

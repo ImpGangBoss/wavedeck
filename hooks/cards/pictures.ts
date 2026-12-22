@@ -75,6 +75,10 @@ const partsOf = ({ pct, mark = null, over }: Share) => {
 
 export const isAhead = (share: Share) => partsOf(share).isOver
 
+/** Up to the mark the free part has a tint of the gauge's colour, as on the terminal: so much may still be used at an even pace. */
+const reserveOf = ({ pct, mark = null, ink }: Share) => (mark === null || ink === COLORS.quiet || mark <= pct ? 0 : clamp(mark))
+const reserveInk = (ink: Ink) => mix(COLORS.rail, ink, 0.28)
+
 export const ringPicture = (share: Share, size = 46, thick = 5) => {
   const { to, from, isOver } = partsOf(share)
   const middle = size / 2
@@ -91,15 +95,30 @@ export const ringPicture = (share: Share, size = 46, thick = 5) => {
     const [x2, y2] = at(radius + thick / 2 + 0.5)
     return `<line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" stroke="${color}" stroke-width="${width}"/>`
   }
+  // SVG has no gradient along a line: short arcs, each over the end of the one before it.
+  const amount = Math.max(1, Math.ceil(from / 2.5))
+  const arcs = Array.from({ length: amount }, (_, i) =>
+    arc((from * i) / amount, (from * (i + 1)) / amount, mix(dimmest(share.ink), share.ink, amount === 1 ? 1 : i / (amount - 1))),
+  )
   // The tick stands in a gap of the card's own ground, so that it reads on the fill and on the track alike.
   const mark = share.mark == null ? '' : tick(clamp(share.mark), COLORS.card, 5) + tick(clamp(share.mark), COLORS.text, 2)
-  return `<svg ${NS} width="${size}" height="${size}" viewBox="0 0 ${size} ${size}" fill="none" stroke-width="${thick}"><circle cx="${middle}" cy="${middle}" r="${fixed(radius)}" stroke="${COLORS.rail}"/>${isOver ? arc(from, to, share.over!) : ''}${arc(0, from, share.ink)}${mark}</svg>`
+  const reserve = arc(to, reserveOf(share), reserveInk(share.ink))
+  return `<svg ${NS} width="${size}" height="${size}" viewBox="0 0 ${size} ${size}" fill="none" stroke-width="${thick}"><circle cx="${middle}" cy="${middle}" r="${fixed(radius)}" stroke="${COLORS.rail}"/>${reserve}${isOver ? arc(from, to, share.over!) : ''}${isEven(share.ink) ? arc(0, from, share.ink) : arcs.join('')}${mark}</svg>`
 }
+
+/** An owner's colour brightens to the end of what is used; yellow, red and grey are even, as on the terminal. */
+const isEven = (ink: Ink) => ink === COLORS.warn || ink === COLORS.bad || ink === COLORS.quiet
+const dimmest = (ink: Ink) => mix(COLORS.rail, ink, 0.5)
 
 const rail = (height: number, color: Ink) => `<rect width="100%" height="${height}" rx="${height / 2}" fill="${color}"/>`
 
 const span = (from: number, to: number, height: number, color: Ink) =>
   to <= from ? '' : `<rect x="${fixed(from)}%" width="${fixed(to - from)}%" height="${height}" rx="${height / 2}" fill="${color}"/>`
+
+const rising = (from: number, to: number, height: number, color: Ink) =>
+  isEven(color)
+    ? span(from, to, height, color)
+    : `<defs><linearGradient id="g"><stop stop-color="${dimmest(color)}"/><stop offset="1" stop-color="${color}"/></linearGradient></defs>${span(from, to, height, 'url(#g)')}`
 
 /** A bar as wide as its row. */
 export const barPicture = (share: Share, height = 6) => {
@@ -108,7 +127,7 @@ export const barPicture = (share: Share, height = 6) => {
     share.mark == null
       ? ''
       : `<svg x="${fixed(clamp(share.mark))}%" overflow="visible"><rect x="-3" width="6" height="${height}" fill="${COLORS.card}"/><rect x="-1" width="2" height="${height}" fill="${COLORS.text}"/></svg>`
-  return `<svg ${NS} height="${height}">${rail(height, COLORS.rail)}${isOver ? span(0, to, height, share.over!) : ''}${span(0, from, height, share.ink)}${mark}</svg>`
+  return `<svg ${NS} height="${height}">${rail(height, COLORS.rail)}${span(0, reserveOf(share), height, reserveInk(share.ink))}${isOver ? span(0, to, height, share.over!) : ''}${rising(0, from, height, share.ink)}${mark}</svg>`
 }
 
 /** The shortest piece of work still seen on a lane, in percent. */

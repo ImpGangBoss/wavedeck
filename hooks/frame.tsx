@@ -4,8 +4,8 @@ import { EDGE, CLAUDE } from './look'
 import { lineOf, waveOf } from './live'
 import type { Corner, Ring } from './live'
 import { pieces } from './pieces'
-import { cut, fitRow, lengthOf, seg, widthOf } from './row'
-import type { Row } from './row'
+import { cut, fitRow, glow, lengthOf, merged, mix, seg, widthOf } from './row'
+import type { Ink, Row, Seg } from './row'
 import { isLabelOnly, labelBareHeading, labelBottom, labelHeading, labelInside, labelSections } from './webview'
 
 export { TITLE } from './drawing'
@@ -55,6 +55,11 @@ const headingCorners = (isWave: boolean, isFirst: boolean): [string, string] => 
   return isFirst ? ['╭', '╮'] : ['├', '┤']
 }
 
+/** The rule after a title starts in the colour of its section and fades into the frame. */
+const FADE_CELLS = 18
+const ruleOf = (length: number, color: Ink): Seg[] =>
+  merged(Array.from({ length }, (_, cell) => seg('─', glow(mix(EDGE, color, 0.75), EDGE, cell / Math.min(FADE_CELLS, length)))))
+
 const headingRow = (panel: Panel, { title, icon, color, right }: Head, rightWidth: number, isFirst: boolean) => {
   const { Box } = panel.drawing.elements
   const { width, padding } = panel
@@ -68,7 +73,7 @@ const headingRow = (panel: Panel, { title, icon, color, right }: Head, rightWidt
         seg(`${start}${'─'.repeat(padding - 1)} `, EDGE),
         seg(`${icon} `, color),
         seg(`${title} `, color, true),
-        seg('─'.repeat(fill), EDGE),
+        ...ruleOf(fill, color),
         ...tail,
       ])}
     </Box>
@@ -92,8 +97,8 @@ export const bareHeading = (panel: Panel, head: Head) => {
   const tail = right.length > 0 ? [seg(' '), ...right] : []
   const rightWidth = lengthOf(tail)
   if (!drawing.isWave) {
-    const rule = seg('─'.repeat(Math.max(0, width - widthOf(title) - 3 - rightWidth)), EDGE)
-    return pieces(drawing, [seg(`${icon} `, color), seg(`${title} `, color, true), rule, ...tail])
+    const rule = ruleOf(Math.max(0, width - widthOf(title) - 3 - rightWidth), color)
+    return pieces(drawing, [seg(`${icon} `, color), seg(`${title} `, color, true), ...rule, ...tail])
   }
   const ring = { width, rows: 0 }
   const to = width - rightWidth

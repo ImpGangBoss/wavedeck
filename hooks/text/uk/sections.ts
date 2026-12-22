@@ -5,7 +5,7 @@ const plural = pluralFor('uk')
 
 export const sections: Catalogue['sections'] = {
   taller: '… решту видно у вищому вікні',
-  last: (span: string) => `за ${span}`,
+  last: (span: string) => `за останні ${span}`,
   advisor: 'Порадник',
   thinking: 'думає',
   onCall: 'на зв’язку',

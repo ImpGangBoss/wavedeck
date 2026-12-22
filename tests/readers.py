@@ -20,9 +20,10 @@ import codex  # noqa: E402
 import computer  # noqa: E402
 import gemini  # noqa: E402
 import runs  # noqa: E402
+import terminal  # noqa: E402
 import unity  # noqa: E402
 
-KEYS = {"ram", "commit", "cpu", "threads", "gpu", "disks", "top", "place", "unity", "codex", "gemini", "spent", "error"}
+KEYS = {"ram", "commit", "cpu", "threads", "gpu", "disks", "top", "place", "unity", "codex", "gemini", "spent", "hasIcons", "error"}
 PLACE_KEYS = {"root", "folder", "branch", "lastCommit", "changed", "new", "files", "ahead", "behind", "upstream", "toPush"}
 
 MEMINFO = """MemTotal:       16384000 kB
@@ -657,6 +658,56 @@ class GeminiReading(unittest.TestCase):
     def test_without_agy_there_is_no_section(self):
         gemini.HOME = os.path.join(self.root, "none")
         self.assertIsNone(self.read())
+
+
+class TerminalFont(unittest.TestCase):
+    SETTINGS = """{
+      // a comment with "quotes" and https://example.com
+      "profiles": { "defaults": %s, "list": [
+        { "guid": "{AAAA}", "name": "a // name", },
+        { "guid": "{bbbb}", "font": { "face": "JetBrainsMono NF" } },
+        { "guid": "{cccc}", "source": "Some.App" }, { "guid": "{dddd}", "source": "Git" }, /* the last */
+      ] },
+    }"""
+
+    def has_icons(self, defaults="{}", preview=None, **env):
+        with tempfile.TemporaryDirectory() as tmp:
+            written = {os.path.join("Microsoft", "Windows Terminal"): self.SETTINGS % defaults}
+            if preview:
+                written[os.path.join("Packages", "Microsoft.WindowsTerminalPreview_x", "LocalState")] = preview
+            for folder, text in written.items():
+                os.makedirs(os.path.join(tmp, folder))
+                with open(os.path.join(tmp, folder, "settings.json"), "w", encoding="utf-8") as file:
+                    file.write(text)
+            return terminal.has_icons({"LOCALAPPDATA": tmp, "WT_PROFILE_ID": "{aaaa}", **env})
+
+    def test_the_default_font_and_those_of_windows_have_none(self):
+        self.assertIs(self.has_icons(), False)
+        self.assertIs(self.has_icons('{ "font": { "face": "Consolas" } }'), False)
+        self.assertIs(self.has_icons('{ "fontFace": "Cascadia Code, Consolas" }'), False)
+        self.assertIs(self.has_icons(WT_PROFILE_ID="{dddd}"), False)
+
+    def test_a_profile_made_for_one_command_has_the_font_of_all(self):
+        self.assertIs(self.has_icons(WT_PROFILE_ID="{eeee}"), False)
+        self.assertIsNone(self.has_icons('{ "font": { "face": "Hack NF" } }', WT_PROFILE_ID="{eeee}"))
+
+    def test_of_two_windows_terminals_the_one_that_lists_the_profile_is_meant(self):
+        preview = '{ "profiles": { "defaults": { "font": { "face": "Hack NF" } }, "list": [{ "guid": "{ffff}" }] } }'
+        self.assertIs(self.has_icons(preview=preview), False)
+        self.assertIsNone(self.has_icons(preview=preview, WT_PROFILE_ID="{ffff}"))
+        self.assertIsNone(self.has_icons(preview=preview, WT_PROFILE_ID="{eeee}"))
+
+    def test_of_any_other_font_nothing_is_claimed(self):
+        self.assertIsNone(self.has_icons('{ "font": { "face": "Cascadia Mono NF" } }'))
+        self.assertIsNone(self.has_icons('{ "font": { "face": "Consolas, Symbols Nerd Font" } }'))
+        self.assertIsNone(self.has_icons(WT_PROFILE_ID="{bbbb}"))
+
+    def test_nothing_is_known_outside_windows_terminal_or_without_its_settings(self):
+        self.assertIsNone(self.has_icons(WT_PROFILE_ID=""))
+        self.assertIsNone(self.has_icons(WT_PROFILE_ID="{cccc}"))
+        self.assertIsNone(self.has_icons(TERM_PROGRAM="vscode"))
+        self.assertRaises(ValueError, self.has_icons, "{ broken")  # machine.py takes a failed reading as nothing known
+        self.assertIsNone(terminal.has_icons({"WT_PROFILE_ID": "{aaaa}"}))
 
 
 class StateFile(unittest.TestCase):

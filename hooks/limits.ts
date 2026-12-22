@@ -62,6 +62,28 @@ export const lastsFor = (percent: number, resetsAt: number | null | undefined, l
   return [seg(tr().limits.lastsFor(agoWord((spent * (100 - percent)) / percent)), percent >= RED_FROM ? COLORS.bad : COLORS.warn)]
 }
 
+/** How long until a moment, to the nearest: an hour less or more matters while there are few. */
+const spanLeft = (ms: number) => {
+  const words = tr().limits
+  if (ms < 2 * HOUR) return words.minutes(Math.max(1, Math.ceil(ms / MINUTE)))
+  return ms < 48 * HOUR ? words.hours(Math.round(ms / HOUR)) : words.days(Math.round(ms / (24 * HOUR)))
+}
+
+/** What stands beside the number of a limit: how long it lasts, where that is not till its reset, else the reset. */
+export const limitWords = (
+  percent: number,
+  resetsAt: number | null | undefined,
+  lengthMs: number,
+  now: number,
+  readAt = now,
+): { details: Row; whole?: Row } => {
+  const forecast = lengthMs > 0 ? lastsFor(percent, resetsAt, lengthMs, now, readAt) : null
+  const reset = resets(resetsAt, now)
+  if (forecast) return { details: forecast, whole: [...forecast, seg(' '), ...reset] }
+  if (!resetsAt || reset.length === 0) return { details: reset }
+  return { details: reset, whole: [...reset, seg(tr().limits.inTime(spanLeft(resetsAt - now)), QUIET)] }
+}
+
 const PACE_SPAN_MS = 30 * MINUTE
 const LEAST_PACE_SPAN_MS = 5 * MINUTE
 

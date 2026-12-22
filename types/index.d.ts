@@ -243,6 +243,8 @@ export type Snap = {
   gemini: Gemini | null
   /** What the other tools spent in this project since `Main.since`, by model; null or absent before that. */
   spent?: { codex: Spent[]; gemini: Spent[] } | null
+  /** False where the terminal's font is known to have no Nerd Font icons; else null. */
+  hasIcons?: boolean | null
   error: string | null
 }
 

@@ -21,6 +21,8 @@ export const limits = {
   spanDays: (amount: number) => `${amount} days`,
   spanHours: (amount: number) => `${amount} hours`,
   lastsFor: (span: string) => `≈${span} left`,
+  /** After the time of a reset: `→ 19:10, in 3 h`. */
+  inTime: (span: string) => `, in ${span}`,
   resets: 'Resets',
   resetsAt: (when: string, until: string) => `${when}, in ${until}`,
   atThisPace: 'At this pace',

@@ -6,10 +6,10 @@ const plural = pluralFor('uk')
 export const results: Catalogue['results'] = {
   allowed: 'дозволено',
   approved: 'схвалено',
-  asksYou: 'питає вас',
+  asksYou: 'чекає на вас',
   denied: 'відхилено',
   allowedName: 'Дозволи',
-  asks: (amount: number) => `${amount} ${plural(amount, { one: 'питає вас', other: 'питають вас' })}`,
+  asks: (amount: number) => `${amount} ${plural(amount, { one: 'чекає на вас', other: 'чекають на вас' })}`,
   deniedCount: (amount: number) => `${amount} відхилено`,
   allowedCount: (amount: number) => `${amount} дозволено`,
   passed: 'пройдено',

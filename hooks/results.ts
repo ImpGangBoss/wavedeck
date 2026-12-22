@@ -82,7 +82,15 @@ const checksFace = (deck: Deck, totals: Totals): ChecksFace => {
 /** What was allowed stands where the percents of the rows above stand; what waits or was denied keeps its words, the strip gives way. */
 const checkStrip = (deck: Deck, width: number, barWidth: number): Seg[] => {
   const totals = checksOf(deck)
-  const words = checkWords(totals).map(word => ({ ...word, text: `  ${word.text}` }))
+  const said = checkWords(totals)
+  // Where the words do not fit whole each number has its sign instead: none of them may be cut away.
+  const isWhole = lengthOf(said) + 2 * (said.length - 1) <= width
+  const { ask, deny } = checks()
+  const marked = [
+    ...(totals.ask > 0 ? [seg(`${ask.mark} ${totals.ask}`, ask.color)] : []),
+    ...(totals.deny > 0 ? [seg(`${deny.mark} ${totals.deny}`, deny.color)] : []),
+  ]
+  const words = (isWhole ? said : marked).map(word => ({ ...word, text: `  ${word.text}` }))
   const room = Math.max(0, Math.min(barWidth, width - 5 - lengthOf(words)))
   // How many were allowed is in the details: the strip shows them, the words what needs a look.
   const counts = words
@@ -93,6 +101,8 @@ const checkStrip = (deck: Deck, width: number, barWidth: number): Seg[] => {
     else out.push({ text: mark, color })
     return out
   }, [])
+  const [first, ...others] = counts
+  if (room === 0 && first) return [{ ...first, text: first.text.trimStart() }, ...others]
   return [...squares, seg(' '.repeat(room - lengthOf(squares))), ...counts]
 }
 

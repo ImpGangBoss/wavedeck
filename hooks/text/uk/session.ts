@@ -63,6 +63,8 @@ export const session: Catalogue['session'] = {
   lastTurnWas: (cost: string | null, took: string, editCount: number, errors: number) =>
     `${cost ? `${cost}, ` : ''}${took}, ${edits(editCount)}, ${errors} ${plural(errors, { one: 'помилка', few: 'помилки', many: 'помилок', other: 'помилки' })}`,
   thisSession: 'Ця сесія',
+  thisTurn: 'цей хід',
+  fromCacheShort: 'з кешу',
   sessionCost: (cost: string) => `≈${cost}, оцінка, Claude разом з агентами`,
   tokensSince: (time: string) => `Токени з ${time}:`,
   spentTokens: (sent: string, wrote: string, cached: string | null) =>

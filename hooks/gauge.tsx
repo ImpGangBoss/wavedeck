@@ -7,13 +7,10 @@ import type { Look } from './look'
 type Props = {
   look?: Look
   row: string
-  glyph: string
   pct: number
   width: number
-  own: string
+  ink: string
   mark: number | null
-  warn: number
-  bad?: number
   isAhead?: boolean
 }
 type Ref = { from: number; to: number; step: number; breath: number; left: number; stop: (() => void) | null }
@@ -75,8 +72,10 @@ const Gauge: ClientModule<Props, { ref: Ref }> = (props, surface) => {
   const dim = ref.left > 0 ? (1 - Math.cos((ref.breath / BREATH) * 2 * Math.PI)) / 2 : 0
   return (
     <Box>
-      {cellsOf(props.glyph, levelOf(ref), props.width, props.own, dim, props.mark, props.warn, props.bad, props.isAhead).map(cell => (
-        <Text color={cell.color}>{cell.text}</Text>
+      {cellsOf(levelOf(ref), props.width, props.ink, dim, props.mark, props.isAhead).map(cell => (
+        <Text color={cell.color} {...(cell.bold ? { bold: true } : {})}>
+          {cell.text}
+        </Text>
       ))}
     </Box>
   )

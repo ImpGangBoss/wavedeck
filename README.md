@@ -5,21 +5,24 @@
 [![Claude Code 2.1.333 or later](https://img.shields.io/badge/Claude_Code-%E2%89%A5_2.1.333-d97757)](#install)
 [![MIT license](https://img.shields.io/github/license/ImpGangBoss/wavedeck)](LICENSE)
 [![Reviewed on statuslin.es](https://statuslin.es/badge/mods/wavedeck.svg)](https://statuslin.es/mods/wavedeck?utm_source=readme-badge)
+[![Listed on ClaudeMod](https://img.shields.io/badge/Listed%20on-ClaudeMod-10b981)](https://www.claudemod.com/mods/wavedeck)
 
 **Know whether your Claude limit lasts until its reset, and when Claude is waiting for you.** Wavedeck is a live pane beside your Claude Code chat, in the terminal and in the desktop app.
 
-![A demo session in the desktop app: three agents work and Codex, idle until then, reviews beside them; the 5-hour limit turns yellow as it runs ahead of an even pace, then Claude waits for a permission and the pane says so in yellow](docs/media/demo.gif)
+![Wavedeck in six short scenes: a limit turns yellow and says about how many minutes it lasts, the agents of Claude and Codex in one list, the pane says that Claude waits for you, the same pane in the terminal, and nothing leaves your machine](docs/media/demo.gif)
 
-<sub>A demo session, sped up. The cards are drawn by Wavedeck and laid out as the desktop app does it; the chat beside them is a sketch. The same session [in the terminal](#what-you-see).</sub>
+<sub>A demo session, sped up; the panes are drawn by Wavedeck. The whole session [in the terminal](#what-you-see) and [in the desktop app](#in-the-desktop-app).</sub>
 
 [Install](#install) · [What you see](#what-you-see) · [In the desktop app](#in-the-desktop-app) · [Reading the pane](#reading-the-pane) · [Options](#options) · [What it can reach](#what-it-can-reach) · [Troubleshooting](#troubleshooting)
 
 - **Will my limit last?** Each limit shows where an even pace would be by now, and what you use ahead of it is yellow.
 - **Is Claude waiting for me?** The pane says so at once; after 15 seconds you get a notification and a chime, unless you are looking.
-- **What are my agents doing?** Every agent with its task, time and tokens, and the runs of Codex and Gemini in the same list.
+- **What are my agents doing?** Every agent with its task, what it does right now, its time and tokens, and the runs of Codex and Gemini in the same list.
 - **And the rest at a glance:** context, cost, git, permission checks, `dotnet` tests, memory, processor and graphics card.
 
-Nothing to set up, and nothing leaves your machine: Wavedeck only watches, calls no model and sends nothing over the network. Every number comes from a session event or a reading of your computer, and an estimate says that it is one.
+**Nothing leaves your machine.** Wavedeck only watches: it calls no model, sends nothing over the network and masks credentials before it shows a command. [What it reads and runs](#what-it-can-reach) is listed in full, and the source is open.
+
+Nothing to set up. Every number comes from a session event or a reading of your computer, and an estimate says that it is one.
 
 ## Install
 
@@ -62,7 +65,7 @@ Light glides along the frame while Claude works and rests when it does. Press a 
 
 ![Context at 75%; Claude's 5-hour limit at 31%, its 7-day limit in yellow at 88% with about 16 hours left; the limits of Codex and Gemini below](docs/media/limits.png)
 
-Context is measured up to the point where Claude Code compacts it. On the limits, the hollow square **□** is where an even pace would be by now. What is filled past it is yellow: at this speed the limit ends before its reset, and from 50% the row says how long it lasts, `≈16 h left`, in the place of the reset, which a press shows.
+Context is measured up to the point where Claude Code compacts it. The bright part of a bar is used. On the limits the white stroke is where an even pace would be by now, and the tinted part before it is what you can still use without going faster. What is used past it is yellow and the row has a warning sign: at this speed the limit ends before its reset, and from 50% the row says how long it lasts, `≈16 h left`. The reset stands beside that where there is room, else a press shows it. From 75% the whole line and its number are yellow, from 90% red; yellow without the sign is a limit that is high and still lasts until its reset.
 
 ### Who is working on what?
 
@@ -96,17 +99,21 @@ What needs you stands at the top in red: a failed test, a limit, memory or a dis
 
 ![The heading in yellow: waits for you 0:40, for a permission](docs/media/waits.png)
 
-When Claude waits for your permission or an answer, the heading turns yellow and says so at once, with how long it has waited, and the frame's light stops. After 15 seconds Wavedeck tells you by a notification and a short chime, so a session does not stand still while you are away. While you look at the window it stays quiet, and tells you as you look away (where the terminal reports its focus). It also tells you once when the 5-hour or 7-day limit, past half used, would run out before it resets at the pace of the last half hour. The frame has a switch for each (in the desktop app they stand under the cards): press `✉ notify` or `♪ sound` to turn it off, again to turn it on. They stay as you leave them.
+When Claude waits for your permission or an answer, the heading turns yellow and says so at once, with how long it has waited, and the frame's light stops. After 15 seconds Wavedeck tells you by a notification and a short chime, so a session does not stand still while you are away. While you look at the window it stays quiet, and tells you as you look away (where the terminal reports its focus). It also tells you once when the 5-hour or 7-day limit, past half used, would run out before it resets at the pace of the last half hour. The frame has a switch for each (in the desktop app they stand under the cards): press `⊙ notify` or `♪ sound` to turn it off, again to turn it on. They stay as you leave them.
 
 ### Where did the usage go?
 
 - **Context** unfolds into what fills it: messages, tools, MCP, memory files, as Claude Code estimates them.
 - **5 hours** and **7 days** also give the pace of the last half hour, which catches a burst that the average over the window hides. A limit read more than 10 minutes ago says `as of` and its time: other sessions may have used more since. A gateway's spend limit has a row of its own.
-- **Cost** is Claude's alone, with all its models and agents: Claude Code's own estimate at list prices, no bill. It unfolds into the last turns, each with its cost, length and edits; the tokens of the session for Claude, Codex and Gemini, each model apart, with their sum (those of Codex and Gemini are of every turn begun in this project since the session's first, also from another window); and how much of the input the prompt cache served, this session and last turn, until when the cache is warm and why it last missed.
+- **Cost** is Claude's alone, with all its models and agents: Claude Code's own estimate at list prices, no bill. While a turn runs it says what that turn has cost so far. It unfolds into the last turns, each with its cost, length and edits; the tokens of the session for Claude, Codex and Gemini, each model apart, with their sum (those of Codex and Gemini are of every turn begun in this project since the session's first, also from another window); and how much of the input the prompt cache served, this session and last turn, until when the cache is warm and why it last missed.
 - **An agent** unfolds into its share of the session's input tokens.
 - **A run of Codex or Gemini** unfolds into its whole task, its tokens with the part the cache served, and the last five things it did, a failed one in red, and how full its context is.
 
 ## In the desktop app
+
+![A demo session in the desktop app: three agents work and Codex, idle until then, reviews beside them; the 5-hour limit turns yellow as it runs ahead of an even pace, then Claude waits for a permission and the pane says so in yellow](docs/media/demo-desktop.gif)
+
+<sub>The cards are laid out as the desktop app does it; the chat beside them is a sketch.</sub>
 
 In Claude's desktop app the same pane is drawn as cards: rings for the context and the limits, smooth charts for the computer, and the light running round the first card while Claude works.
 
@@ -115,17 +122,17 @@ In Claude's desktop app the same pane is drawn as cards: rings for the context a
 | ![The cards in the dark palette: rings for Claude's context and limits, smaller ones for Codex and Gemini, one list of work, the computer and the log](docs/media/desktop.png) | ![The same cards in the light palette](docs/media/desktop-light.png) |
 
 - **A press on a ring, a chart or a row unfolds it**, as in the terminal. What opens lights up whole under the pointer and shows a `›`.
-- **On a ring or a bar the short line is where an even pace would be by now.** Only what is used past it is yellow.
-- **A wide pane** sets the cards in two columns; a minimised one becomes one small card.
+- **On a ring or a bar the short line is where an even pace would be by now.** What is used past it is yellow; from 75% all of it is, from 90% red.
+- **A wide pane** sets the cards in two columns; in a narrow one each ring becomes a bar as wide as the card; a minimised one becomes one small card.
 - With a light theme in the app, set `palette` to `light` in `/config`.
 
 ## Reading the pane
 
-- **Colours say whose a number is:** violet Claude, teal Codex, pink Gemini, blue the computer. Yellow is high or faster than an even pace, red is from 90% or failed, green runs or passed.
+- **Colours say whose a number is:** violet Claude, teal Codex, pink Gemini, blue the computer. Yellow is from 75% or faster than an even pace, red is from 90% or failed, green runs or passed.
 - **Rows without ▸ already say everything.** A narrow pane has no room for the sign, its rows still open. With the keyboard: `ctrl+x tab` to the pane, then `tab` and `enter`.
-- **What is high or needs you has a warning sign too,** `!` among the plain signs, so nothing hangs on colour alone.
+- **What runs out or needs you has a warning sign too,** `!` among the plain signs, so nothing hangs on colour alone. A high limit that lasts until its reset has none.
 
-It fits the window you have. In a low one the least important sections leave first and what runs stays; without fullscreen it is a summary of at most 8 rows above the prompt: what needs you, the context beside the 5-hour limit, the week beside git, then the work that runs, with `+3 more running` where it cannot all fit.
+It fits the window you have. In a low one the least important sections leave first and what runs stays; without fullscreen it is a summary of at most 8 rows above the prompt: what needs you, the context beside the 5-hour limit, the week beside git, a limit of Codex or Gemini from 75% or ahead of its pace, then the work that runs, with `+3 more running` where it cannot all fit.
 
 | Dark | Light | Narrow |
 | --- | --- | --- |
@@ -156,7 +163,7 @@ In `/config`, or in your user `settings.json` under `pluginConfigs["wavedeck@wav
 
 | Option | Default | Meaning |
 | --- | --- | --- |
-| `icons` | `plain` | `nerd` draws [Nerd Font](https://www.nerdfonts.com) icons; your terminal's font must have them |
+| `icons` | `plain` | `nerd` draws [Nerd Font](https://www.nerdfonts.com) icons; your terminal's font must have them. In Windows Terminal with a font of Windows itself, which has none, the plain signs stay |
 | `palette` | `dark` | `light` for a light terminal or a light theme of the desktop app |
 | `language` | `auto` | the pane's language: `en`, `uk` (Ukrainian), `zh-Hans` (Simplified Chinese); `auto` follows the system's, Traditional Chinese as Simplified. Log lines stay in the language they were written in |
 | `motion` | `while-active` | `off` draws everything still |
@@ -197,6 +204,7 @@ Where Claude Code offers an event that only reports, Wavedeck takes that one: th
 | context, cost and limits, as Claude Code reports them | the bars |
 | `git` in the project, without taking its locks | branch, changes, commits to push |
 | memory, processor, disks, the names of running programs | Computer |
+| the font in the settings of Windows Terminal, if you use it | plain signs where the font has no icons |
 | `~/.codex` session files, and the folder in `codexLogs` if you set it | Codex limits and runs |
 | whether `codex` and `agy` are in the folders of your programs (`PATH`), once a minute | which of them the pane shows |
 | the conversations of Antigravity CLI in `~/.gemini/antigravity-cli` | Gemini runs |

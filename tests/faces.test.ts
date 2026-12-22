@@ -11,10 +11,10 @@ import { resets } from '../hooks/limits'
 import { COLORS, ICON, PALETTES, setLook } from '../hooks/look'
 import { machineRows } from '../hooks/machine'
 import { checkItem, testItem } from '../hooks/results'
-import { DETAILS_WIDTH, fitRow, isLive, lengthOf, mix } from '../hooks/row'
+import { DETAILS_WIDTH, fitRow, isLive, lengthOf, mix, widthOf } from '../hooks/row'
 import type { Columns, Item, Row } from '../hooks/row'
 import { contextItem, limitItems, sessionRows, statusOf } from '../hooks/session'
-import { LANGUAGES, setLanguage } from '../hooks/text'
+import { LANGUAGES, setLanguage, tr } from '../hooks/text'
 
 const GB = 1024 ** 3
 const MIN = 60_000
@@ -112,7 +112,8 @@ const faceOf = <K extends Face['kind']>(item: Item, kind: K) => {
   return item.face as Extract<Face, { kind: K }>
 }
 /** A face with its row as words, to compare whole. */
-const said = <T extends { detail: Row }>({ detail, ...rest }: T) => ({ ...rest, detail: plain(detail) })
+const said = <T extends { detail: Row; whole?: Row }>({ detail, whole, ...rest }: T) =>
+  ({ ...rest, detail: plain(detail), ...(whole ? { whole: plain(whole) } : {}) })
 /** What a row shows in its place. */
 const shownIn = (item: Item, width: number) => plain(fitRow(item.row, width))
 
@@ -181,10 +182,10 @@ test('the gauges of the session say their number, their pace and the words under
   const gauge = (key: string) => said(faceOf(named(items, key), 'gauge'))
   const own = COLORS.claude
   expect(gauge('context')).toEqual({ kind: 'gauge', icon: 'context', name: 'Context', pct: 75, own, ink: own, mark: null, detail: '298k / 400k' })
-  expect(gauge('claude-5 hours')).toEqual({ kind: 'gauge', icon: 'hours', name: '5 hours', pct: 31, own, ink: own, mark: 70, detail: '→ 13:30' })
+  expect(gauge('claude-5 hours')).toEqual({ kind: 'gauge', icon: 'hours', name: '5 hours', pct: 31, own, ink: own, mark: 70, detail: '→ 13:30', whole: '→ 13:30, in 90 min' })
   const week = gauge('claude-7 days')
   expect({ ...week, mark: Math.round(week.mark ?? 0) }).toEqual({
-    kind: 'gauge', icon: 'days', name: '7 days', pct: 61, own, ink: own, mark: 71, detail: '→ Sun 12:00',
+    kind: 'gauge', icon: 'days', name: '7 days', pct: 61, own, ink: own, mark: 71, detail: '→ Sun 12:00', whole: '→ Sun 12:00, in 2 d',
   })
   expect(gauge('claude-Spend')).toEqual({ kind: 'gauge', icon: 'cost', name: 'Spend', pct: 12, own, ink: own, mark: null, detail: '' })
 })
@@ -204,11 +205,11 @@ test('an old reading and an ended window are quiet and say so; a share past the 
   const { pct, ink, detail } = said(faceOf(over, 'gauge'))
   expect([pct, ink, detail]).toEqual([100, COLORS.bad, '440k / 400k'])
   const [five, week] = both(codexRows(CODEX as never, NOW, gridOf(62))).map(item => said(faceOf(item, 'gauge')))
-  expect(five).toEqual({ kind: 'gauge', icon: 'hours', name: '5 hours', pct: 22, own: COLORS.codex, ink: COLORS.codex, mark: 80, detail: '→ 13:00' })
+  expect(five).toEqual({ kind: 'gauge', icon: 'hours', name: '5 hours', pct: 22, own: COLORS.codex, ink: COLORS.codex, mark: 80, detail: '→ 13:00', whole: '→ 13:00, in 60 min' })
   expect([week?.name, week?.icon, week?.pct, week?.isQuiet, week?.detail]).toEqual(['7 days', 'days', 26, true, 'as of 11:30'])
 })
 
-test("a gauge's ink is the colour of its row at 50, 80 and 95 percent, with and without a pace; a warning has the sign ! too", () => {
+test("a gauge's ink is the colour of its row at 50, 80 and 95 percent, with and without a pace; what will not last has the sign ! too", () => {
   const { claude, codex, computer, warn, bad } = COLORS
   /** The reset that puts the mark of a 5-hour window at `mark` percent. */
   const resetAt = (mark: number) => NOW + 5 * HOUR * (1 - mark / 100)
@@ -224,11 +225,11 @@ test("a gauge's ink is the colour of its row at 50, 80 and 95 percent, with and 
   type Build = (pct: number, mark: number | null) => Item | null | undefined
   const cases: [string, Build, string, string, number | null, [string, string, string]][] = [
     ['5 hours, no pace', claudeItem('five_hour'), claude, ICON.hours, null, [claude, warn, bad]],
-    ['5 hours, slower than time', claudeItem('five_hour'), claude, ICON.hours, 96, [claude, claude, bad]],
+    ['5 hours, slower than time', claudeItem('five_hour'), claude, ICON.hours, 96, [claude, warn, bad]],
     ['5 hours, faster than time', claudeItem('five_hour'), claude, ICON.hours, 20, [claude, warn, bad]],
     ['spend', claudeItem('spend'), claude, ICON.cost, null, [claude, warn, bad]],
     ['Codex, no pace', codexItem, codex, ICON.hours, null, [codex, warn, bad]],
-    ['Codex, slower than time', codexItem, codex, ICON.hours, 96, [codex, codex, bad]],
+    ['Codex, slower than time', codexItem, codex, ICON.hours, 96, [codex, warn, bad]],
     ['context', contextAt, claude, '◑', null, [claude, warn, bad]],
     ['RAM', loadItem('RAM'), computer, ICON.ram, null, [computer, warn, bad]],
     ['CPU', loadItem('CPU'), computer, ICON.cpu, null, [computer, warn, bad]],
@@ -242,8 +243,10 @@ test("a gauge's ink is the colour of its row at 50, 80 and 95 percent, with and 
       const bar = item.row.find(isLive)
       expect([name, pct, face.pct, face.own, face.ink]).toEqual([name, pct, pct, own, inks[index]])
       expect([name, pct, face.mark === null ? null : Math.round(face.mark)]).toEqual([name, pct, mark])
-      expect([name, pct, colourOf(item.row), bar?.still[0]?.color]).toEqual([name, pct, face.ink, face.ink])
-      expect([name, pct, plain(item.row).slice(0, 2)]).toEqual([name, pct, `${inks[index] === own ? icon : '!'} `])
+      const isAhead = mark !== null && pct > mark
+      const lasts = mark !== null && !isAhead && pct < 90
+      expect([name, pct, colourOf(item.row), bar?.still.some(cell => cell.color === face.ink)]).toEqual([name, pct, isAhead && face.ink === own ? warn : face.ink, true])
+      expect([name, pct, plain(item.row).slice(0, 2)]).toEqual([name, pct, `${isAhead || (face.ink !== own && !lasts) ? '!' : icon} `])
     }
   }
 })
@@ -436,6 +439,16 @@ test('a face takes the colours of the palette in force', () => {
 
 // ---------------------------------------------------------------- the terminal's own drawing
 
+test('no forecast, in any language, is wider than its column', () => {
+  const widest = LANGUAGES.map(language => {
+    setLanguage(language)
+    const { minutes, hours, days, lastsFor } = tr().limits
+    return Math.max(...[minutes(59), hours(47), days(6)].map(span => widthOf(lastsFor(span))))
+  })
+  setLanguage('en')
+  expect([widest.length, widest.every(width => width <= DETAILS_WIDTH)]).toEqual([3, true])
+})
+
 test('no reset time, of any weekday, in any language, is wider than its column', () => {
   let measured = 0
   for (const language of LANGUAGES) {
@@ -457,7 +470,7 @@ test('no reset time, of any weekday, in any language, is wider than its column',
 type Cell = { fill: number; color: string }
 const cellsIn = (row: Row | undefined) => (row ?? []).filter(isLive).flatMap(piece => piece.props.cells as Cell[])
 
-test('a past peak is as calm as the rest of its chart; only the newest cell is red, and only while the load is high', () => {
+test('a past peak has the blue of the rest of its chart; only the newest cell is red, and only while the load is high', () => {
   const past = [...Array.from({ length: 20 }, () => 10), 99, 98, ...Array.from({ length: 18 }, () => 12)]
   const high = [...Array.from({ length: 39 }, () => 10), 95]
   const drawings: [string, (values: number[]) => Row[]][] = [
@@ -465,7 +478,8 @@ test('a past peak is as calm as the rest of its chart; only the newest cell is r
     ['tall', values => tallChart('i', 'CPU', [], values, values.length, 51, 4)],
     ['picture', values => pictureChart('i', 'CPU', [], values, values.length, 42, 4)],
   ]
-  const calm = new Set([0.65, 0.7].map(strength => mix(COLORS.track, COLORS.computer, strength)))
+  // The row brightens towards now and a tall chart towards its top: all of it shades of one blue.
+  const calm = new Set(Array.from({ length: 2001 }, (_, part) => mix(COLORS.card, COLORS.computer, part / 2000)))
   for (const [name, draw] of drawings) {
     const rowsOf = (values: number[]) => draw(values).map(cellsIn).filter(cells => cells.length > 0)
     const colours = rowsOf(past).flat().filter(cell => cell.fill > 0 && cell.color !== COLORS.track).map(cell => cell.color)

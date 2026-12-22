@@ -28,7 +28,10 @@ export const NAME_WIDTH = 9
 
 export const LEAD_WIDTH = 2 + NAME_WIDTH
 
-export const DETAILS_WIDTH = 11
+/** `→ Sat 16:40`, `≈51 min left`. */
+export const DETAILS_WIDTH = 12
+/** `≈16 h left → Sat 17:40`, `→ Sat 16:40, in 25 h`. */
+export const WHOLE_WIDTH = 22
 
 const FACT_NAME_WIDTH = 14
 
@@ -48,7 +51,7 @@ export const isLive = (piece: Seg | Live): piece is Live => 'live' in piece
 
 /**
  * East Asian wide and fullwidth characters (Unicode UAX #11) and emoji shown as pictures (Emoji_Presentation) take two
- * cells of a terminal: CJK, Hangul, fullwidth forms, 〈 〉, 🚀. The pane's own signs (● ✓ ✗ ◆ ▪) are none of them.
+ * cells of a terminal: CJK, Hangul, fullwidth forms, 〈 〉, 🚀. The pane's own signs (● ✓ × ◆ ▪) are none of them.
  */
 const WIDE: [number, number][] = [
   [0x1100, 0x115f], [0x231a, 0x231b], [0x2329, 0x232a], [0x23e9, 0x23ec], [0x23f0, 0x23f0], [0x23f3, 0x23f3],
@@ -162,6 +165,26 @@ export const lengthOf = (row: Row) => row.reduce((total, piece) => total + (isLi
 export const cut = (text: string, width: number) =>
   width <= 0 ? '' : widthOf(text) <= width ? text : `${fitCells(text, width - 1)}…`
 
+/** A path of three parts or more, or one that ends in a file. */
+const PATHS = /\S*[\\/]\S*[\\/]\S+|\S+[\\/][^\\/\s]+\.\w+/g
+
+/** The paths in `words` shortened from the left until all fits, at last to the file alone: it says the most. */
+export const fittingPaths = (words: string, fits: (text: string) => boolean) => {
+  let out = words
+  for (const path of words.match(PATHS) ?? []) {
+    const parts = path.split(/[\\/]/)
+    const separator = path.includes('\\') ? '\\' : '/'
+    let short = path
+    while (!fits(out) && parts.length > 1) {
+      parts.shift()
+      const next = parts.length > 1 ? `…${separator}${parts.join(separator)}` : parts[0]!
+      out = out.replace(short, () => next)
+      short = next
+    }
+  }
+  return out
+}
+
 export const flat = (text: string) => clean(text).replace(/\s+/g, ' ').trim()
 
 const channelsOf = (hex: string) => [1, 3, 5].map(start => parseInt(hex.slice(start, start + 2), 16))
@@ -171,6 +194,13 @@ export const mix = (from: Ink, to: Ink, amount: number) => {
   const channels = channelsOf(from).map((value, i) => Math.round(value + ((target[i] ?? value) - value) * amount))
   return `#${channels.map(channel => channel.toString(16).padStart(2, '0')).join('')}`
 }
+
+/** Few steps, so that a line of them stays a few pieces of text. */
+const GLOW_STEPS = 6
+
+/** The colour at `part` (0 to 1) of a line that goes from one to another. */
+export const glow = (from: Ink, to: Ink, part: number): Ink =>
+  mix(from, to, Math.round(Math.min(1, Math.max(0, part)) * GLOW_STEPS) / GLOW_STEPS)
 
 /** One rule for bars, badges and disks: red from `bad` percent used, yellow from `warn`, else the owner's colour. */
 export const shade = (percent: number, own: Ink, warn = 75, bad = RED_FROM): Ink =>

@@ -20,6 +20,7 @@ export const limits: Catalogue['limits'] = {
   spanDays: (amount: number) => `${amount}天`,
   spanHours: (amount: number) => `${amount}小时`,
   lastsFor: (span: string) => `还剩≈${span}`,
+  inTime: (span: string) => `，${span}后`,
   resets: '重置',
   resetsAt: (when: string, until: string) => `${when}，${until}后`,
   atThisPace: '按此速度',

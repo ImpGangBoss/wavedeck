@@ -3,10 +3,9 @@ import { everyLimit } from './everyLimit'
 import type { LimitItem } from './everyLimit'
 import type { GaugeFace } from './face'
 import type { Grid } from './grid'
-import { barOf } from './bars'
-import { LEAST_AHEAD } from './limits'
-import { CLAUDE, COLORS, GLYPH, ICON, LABEL, QUIET, TEXT, moon } from './look'
-import { lengthOf, padTo, seg, widthOf } from './row'
+import { gaugeBar, gaugeInk, hasAlarm, percentInk } from './bars'
+import { CLAUDE, COLORS, ICON, LABEL, QUIET, moon } from './look'
+import { DETAILS_WIDTH, lengthOf, NAME_WIDTH, padTo, seg, WHOLE_WIDTH, widthOf } from './row'
 import type { Ink, Item, Row } from './row'
 import { contextItem } from './session'
 
@@ -24,25 +23,17 @@ export const ledgerItems = (drawing: Drawing, grid: Grid): LedgerItem[] => {
   })
 }
 
-/** As on the cards: red is nearly gone, yellow is used ahead of the time. */
-export const gaugeInk = (face: GaugeFace): Ink => {
-  if (face.isQuiet) return QUIET
-  if (face.ink === COLORS.bad) return COLORS.bad
-  return face.mark === null || face.isTooEarly ? face.ink : isAheadOf(face) ? COLORS.warn : face.own
-}
+/** A bar this long still reads well: where it is left so, the words beside it are whole. */
+const ROOMY_BAR = 8
 
-const isAheadOf = (face: GaugeFace) => face.mark !== null && !face.isTooEarly && face.pct - face.mark >= LEAST_AHEAD
+const wordsOf = (face: GaugeFace, isWhole: boolean): Row => (isWhole && face.whole) || face.detail
 
-const ALWAYS = 0
-const NEVER = 101
-
-/** On a long bar only what is past the mark is yellow; a share without a pace has the colour its own rules gave it. */
-const gaugeBar = (item: LedgerItem, width: number) => {
-  const { face } = item
-  const hasPace = face.mark !== null && !face.isTooEarly
-  const own = face.isQuiet ? QUIET : face.own
-  const [warn, bad] = [!hasPace && face.ink === COLORS.warn ? ALWAYS : NEVER, face.ink === COLORS.bad ? ALWAYS : NEVER]
-  return barOf(item.key, GLYPH.square, face.pct, width, own, face.mark, face.isQuiet ? NEVER : warn, face.isQuiet ? NEVER : bad, isAheadOf(face) && !face.isQuiet)
+/** The column of the words. Its width is that of the longest there can be, so that no bar moves when a forecast comes. */
+const columnFor = (faces: GaugeFace[], barBeside: (column: number) => number) => {
+  const widthOfWords = (isWhole: boolean) =>
+    Math.max(isWhole ? WHOLE_WIDTH : DETAILS_WIDTH, ...faces.map(face => lengthOf(wordsOf(face, isWhole)))) + 2
+  const isWhole = barBeside(widthOfWords(true)) >= ROOMY_BAR
+  return { isWhole, detail: widthOfWords(isWhole) }
 }
 
 const LEAST_BAR = 5
@@ -51,26 +42,33 @@ const SIGN = 2
 
 export const ledgerRows = (items: LedgerItem[], width: number): Item[] => {
   const name = Math.max(...items.map(item => widthOf(item.face.name))) + 2
-  const tool = Math.max(...items.map(item => widthOf(item.tool))) + 2
+  // What follows begins under the values of the other rows.
+  const tool = Math.max(NAME_WIDTH, ...items.map(item => widthOf(item.tool) + 1))
   const room = width - SIGN - tool - name - PERCENT
-  const detail = Math.max(...items.map(item => lengthOf(item.face.detail))) + 2
+  const { isWhole, detail } = columnFor(items.map(item => item.face), column => room - column)
   const hasDetail = room - detail >= LEAST_BAR
   const bar = room - (hasDetail ? detail : 0)
   return items.map((item): Item => {
     const { face } = item
-    const ink = gaugeInk(face)
-    const isLoud = ink === COLORS.warn || ink === COLORS.bad
-    const sign = isLoud ? ICON.alert : face.icon === 'context' ? moon(face.pct) : ICON[face.icon as 'hours']
+    const sign = hasAlarm(face) ? ICON.alert : face.icon === 'context' ? moon(face.pct) : ICON[face.icon as 'hours']
     const row: Row = [
-      seg(`${sign} `, isLoud ? ink : face.isQuiet ? QUIET : face.own),
+      seg(`${sign} `, gaugeInk(face)),
       seg(padTo(item.isFirst ? item.tool : '', tool), item.toolInk, true),
       seg(padTo(face.name, name), LABEL),
-      ...(bar >= LEAST_BAR ? [gaugeBar(item, bar)] : []),
-      seg(`${Math.round(face.pct)}%`.padStart(PERCENT), isLoud ? ink : face.isQuiet ? LABEL : TEXT, true),
-      ...(hasDetail ? [seg('  '), ...face.detail] : []),
+      ...(bar >= LEAST_BAR ? [gaugeBar(item.key, face, bar)] : []),
+      seg(`${Math.round(face.pct)}%`.padStart(PERCENT), percentInk(face), true),
+      ...(hasDetail ? [seg('  '), ...wordsOf(face, isWhole)] : []),
     ]
     return { ...item, row }
   })
+}
+
+/** Above the prompt, where only Claude's limits have their place: the fullest one of another tool that is yellow.
+ * A red one is an alert. */
+export const limitElsewhere = (drawing: Drawing, grid: Grid, width: number): Item[] => {
+  const yellow = ledgerItems(drawing, grid).filter(item => item.tool !== 'Claude' && gaugeInk(item.face) === COLORS.warn)
+  const [fullest] = yellow.sort((a, b) => b.face.pct - a.face.pct)
+  return fullest ? ledgerRows([{ ...fullest, isFirst: true }], width) : []
 }
 
 /** From this width the two windows of a tool stand in one row: each tool is a row, each window a column. */
@@ -89,17 +87,17 @@ export const matrixOf = (items: LedgerItem[], width: number): Matrix | null => {
   const windows = items.filter(item => item.face.icon === 'hours' || item.face.icon === 'days')
   const others = items.filter(item => !windows.includes(item))
   const tools = [...new Set(windows.map(item => item.tool))]
-  const tool = Math.max(...tools.map(name => widthOf(name)), ...others.map(item => widthOf(item.face.name)), 0) + 2
-  const detail = Math.max(0, ...windows.map(item => lengthOf(item.face.detail))) + 2
-  const bar = Math.floor((width - SIGN - tool - MATRIX_GAP - 2 * (CELL + detail)) / 2)
+  const tool = Math.max(NAME_WIDTH, ...tools.map(name => widthOf(name) + 1), ...others.map(item => widthOf(item.face.name) + 1))
+  const barBeside = (column: number) => Math.floor((width - SIGN - tool - MATRIX_GAP - 2 * (CELL + column)) / 2)
+  const { isWhole, detail } = columnFor(windows.map(item => item.face), barBeside)
+  const bar = barBeside(detail)
   if (bar < LEAST_MATRIX_BAR) return null
   const cell = bar + CELL + detail
-  const numberOf = (face: GaugeFace): Row => {
-    const ink = gaugeInk(face)
-    const isLoud = ink === COLORS.warn || ink === COLORS.bad
-    return [seg(isLoud ? ` ${ICON.alert}` : '  ', ink), seg(`${Math.round(face.pct)}%`.padStart(CELL - 2), isLoud ? ink : face.isQuiet ? LABEL : TEXT, true)]
-  }
-  const cellOf = (item: LedgerItem): Row => [gaugeBar(item, bar), ...numberOf(item.face), seg('  '), ...item.face.detail]
+  const numberOf = (face: GaugeFace): Row => [
+    seg(hasAlarm(face) ? ` ${ICON.alert}` : '  ', gaugeInk(face)),
+    seg(`${Math.round(face.pct)}%`.padStart(CELL - 2), percentInk(face), true),
+  ]
+  const cellOf = ({ key, face }: LedgerItem): Row => [gaugeBar(key, face, bar), ...numberOf(face), seg('  '), ...wordsOf(face, isWhole)]
   const rows = tools.map((name): MatrixRow => {
     const own = windows.filter(item => item.tool === name)
     const [hours, days] = [own.find(item => item.face.icon === 'hours'), own.find(item => item.face.icon === 'days')]
@@ -111,16 +109,17 @@ export const matrixOf = (items: LedgerItem[], width: number): Matrix | null => {
   })
   const long = others.map((item): Item => {
     const { face } = item
-    const end = Math.max(detail, lengthOf(face.detail) + 2)
+    const words = wordsOf(face, isWhole)
+    const end = Math.max(detail, lengthOf(words) + 2)
     return {
       ...item,
       row: [
-        seg(`${face.icon === 'context' ? moon(face.pct) : ICON.cost} `, gaugeInk(face) === CLAUDE ? CLAUDE : gaugeInk(face)),
+        seg(`${face.icon === 'context' ? moon(face.pct) : ICON.cost} `, gaugeInk(face)),
         seg(padTo(face.name, tool), LABEL),
-        gaugeBar(item, Math.max(LEAST_MATRIX_BAR, width - SIGN - tool - CELL - end)),
+        gaugeBar(item.key, face, Math.max(LEAST_MATRIX_BAR, width - SIGN - tool - CELL - end)),
         ...numberOf(face),
         seg('  '),
-        ...face.detail,
+        ...words,
       ],
     }
   })
