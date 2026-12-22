@@ -7,7 +7,7 @@ import json
 import os
 import re
 
-SETTINGS = (r"Packages\Microsoft.WindowsTerminal*\LocalState\settings.json", r"Microsoft\Windows Terminal\settings.json")
+SETTINGS = ("Packages/Microsoft.WindowsTerminal*/LocalState/settings.json", "Microsoft/Windows Terminal/settings.json")
 DEFAULT_FACE = "Cascadia Mono"
 #: The fonts of Windows itself. Of any other nothing is claimed: a person may have patched it.
 WITHOUT_ICONS = {"cascadia mono", "cascadia code", "cascadia mono pl", "cascadia code pl", "consolas", "courier new", "lucida console"}
