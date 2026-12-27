@@ -50,7 +50,97 @@ def _user():
         return "user"
 
 
-STATE_FILE = os.path.join(tempfile.gettempdir(), "wavedeck-" + re.sub(r"[^\w.-]", "_", _user()) + ".json")
+def _caches():
+    """The person's own folder for caches. Not the one for temporary files: others may write there, and on Windows some may read it."""
+    if WINDOWS:
+        return os.environ.get("LOCALAPPDATA") or os.path.join(os.path.expanduser("~"), "AppData", "Local")
+    given = os.environ.get("XDG_CACHE_HOME") or ""
+    return given if os.path.isabs(given) else os.path.expanduser("~/Library/Caches" if MAC else "~/.cache")
+
+
+STATE_FILE = os.path.join(_caches(), "wavedeck", "state.json")
+# Where the cache was until 0.18.0, with what a stopped script left beside it.
+OLD_STATE = os.path.join(tempfile.gettempdir(), "wavedeck-" + re.sub(r"[^\w.-]", "_", _user()))
+
+
+def _sid():
+    """The person's number in Windows. Not the folder's owner: one made by an administrator's window belongs to all administrators."""
+    from ctypes import wintypes
+    kernel, security = ctypes.WinDLL("kernel32", use_last_error=True), ctypes.WinDLL("advapi32", use_last_error=True)
+    kernel.GetCurrentProcess.restype = wintypes.HANDLE
+    kernel.CloseHandle.argtypes = [wintypes.HANDLE]
+    kernel.LocalFree.argtypes = [ctypes.c_void_p]
+    security.OpenProcessToken.argtypes = [wintypes.HANDLE, wintypes.DWORD, ctypes.POINTER(wintypes.HANDLE)]
+    security.GetTokenInformation.argtypes = [wintypes.HANDLE, ctypes.c_int, ctypes.c_void_p, wintypes.DWORD, ctypes.POINTER(wintypes.DWORD)]
+    security.ConvertSidToStringSidW.argtypes = [ctypes.c_void_p, ctypes.POINTER(ctypes.c_void_p)]
+    token, size, text = wintypes.HANDLE(), wintypes.DWORD(), ctypes.c_void_p()
+    if not security.OpenProcessToken(kernel.GetCurrentProcess(), 0x0008, ctypes.byref(token)):  # TOKEN_QUERY
+        raise ctypes.WinError(ctypes.get_last_error())
+    try:
+        user = ctypes.create_string_buffer(256)
+        if not security.GetTokenInformation(token, 1, user, len(user), ctypes.byref(size)):  # TokenUser: begins with a pointer to the SID
+            raise ctypes.WinError(ctypes.get_last_error())
+        if not security.ConvertSidToStringSidW(ctypes.c_void_p.from_buffer(user), ctypes.byref(text)):
+            raise ctypes.WinError(ctypes.get_last_error())
+    finally:
+        kernel.CloseHandle(token)
+    try:
+        return ctypes.wstring_at(text.value)
+    finally:
+        kernel.LocalFree(text)
+
+
+def _make_closed_folder(path):
+    """A folder for the person, the system and administrators that takes no rights from the one above. os.mkdir can do this only since
+    Python 3.12.4."""
+    from ctypes import wintypes
+
+    class Attributes(ctypes.Structure):
+        _fields_ = [("size", wintypes.DWORD), ("descriptor", ctypes.c_void_p), ("inherit", wintypes.BOOL)]
+
+    kernel, security = ctypes.WinDLL("kernel32", use_last_error=True), ctypes.WinDLL("advapi32", use_last_error=True)
+    kernel.CreateDirectoryW.argtypes = [wintypes.LPCWSTR, ctypes.POINTER(Attributes)]
+    kernel.LocalFree.argtypes = [ctypes.c_void_p]
+    convert = security.ConvertStringSecurityDescriptorToSecurityDescriptorW
+    convert.argtypes = [wintypes.LPCWSTR, wintypes.DWORD, ctypes.POINTER(ctypes.c_void_p), ctypes.c_void_p]
+    rights, descriptor = "".join(f"(A;OICI;FA;;;{who})" for who in ("SY", "BA", _sid())), ctypes.c_void_p()
+    if not convert("D:P" + rights, 1, ctypes.byref(descriptor), None):
+        raise ctypes.WinError(ctypes.get_last_error())
+    try:
+        if not kernel.CreateDirectoryW(path, ctypes.byref(Attributes(ctypes.sizeof(Attributes), descriptor, False))):
+            raise ctypes.WinError(ctypes.get_last_error())
+    finally:
+        kernel.LocalFree(descriptor)
+
+
+def ready_folder():
+    """Makes the folder of the cache, closed to the other people of this computer. Raises OSError where it cannot: then nothing is
+    kept, rather than kept in the open."""
+    folder = os.path.dirname(STATE_FILE)
+    if not os.path.isdir(folder):
+        os.makedirs(os.path.dirname(folder), exist_ok=True)
+        try:
+            _make_closed_folder(folder) if WINDOWS else os.mkdir(folder, 0o700)
+        except FileExistsError:  # another session made it just now
+            pass
+        _leave_old()
+    if not WINDOWS:
+        about = os.stat(folder)
+        if about.st_uid != os.getuid():
+            raise PermissionError(folder)
+        if about.st_mode & 0o077:
+            os.chmod(folder, 0o700)
+
+
+def _leave_old():
+    """Takes the limits Codex and agy were asked for along, and removes the rest of the old cache: it was open to more than the person."""
+    old_limits, limits = OLD_STATE + "-limits.json", os.path.splitext(STATE_FILE)[0] + "-limits.json"
+    if os.path.isfile(old_limits) and not os.path.islink(old_limits) and not os.path.exists(limits):
+        attempt(shutil.copyfile, old_limits, limits)
+    ours = re.compile(re.escape(os.path.basename(OLD_STATE)) + r"(-limits)?\.json(\.\d+)?")
+    for name in attempt(os.listdir, os.path.dirname(OLD_STATE)) or []:
+        if ours.fullmatch(name):
+            attempt(os.remove, os.path.join(os.path.dirname(OLD_STATE), name))
 
 
 def load_state():
@@ -63,14 +153,24 @@ def load_state():
 
 
 def save_state(state):
+    temp = f"{STATE_FILE}.{os.getpid()}"
     try:
-        temp = f"{STATE_FILE}.{os.getpid()}"
-        # For this person's eyes only: it holds what the runs of Codex did, and the folder for temporary files may be shared.
+        ready_folder()
+        _remove_leftovers()
         with open(os.open(temp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600), "w", encoding="utf-8") as f:
             json.dump(state, f)
         os.replace(temp, STATE_FILE)
-    except OSError:
-        pass
+    except OSError:  # on Windows also when another session reads the file at this moment
+        attempt(os.remove, temp)
+
+
+def _remove_leftovers(after=60):
+    """A script that was stopped while it wrote leaves its half behind."""
+    folder, start = os.path.split(STATE_FILE)
+    for name in os.listdir(folder):
+        path = os.path.join(folder, name)
+        if name.startswith(start + ".") and time.time() - os.path.getmtime(path) > after:
+            attempt(os.remove, path)
 
 
 def found(name):

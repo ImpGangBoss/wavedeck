@@ -106,6 +106,7 @@ def ask_all():
     for thread in threads:
         thread.join()
     now = time.time()
+    pc.ready_folder()
     agy_limits.replace(asked.KEPT, json.dumps({tool: told.get(tool) or asked.kept(tool, now) for tool in ("codex", "gemini")}))
     return {tool: told[tool] for tool in ("codex", "gemini") if tool in told}
 

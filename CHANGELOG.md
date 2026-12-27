@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.18.1
+
+- **The cache is closed to other users of the computer.** Between two readings Wavedeck keeps what it read of Codex's files. The README said that only you can open that file, but on Windows it took its rights from the temporary folder, which other accounts may be allowed to read, and on Linux a file prepared by someone else under the same name would have been used. The cache is now in a folder of your own, `%LOCALAPPDATA%\wavedeck`, `~/Library/Caches/wavedeck` or `~/.cache/wavedeck`, open to you and the computer's administrators only. The old files are removed the first time the new version runs; the limits you asked for stay.
+- **No half-written files are left behind** when a reading is stopped or two sessions write at once.
+
 ## 0.18.0
 
 Limits are read at a glance in the terminal, and a narrow pane loses nothing that matters.

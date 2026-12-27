@@ -1,6 +1,7 @@
 """Tests of the data readers in hooks/*.py (run: python tests/readers.py). Standard library only."""
 import json
 import os
+import re
 import shutil
 import sqlite3
 import stat
@@ -56,6 +57,14 @@ TEST_RESULTS = """<?xml version="1.0" encoding="utf-8"?>
   <test-case id="1" name="Broken" result="Failed" /></test-suite>
 </test-run>
 """
+
+
+# The scripts keep a cache in the person's own folder: here they get another, so a test never touches the real one.
+SANDBOX = tempfile.TemporaryDirectory(ignore_cleanup_errors=True) if sys.version_info >= (3, 10) else tempfile.TemporaryDirectory()
+os.environ.update(XDG_CACHE_HOME=SANDBOX.name, **({"LOCALAPPDATA": SANDBOX.name} if os.name == "nt" else {}))
+computer.STATE_FILE = os.path.join(computer._caches(), "wavedeck", "state.json")
+computer.OLD_STATE = os.path.join(SANDBOX.name, "old", "wavedeck-me")
+asked.KEPT = os.path.splitext(computer.STATE_FILE)[0] + "-limits.json"
 
 
 def run(args, cwd=None, env=None):
@@ -120,7 +129,6 @@ class Parsers(unittest.TestCase):
             computer.MAC, computer._times = was
 
     def test_state_roundtrip_and_name(self):
-        self.assertRegex(os.path.basename(computer.STATE_FILE), r"^wavedeck-[\w.-]+\.json$")
         with tempfile.TemporaryDirectory() as tmp:
             was, computer.STATE_FILE = computer.STATE_FILE, os.path.join(tmp, "s.json")
             try:
@@ -711,15 +719,76 @@ class TerminalFont(unittest.TestCase):
 
 
 class StateFile(unittest.TestCase):
-    @unittest.skipIf(os.name == "nt", "Windows has no such modes; its temporary folder is the person's own")
-    def test_only_the_person_may_read_it(self):
-        was = computer.STATE_FILE
-        self.addCleanup(setattr, computer, "STATE_FILE", was)
-        with tempfile.TemporaryDirectory() as tmp:
-            computer.STATE_FILE = os.path.join(tmp, "state.json")
-            computer.save_state({"a": 1})
-            self.assertEqual(stat.S_IMODE(os.stat(computer.STATE_FILE).st_mode), 0o600)
-            self.assertEqual(computer.load_state(), {"a": 1})
+    def setUp(self):
+        for name in ("STATE_FILE", "OLD_STATE"):
+            self.addCleanup(setattr, computer, name, getattr(computer, name))
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        self.old = os.path.join(folder.name, "temp")
+        os.mkdir(self.old)
+        self.folder = os.path.join(folder.name, "caches", "wavedeck")
+        computer.STATE_FILE, computer.OLD_STATE = os.path.join(self.folder, "state.json"), os.path.join(self.old, "wavedeck-me")
+
+    def write(self, *path, text="{}"):
+        with open(os.path.join(*path), "w", encoding="utf-8") as file:
+            file.write(text)
+
+    def test_it_is_in_the_persons_own_folder(self):
+        home = os.path.expanduser("~")
+        own = {"win32": os.path.join(home, "AppData", "Local"), "darwin": os.path.join(home, "Library", "Caches")}
+        was = {name: os.environ.pop(name, None) for name in ("LOCALAPPDATA", "XDG_CACHE_HOME")}
+        self.addCleanup(os.environ.update, {name: value for name, value in was.items() if value})
+        self.assertEqual(os.path.normpath(computer._caches()), own.get(sys.platform, os.path.join(home, ".cache")))
+
+    @unittest.skipIf(os.name == "nt", "Windows has no such modes: the next test is for it")
+    def test_only_the_person_may_open_it(self):
+        computer.save_state({"a": 1})
+        os.chmod(self.folder, 0o755)  # as one made by hand may be
+        computer.save_state({"a": 2})
+        self.assertEqual([stat.S_IMODE(os.stat(path).st_mode) for path in (self.folder, computer.STATE_FILE)], [0o700, 0o600])
+        self.assertEqual(computer.load_state(), {"a": 2})
+
+    @unittest.skipUnless(os.name == "nt", "Access lists are of Windows")
+    def test_on_windows_only_the_person_the_system_and_administrators_may_open_it(self):
+        parent = os.path.dirname(self.folder)
+        os.mkdir(parent)
+        subprocess.run(["icacls", parent, "/grant", "*S-1-1-0:(OI)(CI)F"], check=True, capture_output=True)  # everyone, handed down
+        self.write(parent, "open.json")
+        computer.save_state({"a": 1})
+        sddl = {path: self.sddl(path) for path in (os.path.join(parent, "open.json"), self.folder, computer.STATE_FILE)}
+        who = {path: set(re.findall(r";;;([^)]+)\)", text)) for path, text in sddl.items()}
+        self.assertIn("WD", who[os.path.join(parent, "open.json")])  # else the test shows nothing
+        for path in (self.folder, computer.STATE_FILE):
+            self.assertEqual(who[path], {"SY", "BA", computer._sid()}, sddl[path])
+        self.assertEqual(computer.load_state(), {"a": 1})
+
+    def sddl(self, path):
+        """The rights as Windows writes them, with short names for the groups every Windows has."""
+        done = subprocess.run(["powershell", "-NoProfile", "-Command", "(Get-Acl -LiteralPath $env:ASKED).GetSecurityDescriptorSddlForm('Access')"],
+                              capture_output=True, text=True, timeout=60, check=True, env={**os.environ, "ASKED": path})
+        return done.stdout.strip()
+
+    def test_the_old_open_cache_is_removed_and_the_limits_asked_for_stay(self):
+        for name in ("wavedeck-me.json", "wavedeck-me.json.123", "wavedeck-me-limits.json", "wavedeck-me.json.txt", "wavedeck-other.json"):
+            self.write(self.old, name, text='{"codex": []}')
+        computer.save_state({"a": 1})
+        self.assertEqual(sorted(os.listdir(self.old)), ["wavedeck-me.json.txt", "wavedeck-other.json"])
+        self.assertEqual(sorted(os.listdir(self.folder)), ["state-limits.json", "state.json"])
+
+    def test_what_a_stopped_script_left_is_removed(self):
+        computer.save_state({"a": 1})
+        for name, age in (("state.json.1", 3600), ("state.json.2", 0)):  # the second may be of another session, right now
+            self.write(self.folder, name)
+            os.utime(os.path.join(self.folder, name), (time.time() - age,) * 2)
+        computer.save_state({"a": 2})
+        self.assertEqual(sorted(os.listdir(self.folder)), ["state.json", "state.json.2"])
+
+    def test_nothing_is_left_where_the_file_cannot_be_replaced(self):
+        computer.save_state({"a": 1})
+        os.remove(computer.STATE_FILE)
+        os.mkdir(computer.STATE_FILE)
+        computer.save_state({"a": 2})
+        self.assertEqual(os.listdir(self.folder), ["state.json"])
 
 
 class WholeScript(unittest.TestCase):
