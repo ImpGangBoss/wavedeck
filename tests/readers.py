@@ -764,8 +764,10 @@ class StateFile(unittest.TestCase):
 
     def sddl(self, path):
         """The rights as Windows writes them, with short names for the groups every Windows has."""
+        # Started from PowerShell 7, as on GitHub, the older one would look for Get-Acl among the modules of the newer and fail.
+        env = {name: value for name, value in os.environ.items() if name.upper() != "PSMODULEPATH"}
         done = subprocess.run(["powershell", "-NoProfile", "-Command", "(Get-Acl -LiteralPath $env:ASKED).GetSecurityDescriptorSddlForm('Access')"],
-                              capture_output=True, text=True, timeout=60, check=True, env={**os.environ, "ASKED": path})
+                              capture_output=True, text=True, timeout=60, check=True, env={**env, "ASKED": path})
         return done.stdout.strip()
 
     def test_the_old_open_cache_is_removed_and_the_limits_asked_for_stay(self):
