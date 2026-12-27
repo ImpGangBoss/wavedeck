@@ -1,7 +1,6 @@
 """Tests of the data readers in hooks/*.py (run: python tests/readers.py). Standard library only."""
 import json
 import os
-import re
 import shutil
 import sqlite3
 import stat
@@ -755,20 +754,19 @@ class StateFile(unittest.TestCase):
         subprocess.run(["icacls", parent, "/grant", "*S-1-1-0:(OI)(CI)F"], check=True, capture_output=True)  # everyone, handed down
         self.write(parent, "open.json")
         computer.save_state({"a": 1})
-        sddl = {path: self.sddl(path) for path in (os.path.join(parent, "open.json"), self.folder, computer.STATE_FILE)}
-        who = {path: set(re.findall(r";;;([^)]+)\)", text)) for path, text in sddl.items()}
-        self.assertIn("WD", who[os.path.join(parent, "open.json")])  # else the test shows nothing
+        self.assertIn("S-1-1-0", self.who_may(os.path.join(parent, "open.json")))  # else the test shows nothing
         for path in (self.folder, computer.STATE_FILE):
-            self.assertEqual(who[path], {"SY", "BA", computer._sid()}, sddl[path])
+            self.assertEqual(self.who_may(path), {"S-1-5-18", "S-1-5-32-544", computer._sid()})  # the system, administrators, the person
         self.assertEqual(computer.load_state(), {"a": 1})
 
-    def sddl(self, path):
-        """The rights as Windows writes them, with short names for the groups every Windows has."""
+    def who_may(self, path):
+        """The numbers of all who have any right to it."""
         # Started from PowerShell 7, as on GitHub, the older one would look for Get-Acl among the modules of the newer and fail.
         env = {name: value for name, value in os.environ.items() if name.upper() != "PSMODULEPATH"}
-        done = subprocess.run(["powershell", "-NoProfile", "-Command", "(Get-Acl -LiteralPath $env:ASKED).GetSecurityDescriptorSddlForm('Access')"],
-                              capture_output=True, text=True, timeout=60, check=True, env={**env, "ASKED": path})
-        return done.stdout.strip()
+        ask = "(Get-Acl -LiteralPath $env:ASKED).GetAccessRules($true, $true, [Security.Principal.SecurityIdentifier]).IdentityReference.Value"
+        done = subprocess.run(["powershell", "-NoProfile", "-Command", ask], capture_output=True, text=True, timeout=60, check=True,
+                              env={**env, "ASKED": path})
+        return set(done.stdout.split())
 
     def test_the_old_open_cache_is_removed_and_the_limits_asked_for_stay(self):
         for name in ("wavedeck-me.json", "wavedeck-me.json.123", "wavedeck-me-limits.json", "wavedeck-me.json.txt", "wavedeck-other.json"):
